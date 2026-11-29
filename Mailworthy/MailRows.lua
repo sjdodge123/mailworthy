@@ -228,6 +228,11 @@ end
 -- its way to a friend or the guild: only the side it stops on stays saved, so the side it saved on the
 -- press before is put back as it was once it moves on to a binding.
 local passed -- { link, itemID, before }: what the last Square saved, and the entry it replaced
+-- Only within one stay at the window: a side saved on an earlier visit, or before a click, is the
+-- player's and is never put back (Codex review, 2026-11-29: it outlived the mailbox closing, so Square
+-- on the next visit dropped the Alt saved the visit before).
+function S.ForgetCycle() passed = nil end
+ns.On("MAIL_CLOSED", function() passed = nil end)
 local function cyclePick(item)
     if not item or ns.Mailer.Busy() or not UI.HasPick(item) then return false end
     local nextState = ns.Routes.NextPick(item.pickState or ns.Routes.MINE, item.choices, item.alt)
@@ -248,6 +253,7 @@ end
 local function pressSegment(row, seg)
     local item = row.item
     if not item or not seg.state then return false end
+    passed = nil -- a click is a choice of its own: nothing Square saved before it is put back
     if seg.more and seg.state == item.pickState then
         local states = ns.Routes.PickStates(item.choices, item.alt)
         for i = UI.SEGMENTS, #states do

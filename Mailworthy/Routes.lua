@@ -600,8 +600,8 @@ end
 --- saved for this character (BankWhere: the side that isn't the item's own rule; its own side forgets
 --- the saved one) and the visit's pick is dropped; a binding, and Me on any other row, is picked for
 --- this visit as before (Routes.Pick). Returns, for a saved side, { itemID, link, where, before (the
---- entry it replaced), profession = { id, name } or nil }; nil for a visit's pick or when nothing was
---- saved (a send is running).
+--- entry it replaced), pick (the visit's pick it dropped, for an Undo), profession = { id, name } or nil };
+--- nil for a visit's pick or when nothing was saved (a send is running).
 function Routes.Choose(item, state, how)
     if type(item) ~= "table" or not item.link then return nil end
     if item.bankRow and (state == Routes.MINE or state == Routes.ALT) then
@@ -609,8 +609,10 @@ function Routes.Choose(item, state, how)
         local ok, before = ns.BankWhere.Set(item.itemID, where ~= item.bankRow and where or nil, item.link,
             item.bankFor and item.bankFor.id, how or "row")
         if not ok then return nil end
-        if picks[item.link] ~= nil then Routes.Pick(item.link, nil) end
-        return { itemID = item.itemID, link = item.link, where = where, before = before, profession = item.bankFor }
+        local dropped = picks[item.link]
+        if dropped ~= nil then Routes.Pick(item.link, nil) end
+        return { itemID = item.itemID, link = item.link, where = where, before = before, pick = dropped,
+            profession = item.bankFor }
     end
     Routes.Pick(item.link, state)
     return nil

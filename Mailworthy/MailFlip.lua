@@ -11,8 +11,9 @@ local W = ns.Widgets
 
 local ALL_WIDTH, UNDO_WIDTH, GAP, HEIGHT = 170, 64, 4, 34
 local label, allButton, undoButton
--- { itemID, link, where ("here" / "alt"), before (the entry it replaced), profession = { id, name } or
--- nil, all = Config.SetProfessionMode's undo once the whole profession was set }
+-- { itemID, link, where ("here" / "alt"), before (the entry it replaced), pick (the visit's pick it
+-- dropped), profession = { id, name } or nil, all = Config.SetProfessionMode's undo once the whole
+-- profession was set }
 local flip
 
 --- The row flip the line is about, or nil (specs).
@@ -63,7 +64,8 @@ function UI.FlipAll()
     return true
 end
 
---- Undo: the whole profession first (back to the one row saved), then the row.
+--- Undo: the whole profession first (back to the one row saved), then the row, with the friend or
+--- guild rule it was picked for this visit before the flip (Codex review, 2026-11-29).
 function UI.FlipUndo()
     if not flip then return false end
     if flip.all then
@@ -71,6 +73,7 @@ function UI.FlipUndo()
         flip.all = nil
     else
         if not ns.BankWhere.Restore(flip.itemID, flip.before) then return false end
+        if flip.pick ~= nil then ns.Routes.Pick(flip.link, flip.pick) end
         flip = nil
     end
     ns.Mailer.Dismiss()
@@ -95,7 +98,10 @@ function S.CreateFlip()
     end)
     W.Tip(undoButton, "Undo", "Put it back the way it was.")
     for _, w in ipairs({ label, allButton, undoButton }) do w:Hide() end
-    frame:HookScript("OnHide", function() flip = nil end)
+    frame:HookScript("OnHide", function()
+        flip = nil
+        S.ForgetCycle()
+    end)
 end
 
 --- The line for the scan on screen; returns whether it shows (UI.Layout's `n.flip`).

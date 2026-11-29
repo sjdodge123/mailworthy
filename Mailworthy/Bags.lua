@@ -447,6 +447,13 @@ local function decide(item, ctx)
     local alt = ns.Routes.AltOffered(item, own, price, settings, routes)
     local pickState = result.key or ns.Routes.MINE
     local pick = (#choices > 0 or alt) and ns.Routes.Picked(item.link) or nil
+    -- A pick of a binding that is gone (removed, or it no longer takes the item) is no pick: it changes
+    -- nothing, and it mustn't hold back the saved side below (Codex review, 2026-11-29).
+    if pick and pick ~= ns.Routes.MINE and pick ~= ns.Routes.ALT then
+        local found = false
+        for _, r in ipairs(choices) do found = found or r.key == pick end
+        if not found then pick = nil end
+    end
     -- The saved Alt on a bank-here row: after the visit's pick, and only while Alt is offered.
     local remembered = false
     if pick == nil and alt and base == ns.Routes.HERE and item.where == ns.Routes.ALT then
