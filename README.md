@@ -123,6 +123,13 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   nothing is sold without the press. An item a friend's binding takes is **F**, not V, so it is
   never listed, and neither is anything another player mailed you (it may go back to them with
   Return to sender; the window says how many stacks stayed for that reason).
+- **Quick setup:** the **Setup** button in the Mailworthy window's title bar (and the bank
+  window's; `/mw setup`) walks through four steps, buttons only: who your bank alt is; what you are
+  leveling on this character (a **Here / Alt / Off** switch per profession, with one you barely
+  trained pointed out); your other characters' professions to bind in one press, your guild's rules
+  on or off, and **Add a binding...**; and the handful of presses worth knowing, for the mouse or
+  the controller. Every press saves at once; the last page says what is now set. The first time
+  the window opens with nothing set up, one line points at it (**Not now** ends that).
 - **At your bank:** a Mailworthy window opens beside the bank when your bags hold something tagged
   **BH** (bank it here: your professions' materials, your bank-here pins, and on a bank alt what
   it holds for later). Each row has the same **Here | Alt** switch as at the mailbox, so an item
@@ -334,6 +341,7 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
 ```
 /mw                   settings: bank alt (pick, type, or "This character is my bank alt"), minimum gain, disenchant, listing length, tags, lock glow, a Here / Alt / Off switch per profession, Mail routing..., minimap button
 /mw scan              what Mailworthy would mail and why, with the numbers (sends nothing)
+/mw setup             quick setup, step by step: your bank alt, what you are leveling on this character, your friends and guild, the presses worth knowing
 /mw routing           where your mail goes: your bindings (Add a binding...), the guild's rules, the bank alt (also /mw friends)
 /mw guild             your guild's template: guild rules on / off; the guild master and officers edit and publish it
 /mw summary           on your bank alt: what to list, disenchant or vendor

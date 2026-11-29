@@ -394,6 +394,10 @@ function Dock.Create()
     W.Tip(depositButton, "Deposit all", "Moves every stack listed under To bank here into your bank, one after another."
         .. " Each is checked again right before it moves; it stops when the bank closes or fills up.")
     doneButton = win.Done("MailworthyBankDone")
+    local setupButton = W.Button(frame, "Setup", 64, function() ns.SetupUI.Toggle(frame) end, "MailworthyBankSetup")
+    setupButton:SetPoint("TOPRIGHT", -40, -14)
+    W.Tip(setupButton, "Quick setup", "Four steps: your bank alt, what you are leveling, your friends and guild, and the"
+        .. " presses worth knowing.")
     frame:HookScript("OnHide", function() flip.Set(nil) end)
     -- The way in at the bank: created on UIParent, then parented (MailButton's reason).
     local bank = bankFrame()

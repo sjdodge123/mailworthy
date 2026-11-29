@@ -96,6 +96,12 @@ function UI.Create()
     S.frame = frame
     S.title = W.Label(frame, "GameFontNormalLarge")
     S.title:SetPoint("TOPLEFT", 22, -18)
+    -- Quick setup (SetupUI.lua; operator, 2026-11-29: "a quick setup button on the mail screen"): in the
+    -- title bar, out of the way of Send.
+    S.setupButton = W.Button(frame, "Setup", 64, function() ns.SetupUI.Toggle(frame) end, "MailworthyMailSetup")
+    S.setupButton:SetPoint("TOPRIGHT", -40, -14)
+    W.Tip(S.setupButton, "Quick setup", "Four steps: your bank alt, what you are leveling, your friends and guild, and the"
+        .. " presses worth knowing.")
     S.CreateTo()
     S.CreateBanners()
     S.CreateBindingsHead()

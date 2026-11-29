@@ -56,6 +56,7 @@ Nav.lua
 PadKey.lua
 SettingsUI.lua
 RoutesUI.lua
+SetupUI.lua
 LedgerUI.lua
 LocksUI.lua
 PinsUI.lua

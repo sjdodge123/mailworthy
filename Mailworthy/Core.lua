@@ -151,6 +151,7 @@ local HELP = {
         .. " (the minimap button's tooltip too; /mw feature tripNudge off)",
     "/mw ledger - what other players mailed you beyond what you sent back, and Export log (every mail sent"
         .. " and received)",
+    "/mw setup - quick setup, step by step: your bank alt, what you are leveling, your friends and guild, the controls",
     "/mw summary - on your bank alt (or without one): what to list, disenchant or vendor",
     "At a vendor: the \"Mailworthy: sell V\" button under the merchant window ({PAD4} with a controller, or /mw vendor)"
         .. " lists the items tagged V and sells them, 12 stacks a press (the Buyback tab can undo a press).",
@@ -201,6 +202,8 @@ function ns.HandleSlash(msg)
         ns.Vendor.Toggle("/mw vendor")
     elseif cmd == "bank" then
         ns.BankDock.Toggle("/mw bank")
+    elseif cmd == "setup" then
+        ns.SetupUI.Show()
     elseif cmd == "" or cmd == "settings" then
         ns.SettingsUI.Show()
     else
