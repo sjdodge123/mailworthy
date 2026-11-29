@@ -1,0 +1,595 @@
+-- The bank dock (operator, 2026-11-29: "a companion dock for the banking window similar to the mail window
+-- that shows the items that are marked BH ... a quick toggle ... to flip each item on Bank here or bank
+-- alt ... and then i want a deposit all BH items button"; media/bank-dock-prototype.html, view 2). A window of
+-- Mailworthy's own beside the bank: what the bags hold that is tagged BH (bank it here: this character's
+-- professions' materials, its bank-here pins, and on a bank alt what it holds for later), each row with
+-- the Here | Alt switch the mail window's rows have (Routes.Choose: saved for the character), what was
+-- flipped to Alt under it ("mailed at your next mailbox visit", so it can be flipped back), and
+-- Deposit all. A press on a row banks just that item.
+--
+-- Deposit is not mail: nothing here sends anything to anyone. What it must never do is USE an item:
+-- C_Container.UseContainerItem(bag, slot, nil, bankType, false) is what a right-click on a bag item calls
+-- while the bank is open (Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua), and with no bank open the
+-- same call eats the food or equips the gear. So, in the order a player would worry about it:
+--   * nothing moves without a press, and only what the window lists (the BH tags, valued as the bag tags
+--     are: BankAlt.Settings); a Mailworthy-locked item is never listed (a lock: "stays in my bags"; pick 5A);
+--   * before EVERY stack: the bank's own event says it is open, BankFrame is shown, the game says the
+--     character bank can be used (C_Bank.CanUseBank) and takes this item (C_Bank.IsItemAllowedInBankType,
+--     where the client has it), and combat hasn't started; any of those missing or false and the run stops
+--     there, the bank type always passed explicitly. A client without those APIs never deposits;
+--   * the slot is re-read right before it moves (Bags.StillThere: same item, same count, not in use, not
+--     locked, no quest's need): anything that changed is skipped;
+--   * a stack that is still in its slot afterwards wasn't taken (the bank is full): the run stops and says
+--     what is still in the bags. This client's bank has no Deposit All of its own to lean on.
+--
+-- The way in: it opens beside the bank when the bank opens with something to list (switch bankDock), a
+-- "Mailworthy: bank (n)" button under the bank window (created at login on UIParent, then parented, like
+-- the mail and vendor buttons; switch bankButton), Triangle with a controller while the bank has focus
+-- (PadKey "bank" set, switch padBank), and /mw bank. The window is one of Mailworthy's own (Nav + PadKey
+-- "settings" set): every control is a button, and a row's two segments are D-pad stops beside it.
+local _, ns = ...
+
+local Dock = {}
+ns.BankDock = Dock
+
+Dock.ROWS = 8          -- item rows a page (both lists share them)
+Dock.INTERVAL = 0.25   -- seconds between two stacks
+Dock.WAITS = 8         -- intervals to wait for a stack the game still shows locked (on its way)
+Dock.TAB_GAP = 48      -- the bank's page tabs hang off its top-right corner: the dock starts past them
+
+local W = ns.Widgets
+local P = ns.Palette
+local WIDTH, ROW = 440, 30
+local SWITCH = 76 -- the room a row's Here | Alt takes on its right
+local win, frame, button, pager, flip
+local rows = {}
+local hereHead, altHead, emptyLabel, statusLabel, freeLabel, depositButton, doneButton
+local open = false     -- the bank is open (BANKFRAME_OPENED .. BANKFRAME_CLOSED)
+local moving = false
+local runs = 0         -- counts runs and bank closings: a step of an older run never moves anything
+local listed = { here = {}, alt = {} } -- the items the window lists: what Deposit all banks, and what goes to the alt
+local status           -- { text, warn }: the line after a run
+local last = "none this session" -- the last run, for /mw report
+
+function Dock.Frame() return frame end
+function Dock.Button() return button end
+function Dock.Busy() return moving end
+--- The items the window lists (`here`: to bank; `alt`: flipped to the bank alt), for specs.
+function Dock.Listed() return listed end
+function Dock.StatusText() return status and status.text or nil end
+
+-- The game's bank ------------------------------------------------------------------------
+
+local call = ns.Util.Call
+
+local function bankType()
+    local enum = rawget(_G, "Enum")
+    return type(enum) == "table" and type(enum.BankType) == "table" and enum.BankType.Character or nil
+end
+
+local function bankFrame()
+    local f = rawget(_G, "BankFrame")
+    return type(f) == "table" and type(f.IsShown) == "function" and f or nil
+end
+
+--- Why nothing can be deposited right now, or nil when the bank is open and usable: every check must
+--- say yes, and a client that can't answer one never deposits.
+function Dock.Blocker()
+    if not open then return "the bank isn't open" end
+    local f = bankFrame()
+    if not f then return "this client has no BankFrame" end
+    if f:IsShown() ~= true then return "the bank isn't open" end
+    local kind, bank = bankType(), rawget(_G, "C_Bank")
+    if kind == nil or type(bank) ~= "table" or type(bank.CanUseBank) ~= "function" then
+        return "this client can't say whether the bank is usable"
+    end
+    if call(bank.CanUseBank, kind) ~= true then return "the bank can't be used right now" end
+    if type(C_Container) ~= "table" or type(C_Container.UseContainerItem) ~= "function" then
+        return "this client can't move items"
+    end
+    return nil
+end
+
+--- True while the bank is open and usable.
+function Dock.AtBank() return Dock.Blocker() == nil end
+
+--- Free slots in the character bank's tabs, or nil when the client can't say.
+function Dock.FreeSlots()
+    local kind, bank = bankType(), rawget(_G, "C_Bank")
+    if kind == nil or type(bank) ~= "table" or type(bank.FetchPurchasedBankTabIDs) ~= "function" then return nil end
+    local ids = call(bank.FetchPurchasedBankTabIDs, kind)
+    if type(ids) ~= "table" or type(C_Container) ~= "table" or type(C_Container.GetContainerNumFreeSlots) ~= "function" then
+        return nil
+    end
+    local free, any = 0, false
+    for _, id in ipairs(ids) do
+        local n = call(C_Container.GetContainerNumFreeSlots, id)
+        if type(n) == "number" then free, any = free + n, true end
+    end
+    return any and free or nil
+end
+
+-- Does the game let this bag slot's item into the character bank? Unknown (no such API here, or it
+-- errors) counts as yes: C_Bank.CanUseBank has answered, and a refused item simply stays in its slot,
+-- which the run notices.
+local function allowed(stack)
+    local bank, kind = rawget(_G, "C_Bank"), bankType()
+    local location = rawget(_G, "ItemLocation")
+    if type(bank) ~= "table" or type(bank.IsItemAllowedInBankType) ~= "function" or type(location) ~= "table"
+        or type(location.CreateFromBagAndSlot) ~= "function" then
+        return true
+    end
+    local ok, where = pcall(location.CreateFromBagAndSlot, location, stack.bag, stack.slot)
+    if not ok or where == nil then return true end
+    local okAllowed, yes = pcall(bank.IsItemAllowedInBankType, kind, where)
+    return not okAllowed or yes ~= false
+end
+
+-- The list ---------------------------------------------------------------------------------
+
+--- Pure: an item's row kind for the dock: "here" (its bag tag is BH: Deposit banks it), "alt" (a banked
+--- row, Routes.BankBase, that goes to the bank alt: listed so it can be flipped back), or nil.
+--- `tag`: BankAlt.Tag of its verdict.
+function Dock.Kind(item, tag)
+    if type(item) ~= "table" or type(item.result) ~= "table" then return nil end
+    if tag == P.BH and not item.locked then return "here" end
+    if item.bankRow and tag == P.BA then return "alt" end
+    return nil
+end
+
+--- What the bags hold for the dock, valued as the bag tags are (BankAlt.Settings): { here = {items},
+--- alt = {items} }, each list by name.
+function Dock.Items()
+    local out = { here = {}, alt = {} }
+    local result = ns.Bags.Evaluate(ns.BankAlt.Settings())
+    for _, list in ipairs({ result.keep, result.mail }) do
+        for _, item in ipairs(list) do
+            local kind = Dock.Kind(item, ns.BankAlt.Tag(ns.BankAlt.Verdict(item)))
+            if kind then out[kind][#out[kind] + 1] = item end
+        end
+    end
+    local function name(item) return (tostring(item.link):match("%[(.-)%]") or tostring(item.link)):lower() end
+    local function byName(a, b)
+        if name(a) ~= name(b) then return name(a) < name(b) end
+        return tostring(a.itemID) < tostring(b.itemID)
+    end
+    table.sort(out.here, byName)
+    table.sort(out.alt, byName)
+    return out
+end
+
+--- Pure: the bag stacks of `items`, in bag order: { bag, slot, itemID, link, count }.
+function Dock.Stacks(items)
+    local stacks = {}
+    for _, item in ipairs(items or {}) do
+        for _, s in ipairs(item.slots or {}) do
+            stacks[#stacks + 1] = { bag = s.bag, slot = s.slot, itemID = item.itemID, link = item.link, count = s.count }
+        end
+    end
+    table.sort(stacks, function(a, b)
+        if a.bag ~= b.bag then return a.bag < b.bag end
+        return a.slot < b.slot
+    end)
+    return stacks
+end
+
+-- The dock's words for Bags.StillThere's checks (the log shows them).
+local RECHECK = { looseLink = true, words = { gone = "the slot is empty", different = "a different item is there now",
+    count = "the stack changed", inUse = "in use", conjured = "conjured", ammo = "ammo for your ranged weapon",
+    locked = "locked", quest = "a quest needs it" } }
+
+--- Is this stack still what was listed? (the bag slot re-read right before it moves.)
+function Dock.StillThere(stack)
+    return ns.Bags.StillThere(stack, RECHECK)
+end
+
+--- Pure: the line after a run.
+function Dock.RunText(banked, skipped, left, why)
+    local text = string.format("Banked %d stack%s.", banked, banked == 1 and "" or "s")
+    if skipped > 0 then text = text .. string.format(" Skipped %d that changed.", skipped) end
+    if why then text = text .. " Stopped: " .. why .. "." end
+    if left > 0 then text = text .. string.format(" %d still in your bags.", left) end
+    return text
+end
+
+-- Is the stack still sitting in its slot (`true`), still there but on its way (the game's own lock:
+-- "moving"), or gone / changed (`false`)?
+local function stillInSlot(stack)
+    local info = ns.Locks.ItemAt(stack.bag, stack.slot)
+    if type(info) ~= "table" or info.itemID ~= stack.itemID then return false end
+    if (tonumber(info.stackCount) or 1) ~= stack.count then return false end
+    return info.isLocked and "moving" or true
+end
+
+--- Bank these stacks, one every INTERVAL seconds, each through every check above. Stops when the bank
+--- closes (for good: reopening it doesn't resume the run), combat starts or a stack isn't taken (the bank
+--- is full, or it refuses that item). A stack counts as banked only once it has left its slot.
+function Dock.Deposit(stacks)
+    if moving or #stacks == 0 then return false end
+    local blocked = Dock.Blocker()
+    if blocked then
+        status = { text = "Nothing banked: " .. blocked .. ".", warn = true }
+        Dock.Refresh()
+        return false
+    end
+    moving = true
+    runs = runs + 1
+    local run = runs
+    local i, banked, skipped, waits, sent = 0, 0, 0, 0, nil
+    local function finish(why)
+        moving = false
+        local text = Dock.RunText(banked, skipped, math.max(0, #stacks - banked - skipped), why)
+        status = { text = text, warn = why ~= nil }
+        last = text
+        ns.Log.Add("bank", "%s", text)
+        ns.Print(text)
+        Dock.Refresh()
+    end
+    local function step()
+        -- The bank closed since this run began (Codex review, 2026-11-29: reopened before the next step, the
+        -- old run went on without a press), the bank can't be used, or combat: nothing more moves.
+        local why = (run ~= runs and "the bank closed") or Dock.Blocker() or (InCombatLockdown() and "combat") or nil
+        -- The stack sent before this one, first (Codex review: an interrupted run counted it as banked):
+        -- gone from its slot, still on its way (wait, while the run may go on), or the bank didn't take it.
+        if sent then
+            local there = stillInSlot(sent)
+            if there == "moving" and not why and waits < Dock.WAITS then
+                waits = waits + 1
+                return C_Timer.After(Dock.INTERVAL, step)
+            elseif there then
+                banked = banked - 1
+                return finish(why or (Dock.FreeSlots() == 0 and "the bank is full")
+                    or ("the bank didn't take " .. tostring(sent.link)))
+            end
+        end
+        sent, waits = nil, 0
+        if why then return finish(why) end
+        i = i + 1
+        local stack = stacks[i]
+        if not stack then return finish() end
+        -- No stop for "no free slot" here: a stack may still merge into one the bank already holds (Codex
+        -- review). One that isn't taken is noticed on the next step, above.
+        local ok, changed = Dock.StillThere(stack)
+        if ok and not allowed(stack) then ok, changed = false, "the bank doesn't take it" end
+        if ok then
+            local okUse, err = pcall(C_Container.UseContainerItem, stack.bag, stack.slot, nil, bankType(), false)
+            if okUse then
+                banked, sent = banked + 1, stack
+            else
+                skipped = skipped + 1
+                ns.Log.Add("bank", "banking %s failed: %s", tostring(stack.link), tostring(err))
+            end
+        else
+            skipped = skipped + 1
+            ns.Log.Add("bank", "skipped %s (bag %d slot %d): %s", tostring(stack.link), stack.bag, stack.slot, tostring(changed))
+        end
+        C_Timer.After(Dock.INTERVAL, step)
+    end
+    ns.Log.Add("bank", "banking %d stack(s)", #stacks)
+    Dock.Refresh() -- "Banking...": the switches and the flip line are off until it is done
+    step()
+    return true
+end
+
+-- The window ----------------------------------------------------------------------------------
+
+--- Pure: the bank button's text.
+function Dock.ButtonText(n, pad)
+    local text = n > 0 and string.format("Mailworthy: bank (%d)", n) or "Mailworthy: bank"
+    return pad and (text .. " " .. ns.Gamepad.Glyph(ns.Gamepad.FACE_TOP, 14)) or text
+end
+
+--- Pure: a row's reason: why the item is banked here, or where it goes instead.
+function Dock.WhyText(item, kind, bankAlt)
+    local r = item.result or {}
+    if kind == "alt" then
+        return string.format("to %s (BA), at your next mailbox visit",
+            bankAlt and (tostring(bankAlt):match("^(%S+)") or bankAlt) or "your bank alt")
+    end
+    if r.pinned then return "you pinned it" end
+    if ns.Valuation.BankForCraft(r) then return ns.MailWindow.WhyKept(r) end
+    return tostring(r.reason or "bank it here"):gsub("^bank: ", "")
+end
+
+--- Pure: the Deposit button's text.
+function Dock.DepositText(stacks, busy, blocked)
+    if busy then return "Banking..." end
+    if stacks == 0 then return "Nothing to bank" end
+    if blocked then return "Open the bank to deposit" end
+    return string.format("Deposit all (%d stack%s)", stacks, stacks == 1 and "" or "s")
+end
+
+local function stackCount(items)
+    local n = 0
+    for _, item in ipairs(items) do n = n + #(item.slots or {}) end
+    return n
+end
+
+-- A row's Here | Alt: one of its two segments pressed.
+local function choose(item, state)
+    if not item or moving or (ns.Mailer and ns.Mailer.Busy()) then return false end
+    if state == (item.pickState or ns.Routes.MINE) then return false end
+    ns.lastCommand = "Mailworthy bank dock switch"
+    local saved = ns.Routes.Choose(item, state, "bank dock")
+    if not saved then return false end
+    flip.Set(saved)
+    status = nil
+    if ns.BankAlt then ns.BankAlt.Redraw() end
+    Dock.Refresh()
+    return true
+end
+
+--- Pure: does this row get its Here | Alt? A banked row whose Alt the scan offers (`item.alt`:
+--- Routes.AltOffered, so never after a failed price call or for a binding naming this character; Codex
+--- review, 2026-11-29), and a bank alt that takes mail (`hold`: Bags.HoldReason, nil when one does).
+function Dock.CanSwitch(item, hold)
+    return type(item) == "table" and item.bankRow ~= nil and item.alt == true and hold == nil
+end
+
+local function createRow(i)
+    local row = { segs = {} }
+    local b = CreateFrame("Button", "MailworthyBankRow" .. i, frame)
+    b:SetSize(WIDTH - 32 - SWITCH, ROW - 2)
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.03 or 0.06)
+    row.button = b
+    row.icon = b:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(22, 22)
+    row.icon:SetPoint("LEFT", 8, 0)
+    row.name = W.Label(b, "GameFontHighlight")
+    row.name:SetPoint("TOPLEFT", 40, -2)
+    row.name:SetWidth(WIDTH - 32 - SWITCH - 44)
+    row.name:SetJustifyH("LEFT")
+    row.why = W.Label(b, "GameFontHighlightSmall")
+    row.why:SetPoint("BOTTOMLEFT", 40, 2)
+    row.why:SetWidth(WIDTH - 32 - SWITCH - 44)
+    row.why:SetJustifyH("LEFT")
+    b:SetScript("OnClick", function()
+        if row.item and row.kind == "here" and not moving then Dock.Deposit(Dock.Stacks({ row.item })) end
+    end)
+    W.Tip(b, nil, function()
+        if not row.item then return "" end
+        return row.kind == "here" and "Press: bank just this item." or "Flip it to Here to bank it on this character."
+    end)
+    for j, state in ipairs({ ns.Routes.MINE, ns.Routes.ALT }) do
+        local seg = W.Button(frame, j == 1 and "Here" or "Alt", j == 1 and 38 or 30, function() choose(row.item, state) end,
+            "MailworthyBankRow" .. i .. (j == 1 and "Here" or "Alt"))
+        seg:SetHeight(20)
+        seg:SetPoint("LEFT", b, "RIGHT", j == 1 and 6 or 44, 0)
+        seg:Hide()
+        W.Tip(seg, nil, j == 1 and "Here: bank it on this character (BH). Remembered until you change it."
+            or "Alt: mail it to your bank alt (BA) at the mailbox. Remembered until you change it.")
+        row.segs[j] = seg
+    end
+    b:Hide()
+    rows[i] = row
+end
+
+function Dock.Create()
+    if frame then return frame end
+    win = W.Shell({ name = "MailworthyBankDock", width = WIDTH, height = 200, title = "Mailworthy: bank", log = "bank dock",
+        sub = "What your bags hold that is tagged BH: bank it here. Flip a row to Alt to mail it to your bank alt instead." })
+    frame = win.frame
+    hereHead = W.Label(frame, "GameFontNormal")
+    altHead = W.Label(frame, "GameFontNormal")
+    altHead:SetText("Going to your bank alt")
+    emptyLabel = W.Label(frame, "GameFontDisableSmall")
+    statusLabel = W.Label(frame, "GameFontHighlightSmall")
+    statusLabel:SetWidth(WIDTH - 56)
+    statusLabel:SetJustifyH("LEFT")
+    freeLabel = W.Label(frame, "GameFontDisableSmall")
+    for i = 1, Dock.ROWS do createRow(i) end
+    pager = W.Pager(frame, "MailworthyBankPage", function() Dock.Refresh() end)
+    flip = W.FlipLine({ frame = frame, width = WIDTH, name = "MailworthyBankFlip", at = win.at,
+        busy = function() return moving end, after = function()
+        status = nil
+        if ns.BankAlt then ns.BankAlt.Redraw() end
+        Dock.Refresh()
+    end })
+    depositButton = W.Button(frame, "", 220, function()
+        if #listed.here > 0 then Dock.Deposit(Dock.Stacks(listed.here)) end
+    end, "MailworthyBankDeposit")
+    W.Tip(depositButton, "Deposit all", "Moves every stack listed under To bank here into your bank, one after another."
+        .. " Each is checked again right before it moves; it stops when the bank closes or fills up.")
+    doneButton = win.Done("MailworthyBankDone")
+    frame:HookScript("OnHide", function() flip.Set(nil) end)
+    -- The way in at the bank: created on UIParent, then parented (MailButton's reason).
+    local bank = bankFrame()
+    if bank and ns.Features.On("bankButton") and not InCombatLockdown() then
+        button = CreateFrame("Button", "MailworthyBankButton", UIParent, "UIPanelButtonTemplate")
+        button:SetParent(bank)
+        button:SetSize(170, 22)
+        button:SetPoint("TOPLEFT", bank, "BOTTOMLEFT", 6, -3)
+        button:SetScript("OnClick", function() Dock.Toggle("bank button") end)
+        ns.Log.Add("bank", "button created under BankFrame")
+    else
+        ns.Log.Add("bank", "no bank button (%s)", ns.Features.On("bankButton") and "no BankFrame, or combat"
+            or "/mw feature bankButton on, then /reload")
+    end
+    return frame
+end
+
+-- Beside the bank, past its page tabs; where there is no room on its right, at the screen's right edge.
+local function place()
+    frame:ClearAllPoints()
+    local bank = bankFrame()
+    if not (bank and bank:IsVisible()) then
+        frame:SetPoint("CENTER")
+        return "center"
+    end
+    local right, screen = bank:GetRight(), UIParent:GetRight()
+    local fScale, bScale, uiScale = frame:GetEffectiveScale(), bank:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if right and screen and fScale and bScale and uiScale and fScale > 0
+        and W.Side(0, right * bScale / fScale, frame:GetWidth(), screen * uiScale / fScale, Dock.TAB_GAP) == "right" then
+        frame:SetPoint("TOPLEFT", bank, "TOPRIGHT", Dock.TAB_GAP, 0)
+        return "right"
+    end
+    frame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -16, -120)
+    return "screen"
+end
+
+local function fillRow(row, item, kind, hold, bankAlt)
+    row.item, row.kind = item, kind
+    row.icon:SetTexture(item.icon)
+    row.name:SetText(ns.MailWindow.ItemText(item.link, item.count, item.stacks))
+    local why = Dock.WhyText(item, kind, bankAlt)
+    row.why:SetText(P.Hex(kind == "alt" and P.BA.fg or P.BH.fg) .. why .. "|r")
+    local switch = Dock.CanSwitch(item, hold)
+    for j, seg in ipairs(row.segs) do
+        if switch then
+            W.SetToggled(seg, (j == 2) == (kind == "alt"))
+            seg:Show()
+        else
+            seg:Hide()
+        end
+    end
+    row.button:Show()
+end
+
+function Dock.Refresh()
+    local shown = frame ~= nil and frame:IsShown()
+    -- One scan a refresh: for the button's count (while the bank is open) and for the window.
+    local items = not moving and ((button and open) or shown) and Dock.Items() or nil
+    if button then
+        button:SetText(Dock.ButtonText(open and stackCount((items or listed).here) or 0, ns.MailButton.GamepadUI()))
+    end
+    if not shown then return end
+    if items then listed = items end
+    local hold, bankAlt = ns.Bags.HoldReason(), ns.Config.BankAlt()
+    local all = {}
+    for _, item in ipairs(listed.here) do all[#all + 1] = { item = item, kind = "here" } end
+    for _, item in ipairs(listed.alt) do all[#all + 1] = { item = item, kind = "alt" } end
+    local _, _, first = pager.Clamp(#all, Dock.ROWS)
+    local nStacks = stackCount(listed.here)
+    hereHead:SetText(string.format("To bank here  |cffaaaaaa%d stack%s|r", nStacks, nStacks == 1 and "" or "s"))
+    win.at(hereHead, 22, -78)
+    local y = -98
+    altHead:Hide()
+    if #listed.here == 0 and first == 0 then -- its own line, above what goes to the bank alt
+        emptyLabel:SetText(Dock.AtBank() and "Nothing in your bags is tagged BH." or "Open your bank to deposit.")
+        win.at(emptyLabel, 28, y)
+        emptyLabel:Show()
+        y = y - 20
+    else
+        emptyLabel:Hide()
+    end
+    local altShown = false
+    for i, row in ipairs(rows) do
+        local entry = all[first + i]
+        if entry then
+            if entry.kind == "alt" and not altShown then
+                altShown = true
+                y = y - 6
+                win.at(altHead, 22, y)
+                altHead:Show()
+                y = y - 20
+            end
+            fillRow(row, entry.item, entry.kind, hold, bankAlt)
+            win.at(row.button, 16, y)
+            y = y - ROW
+        else
+            row.item, row.kind = nil, nil
+            row.button:Hide()
+            for _, seg in ipairs(row.segs) do seg:Hide() end
+        end
+    end
+    y = y - 6
+    if pager.Update() then
+        win.at(pager.next, -24, y, "TOPRIGHT")
+        y = y - 28
+    end
+    y = flip.Layout(y, flip.Fill(moving, bankAlt))
+    if status then
+        statusLabel:SetText((status.warn and "|cffffb060" or "|cffb6ff9a") .. status.text .. "|r")
+        win.at(statusLabel, 28, y)
+        statusLabel:Show()
+        y = y - 32
+    else
+        statusLabel:Hide()
+    end
+    local free = Dock.FreeSlots()
+    if free ~= nil and open then
+        freeLabel:SetText(string.format("%d free bank slot%s", free, free == 1 and "" or "s"))
+        win.at(freeLabel, 28, y)
+        freeLabel:Show()
+        y = y - 18
+    else
+        freeLabel:Hide()
+    end
+    depositButton:SetText(Dock.DepositText(nStacks, moving, Dock.Blocker() ~= nil))
+    win.at(depositButton, 24, y)
+    win.at(doneButton, -24, y, "TOPRIGHT")
+    win.Finish(y, false)
+end
+
+--- The shown row button holding `itemID`, its segment for "here" / "alt", or nil (specs).
+function Dock.RowFor(itemID, side)
+    for _, row in ipairs(rows) do
+        if row.button:IsShown() and row.item and row.item.itemID == itemID then
+            if not side then return row.button end
+            local seg = row.segs[side == "alt" and 2 or 1]
+            return seg:IsShown() and seg or nil
+        end
+    end
+    return nil
+end
+
+local function show(source)
+    status = nil
+    pager.page = 1
+    local side = place()
+    frame:Show()
+    frame:Raise()
+    Dock.Refresh()
+    ns.Log.Add("ui", "bank dock shown by %s (%s; %d to bank, %d to the alt)", tostring(source), side, #listed.here, #listed.alt)
+end
+
+--- The bank button, Triangle at the bank, or /mw bank: open or close the dock.
+function Dock.Toggle(source)
+    ns.lastCommand = tostring(source)
+    if not frame then Dock.Create() end
+    if frame:IsShown() then
+        frame:Hide()
+        return
+    end
+    show(source)
+end
+
+--- /mw report: what the client's bank answers, and the last run.
+function Dock.ReportLines()
+    local bank, f = rawget(_G, "C_Bank"), bankFrame()
+    local free = Dock.FreeSlots()
+    return { string.format("bank dock: BankFrame %s, C_Bank.CanUseBank %s, bank type %s, open %s, blocker %s, free slots %s, button %s",
+        f and "yes" or "no", type(bank) == "table" and type(bank.CanUseBank) == "function" and "yes" or "no",
+        tostring(bankType()), tostring(open), tostring(Dock.Blocker()), free ~= nil and tostring(free) or "unknown",
+        button and "yes" or "no"), "bank dock last run: " .. last }
+end
+
+ns.On("PLAYER_LOGIN", function()
+    Dock.Create()
+    ns.BankWhere.OnChanged(function()
+        if frame and frame:IsShown() and not moving then Dock.Refresh() end
+    end)
+end)
+ns.On("BANKFRAME_OPENED", function()
+    open = true
+    if not frame then return end
+    -- Beside the bank when there is something to list (switch bankDock); the button is always there.
+    if ns.Features.On("bankDock") and not frame:IsShown() then
+        local items = Dock.Items()
+        if #items.here + #items.alt > 0 then show("the bank opening") end
+    end
+    Dock.Refresh()
+end)
+ns.On("BANKFRAME_CLOSED", function()
+    open = false
+    runs = runs + 1 -- a run in progress is over, whatever opens next
+    if frame and frame:IsShown() and not moving then frame:Hide() end
+    Dock.Refresh()
+end)
+ns.On("BAG_UPDATE_DELAYED", function()
+    if open and not moving then Dock.Refresh() end
+end)
+ns.On("INPUT_DEVICE_INTERFACE_TRANSITION", function() Dock.Refresh() end)

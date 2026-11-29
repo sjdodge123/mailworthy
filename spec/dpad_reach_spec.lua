@@ -457,6 +457,42 @@ describe("D-pad reach in every view", function()
         MerchantFrame:Hide()
     end)
 
+    -- The bank dock (2026-11-29): rows with their Here | Alt segments (D-pad stops beside the row: no
+    -- Square in a free-standing window), the line after a flip, Deposit all and Done.
+    it("the bank dock: nothing to bank, rows with their switches, a flip's line, and two pages", function()
+        ns.BankDock.Toggle("spec")
+        tick()
+        assert.is_true(_G.MailworthyBankDeposit:IsVisible())
+        assertNavigable("bank dock, nothing to bank", 2)
+        local professions = WowStub.state.professions
+        WowStub.state.professions = { { index = 1, name = "Tailoring", rank = 1, maxRank = 75, skillLine = 197 } }
+        ns.BankDock.Frame():Hide()
+        BankFrame:Show()
+        ns.Fire("BANKFRAME_OPENED")
+        tick()
+        assert.is_true(ns.BankDock.Frame():IsVisible(), "leather a tailor keeps: the dock opens with the bank")
+        assert.truthy(ns.BankDock.RowFor(2318, "alt"), "a row's Alt segment")
+        assertNavigable("bank dock with a row", 5)
+        ns.BankDock.RowFor(2318, "alt"):Click()
+        tick()
+        assert.is_true(_G.MailworthyBankFlipAll:IsVisible())
+        assertNavigable("bank dock, a row flipped to Alt: its line and the bank alt's list", 7)
+        _G.MailworthyBankFlipUndo:Click()
+        ns.Pins.SetMode(ns.Pins.HERE, "spec") -- bank-here pins: twelve more rows
+        for slot = 1, 12 do -- more than a page of rows: the pager shows
+            WowStub.setBag(1, slot, WowStub.item(4000 + slot, "Cloth " .. slot, { count = 1, sell = 5, class = 7, subclass = 5 }))
+            ns.Pins.Set(4000 + slot, WowStub.link(4000 + slot, "Cloth " .. slot), ns.Pins.BANK, "spec")
+        end
+        WowStub.state.numSlots[1] = 16
+        ns.BankDock.Refresh()
+        tick()
+        assert.is_true(_G.MailworthyBankPage:IsVisible(), "the dock's page button")
+        assertNavigable("bank dock, two pages", 16)
+        WowStub.state.professions = professions
+        BankFrame:Hide()
+        ns.Fire("BANKFRAME_CLOSED")
+    end)
+
     it("locked items: empty, a few, and several pages", function()
         ns.LocksUI.Show()
         tick()

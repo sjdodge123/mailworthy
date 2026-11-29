@@ -14,6 +14,7 @@
 --   bags    bags focused:  L3 locks / unlocks the selected item (Locks), R3 moves its pin on
 --           (Pins); each key has its own switch (padLock, padPin)
 --   merchant  merchant window focused:  Triangle opens / closes the vendor window (Vendor)
+--   bank      bank window focused:      Triangle opens / closes the bank dock (BankDock)
 --   settings  the settings, friends, ledger, locked items, pin warning, summary, vendor or report window open,
 --           anywhere (out of combat): D-pad moves,
 --           Cross presses, Circle closes it. Our own window, so no Blizzard
@@ -40,6 +41,7 @@ PadKey.SETS = {
     },
     bags = { PADLSTICK = "MailworthyPadLock", PADRSTICK = "MailworthyPadPin" },
     merchant = { PAD4 = "MailworthyPadVendor" },
+    bank = { PAD4 = "MailworthyPadBank" },
     settings = {
         PAD1 = "MailworthyPadCross", PAD2 = "MailworthyPadCircle",
         PADDUP = "MailworthyPadUp", PADDDOWN = "MailworthyPadDown",
@@ -96,6 +98,9 @@ function PadKey.Wanted()
     elseif focused ~= nil and focused == rawget(_G, "MerchantFrame") and focused:IsShown() and ns.Features.On("padVendor")
         and ns.Features.On("vendorButton") then
         return "merchant"
+    elseif focused ~= nil and focused == rawget(_G, "BankFrame") and focused:IsShown() and ns.Features.On("padBank")
+        and ns.Features.On("bankButton") then
+        return "bank"
     end
     return nil
 end
@@ -196,6 +201,7 @@ function PadKey.Create()
     padButton("MailworthyPadLock", function() ns.Locks.ToggleSelectedBagSlot() end)
     padButton("MailworthyPadPin", function() ns.Pins.ToggleSelectedBagSlot() end)
     padButton("MailworthyPadVendor", function() ns.Vendor.Toggle("Triangle") end)
+    padButton("MailworthyPadBank", function() ns.BankDock.Toggle("Triangle") end)
     -- Hint under the combined bags (a font string: not a frame, not seen by smart navigation).
     local bags = rawget(_G, "ContainerFrameCombinedBags")
     if type(bags) == "table" and (ns.Features.On("padLock") or ns.Features.On("padPin")) then
