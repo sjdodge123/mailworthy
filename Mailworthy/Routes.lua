@@ -1116,7 +1116,21 @@ function Routes.Suggestions(scan, bankAlt)
     for _, list in ipairs({ scan.mail or {}, scan.keep or {} }) do
         for _, item in ipairs(list) do
             local ok, verdict = pcall(ns.Valuation.Evaluate, item, item.price, settings)
-            if ok and type(verdict) == "table" then items[#items + 1] = { item = item, verdict = verdict } end
+            if ok and type(verdict) == "table" then
+                -- Without a price source the scan reads a disenchant addon's value only while a binding has
+                -- the Gear switch on (Bags: `item.de`); a suggested Enchanting binding starts with it on
+                -- (Routes.NewGear), so it is judged on that value too (Codex review, 2026-11-29).
+                local sim = item
+                if item.price == nil and item.de == nil and Routes.IsGear(item) and ns.Prices then
+                    local okDE, de = pcall(ns.Prices.DisenchantValueFor, item.link)
+                    if okDE and tonumber(de) then
+                        sim = {}
+                        for k, v in pairs(item) do sim[k] = v end
+                        sim.de = de
+                    end
+                end
+                items[#items + 1] = { item = sim, orig = item, verdict = verdict }
+            end
         end
     end
     if #items == 0 then return {} end
@@ -1154,7 +1168,7 @@ function Routes.Suggestions(scan, bankAlt)
                             for _, r in ipairs(active) do routes[#routes + 1] = r end
                             for _, it in ipairs(items) do
                                 local ok, verdict = pcall(Routes.Divert, it.item, it.verdict, it.item.price, settings, routes)
-                                if ok and verdict and verdict.key == route.key then took[#took + 1] = it.item end
+                                if ok and verdict and verdict.key == route.key then took[#took + 1] = it.orig end
                             end
                             memo[mkey] = took
                         end

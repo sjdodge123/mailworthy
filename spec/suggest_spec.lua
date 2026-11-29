@@ -88,6 +88,29 @@ describe("suggested bindings", function()
             assert.same({ DORN .. ":164:group" }, names(suggestions()), "the bank alt is never suggested")
         end)
 
+        it("an enchanter, without a price source: judged on the disenchant addon's value, as the binding will be", function()
+            -- Codex review, 2026-11-29: the scan reads that value only while a binding has the Gear switch on,
+            -- so the suggestion counted gloves its own binding (switch on by default) then left in the bags.
+            _G.Auctionator = nil
+            WowStub.setBag(0, 1, nil)
+            WowStub.setBag(0, 2, nil)
+            WowStub.setBag(0, 3, WowStub.item(5001, "Sentry's Gloves", { quality = 2, level = 18, class = 4, sell = 500 }))
+            WowStub.setBag(0, 4, WowStub.item(5002, "Bandit Cloak", { quality = 2, level = 18, class = 4, sell = 206 }))
+            local de = { [5001] = 100, [5002] = 1400 }
+            _G.DisenchantValueAPI = { GetValue = function(l) return de[tonumber(tostring(l):match("item:(%d+)"))] end }
+            finally(function() _G.DisenchantValueAPI = nil end)
+            ns.Comms.UpdatePeer(DORN, { name = DORN, professions = { 333 } }, true)
+            local dorn
+            for _, s in ipairs(suggestions()) do if s.name == DORN then dorn = s end end
+            assert.equal(1, dorn.count, "the cloak only: the gloves sell for more at a vendor")
+            assert.equal(5002, dorn.items[1].itemID)
+            assert.is_nil(dorn.items[1].de, "the scan's own item isn't written to")
+            ns.Routes.AddTemp(DORN, 333, "group")
+            ns.MailWindow.Show("send")
+            assert.equal(DORN, toOf(5002))
+            assert.is_nil(toOf(5001), "the gloves stay, as the suggestion said")
+        end)
+
         it("nothing when not grouped and no alt crafts", function()
             WowStub.state.group = nil
             assert.same({}, names(suggestions()))
