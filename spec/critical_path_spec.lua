@@ -2301,15 +2301,19 @@ describe("critical path: mailing", function()
 
     it("an Enchanting binding's Gear switch (mouse): gear that sells for more goes the normal way, the rest to the friend", function()
         gearBags()
-        ns.Routes.Add(BOB, ENCHANTING, { cap = 10000 })
+        ns.Routes.Add(BOB, ENCHANTING, { cap = 10000 }) -- the switch on: a new binding's default (2026-11-29)
         mailbox()
         _G.MailworthyMailButton:Click()
         local before = previewed(ns)
-        assert.equal(BOB, before[6515], "the switch off: every green goes to the enchanter, as before")
+        assert.equal(BANK_ALT, before[6515], "a new binding: the robes sell for more than they disenchant for")
         assert.equal(BOB, before[6516])
         ns.RoutesUI.Show()
         _G.MailworthyFriendsGear1:Click()
-        local preview = previewed(ns) -- the mailbox window redrew with the press
+        local off = previewed(ns) -- the mailbox window redrew with the press
+        assert.equal(BOB, off[6515], "the switch off: every green goes to the enchanter")
+        assert.equal(BOB, off[6516])
+        _G.MailworthyFriendsGear1:Click()
+        local preview = previewed(ns)
         assert.equal(BANK_ALT, preview[6515], "the robes sell for more than they disenchant for")
         assert.equal(BOB, preview[6516], "the cloak is worth disenchanting")
         assert.equal(BOB, preview[10940], "dust goes whatever the switch says")
@@ -2320,7 +2324,7 @@ describe("critical path: mailing", function()
 
     it("an Enchanting binding's Gear switch (controller): Cross on the switch, then Send mails as previewed", function()
         gearBags()
-        ns.Routes.Add(BOB, ENCHANTING, { cap = 10000 })
+        ns.Routes.Add(BOB, ENCHANTING, { cap = 10000, gear = false }) -- the switch off, to turn on by controller
         WowStub.state.gamepadUI = true
         WowStub.state.activeFrame = MailFrame
         mailbox()

@@ -604,6 +604,12 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   is "sent anyway as today"; the "guild master sets it per rule"; the cap ladder gets "1s and 50c
   as lowest options as well" and a new binding starts at 10s ("i think 10s is a good default
   option to start"; it was 5g).
+  - **On by default** (2026-11-29; operator: "Change the default", after a 25s green that disenchants
+    for 3s went to a guild enchanter by a rule with the switch off): `Routes.NewGear(profession)` sets
+    it on a new Enchanting binding (`Routes.Add`, `opts.gear = false` for every piece), a short-lived
+    one (`AddTemp`, and the suggestion's preview route) and a new guild rule (`Guild.DraftAdd`, so it
+    travels as an odd cap). Saved bindings and rules keep what they have (nil = every piece). A
+    short-lived binding's switch and cap now answer a press (`ToggleGear` / `StepCap` reach `temp`).
   - `route.gear` = nil (every green and blue piece) or `Routes.GEAR_DE`. `Routes.GearBeaten`
     (pure) is asked in `Routes.Divert` after the cap: with the switch on, a green or blue weapon
     or armor piece goes to the binding only when its disenchant value after postage is MORE than

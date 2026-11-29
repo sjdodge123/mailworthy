@@ -142,7 +142,9 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   **Enchanting** binding also has a **Gear** button: "Gear: all green and blue" sends every
   green and blue piece, "Gear: only when disenchanting pays more" sends a piece only when it
   disenchants for more than the auction house would net and more than a vendor pays (a piece
-  with no disenchant value still goes; dust, essences, shards and recipes always go). The
+  with no disenchant value still goes; dust, essences, shards and recipes always go). A new
+  Enchanting binding or guild rule starts on "only when disenchanting pays more"; one made
+  before keeps its setting. The
   Mailworthy window lists the bindings with **Skip once** (this mailbox
   visit only) and **Remove**. Locked items still stay. If the friend runs Mailworthy too,
   it tells yours which of their characters craft what (addon messages to guild and group;
