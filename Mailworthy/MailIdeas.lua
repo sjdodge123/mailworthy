@@ -107,7 +107,11 @@ function S.FillIdeas(_, _, shown)
     shownFor, shownList = d.name, d.ideas
     local first = d.name:match("^(%S+)") or d.name
     local folded = MailworthyDB.ideasOpen ~= true
-    head.fold:SetText(string.format("Ideas (%d)", #d.ideas))
+    -- On the owed line, which names the player owed most: ideas for another player carry that player's
+    -- name, folded too (Codex review, 2026-11-29: "You owe Bob ... Ideas (1)" opened Alice's).
+    local owed = S.owedMeter and S.owedMeter.name
+    local same = owed ~= nil and tostring(owed):lower() == d.name:lower()
+    head.fold:SetText(same and string.format("Ideas (%d)", #d.ideas) or string.format("%s (%d)", first, #d.ideas))
     W.SetToggled(head.fold, not folded)
     head.fold:Show()
     if not folded then

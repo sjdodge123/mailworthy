@@ -171,6 +171,7 @@ function S.FillBanners(result, ctx, shown)
         for _, w in pairs(meter) do w:Show() end
     else
         S.owedMeter = nil
+        meter.pays:SetText("")
     end
     S.FillIdeas(result, ctx, shown) -- payback ideas (MailIdeas.lua), under the owed notice
     -- The suggested bindings: not while a send runs, nor with the switch or the setting off.

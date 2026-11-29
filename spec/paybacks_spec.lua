@@ -350,6 +350,20 @@ describe("payback ideas", function()
             put(11, THREAD, 6)
         end)
 
+        -- Codex review, 2026-11-29: the owed line names the player owed most; ideas for another player say whose.
+        it("ideas for a player other than the one the owed line names carry that player's name, folded too", function()
+            local ALICE = "Alice Other"
+            ns.Ledger.Store().players["alice other"] = { name = ALICE, received = 90000, sent = 0, inItems = {}, outItems = {}, at = 2 }
+            _G.MailworthyMailButton:Click()
+            assert.truthy(ns.MailWindow.OwedText(ns.Ledger.Debts()):find("You owe Alice", 1, true), "Alice is owed most")
+            local list, who = ns.MailWindow.Ideas()
+            assert.equal(BOB, who, "but only Bob left a needs note")
+            assert.equal("Bob (" .. #list .. ")", _G.MailworthyMailIdeas:GetText(), "the button says whose ideas they are")
+            ns.Ledger.Store().players["alice other"] = nil
+            ns.MailWindow.Refresh()
+            assert.equal("Ideas (" .. #list .. ")", _G.MailworthyMailIdeas:GetText(), "the line's own player: no name needed")
+        end)
+
         -- 2026-11-29: the ideas fold into an Ideas (N) button on the owed notice's line, folded until pressed.
         it("Ideas (N) on the owed notice's line opens them; Not for <name> hides one; pressed again it folds them", function()
             _G.MailworthyMailButton:Click()

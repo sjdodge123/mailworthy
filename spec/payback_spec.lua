@@ -160,6 +160,28 @@ describe("paying back", function()
             assert.equal(4500, owes(), "then the 20s it now shows")
         end)
 
+        -- The mail window's own Part paid went with the one-line notice (2026-11-29); its second review case,
+        -- what is owed shrinking under a chosen amount, holds in the ledger window, and the mail window's
+        -- line follows a payment made there.
+        it("the ledger window's Part paid is disarmed when what is owed drops under its amount; the mailbox line follows", function()
+            ns.Ledger.MarkPaid(BOB, 7500) -- 25s left
+            _G.MailworthyMailButton:Click()
+            assert.equal("You owe Bob 25s", ns.MailWindow.Texts and ns.MailWindow.OwedText(ns.Ledger.Debts()))
+            _G.MailworthyMailLedger:Click()
+            _G.MailworthyLedgerPartMore1:Click()
+            assert.equal("Part paid: 25s", _G.MailworthyLedgerPart1:GetText())
+            _G.MailworthyLedgerPart1:Click()
+            ns.Ledger.MarkPaid(BOB, 1000) -- 15s left: the amount can't be 25s any more
+            assert.truthy(ns.MailWindow.OwedTip():find("15s more from Bob", 1, true),
+                "the mailbox line followed: " .. ns.MailWindow.OwedTip())
+            _G.MailworthyLedgerPart1:Click()
+            assert.equal(1500, owes(), "the amount changed under the first press: it asks again, pays nothing")
+            _G.MailworthyLedgerPart1:Click()
+            assert.equal(0, owes(), "then the 15s it now shows")
+            assert.is_false(_G.MailworthyMailLedger:IsShown(), "all paid: the mailbox's line is gone without another event")
+            assert.equal("", ns.MailWindow.MeterLine() or "")
+        end)
+
         it("no \"this Send pays\" while a send runs (the ledger counts each mail as it goes)", function()
             ns.Routes.Add(BOB, 197)
             WowStub.setBag(0, 1, WowStub.item(LINEN.id, LINEN.name, { count = 8, sell = 10, class = 7, subclass = 5 }))
