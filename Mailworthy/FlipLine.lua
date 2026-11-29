@@ -47,7 +47,8 @@ end
 
 --- A flip line on a window. `o`: frame, width (the window's), name (its buttons are name .. "All" and
 --- name .. "Undo"), at(widget, x, y, point) (the window's placer), after() (the window's redraw, after
---- All or Undo changed something). Create it at login. Returns the line:
+--- All or Undo changed something), busy() (optional: true while the window is moving items; All and Undo
+--- do nothing then). Create it at login. Returns the line:
 ---   Set(saved) / Get()      what it is about (Routes.Choose's return; nil: nothing)
 ---   All() / Undo()          the two buttons
 ---   Fill(busy, bankAlt)     its text and buttons for a redraw; returns whether it shows
@@ -73,7 +74,7 @@ function W.FlipLine(o)
 
     --- The whole profession, as the row was flipped.
     function line.All()
-        if not flip or flip.all or not flip.profession then return false end
+        if not flip or flip.all or not flip.profession or (o.busy and o.busy()) then return false end
         local undo = ns.Config.SetProfessionMode(flip.profession.id, flip.where, o.name)
         if not undo then return false end
         flip.all = undo
@@ -84,7 +85,7 @@ function W.FlipLine(o)
     --- Undo: the whole profession first (back to the one row saved), then the row, with the friend or
     --- guild rule it was picked for this visit before the flip (Codex review, 2026-11-29).
     function line.Undo()
-        if not flip then return false end
+        if not flip or (o.busy and o.busy()) then return false end
         if flip.all then
             if not ns.Config.RestoreProfessionMode(flip.all) then return false end
             flip.all = nil

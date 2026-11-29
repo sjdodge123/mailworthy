@@ -545,13 +545,16 @@ _G.C_Container = {
         if SendMailFrame:IsShown() then
             attachItem(at(bag, slot))
         elseif _G.BankFrame:IsShown() and bankType ~= nil and at(bag, slot) then -- a right-click at the bank
-            if (s().bankFree or 20) > 0 then -- a full bank takes nothing: the item stays where it is
-                local item = at(bag, slot)
+            -- A full bank takes nothing (the item stays where it is), except a stack that merges into one it
+            -- already holds (state.bankMerges[itemID]). state.bankRefuses: the call does nothing at all.
+            local item = at(bag, slot)
+            local merges = (s().bankMerges or {})[item.itemID]
+            if not s().bankRefuses and ((s().bankFree or 20) > 0 or merges) then
                 s().banked = s().banked or {}
                 table.insert(s().banked, { bag = bag, slot = slot, itemID = item.itemID, count = item.stackCount or 1,
                     bankType = bankType })
                 s().bags[bag][slot] = nil
-                s().bankFree = (s().bankFree or 20) - 1
+                if not merges then s().bankFree = (s().bankFree or 20) - 1 end
             end
         elseif _G.MerchantFrame:IsShown() and at(bag, slot) then -- a right-click at a merchant: sold
             local item = at(bag, slot)

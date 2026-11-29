@@ -46,6 +46,7 @@ local rows = {}
 local hereHead, altHead, emptyLabel, statusLabel, freeLabel, depositButton, doneButton
 local open = false     -- the bank is open (BANKFRAME_OPENED .. BANKFRAME_CLOSED)
 local moving = false
+local runs = 0         -- counts runs and bank closings: a step of an older run never moves anything
 local listed = { here = {}, alt = {} } -- the items the window lists: what Deposit all banks, and what goes to the alt
 local status           -- { text, warn }: the line after a run
 local last = "none this session" -- the last run, for /mw report
@@ -201,7 +202,8 @@ local function stillInSlot(stack)
 end
 
 --- Bank these stacks, one every INTERVAL seconds, each through every check above. Stops when the bank
---- closes, combat starts, the bank is full or a stack isn't taken.
+--- closes (for good: reopening it doesn't resume the run), combat starts or a stack isn't taken (the bank
+--- is full, or it refuses that item). A stack counts as banked only once it has left its slot.
 function Dock.Deposit(stacks)
     if moving or #stacks == 0 then return false end
     local blocked = Dock.Blocker()
@@ -211,6 +213,8 @@ function Dock.Deposit(stacks)
         return false
     end
     moving = true
+    runs = runs + 1
+    local run = runs
     local i, banked, skipped, waits, sent = 0, 0, 0, 0, nil
     local function finish(why)
         moving = false
@@ -222,28 +226,29 @@ function Dock.Deposit(stacks)
         Dock.Refresh()
     end
     local function step()
-        local why = Dock.Blocker()
-        if why then return finish(why) end
-        if InCombatLockdown() then return finish("combat") end
-        -- The stack sent before this one: gone from its slot, or the bank didn't take it.
+        -- The bank closed since this run began (Codex review, 2026-11-29: reopened before the next step, the
+        -- old run went on without a press), the bank can't be used, or combat: nothing more moves.
+        local why = (run ~= runs and "the bank closed") or Dock.Blocker() or (InCombatLockdown() and "combat") or nil
+        -- The stack sent before this one, first (Codex review: an interrupted run counted it as banked):
+        -- gone from its slot, still on its way (wait, while the run may go on), or the bank didn't take it.
         if sent then
             local there = stillInSlot(sent)
-            if there == "moving" and waits < Dock.WAITS then
+            if there == "moving" and not why and waits < Dock.WAITS then
                 waits = waits + 1
                 return C_Timer.After(Dock.INTERVAL, step)
             elseif there then
                 banked = banked - 1
-                return finish("the bank didn't take " .. tostring(sent.link) .. " (it is full, or that item can't go in)")
+                return finish(why or (Dock.FreeSlots() == 0 and "the bank is full")
+                    or ("the bank didn't take " .. tostring(sent.link)))
             end
         end
         sent, waits = nil, 0
+        if why then return finish(why) end
         i = i + 1
         local stack = stacks[i]
         if not stack then return finish() end
-        if Dock.FreeSlots() == 0 then
-            i = i - 1
-            return finish("the bank is full")
-        end
+        -- No stop for "no free slot" here: a stack may still merge into one the bank already holds (Codex
+        -- review). One that isn't taken is noticed on the next step, above.
         local ok, changed = Dock.StillThere(stack)
         if ok and not allowed(stack) then ok, changed = false, "the bank doesn't take it" end
         if ok then
@@ -261,6 +266,7 @@ function Dock.Deposit(stacks)
         C_Timer.After(Dock.INTERVAL, step)
     end
     ns.Log.Add("bank", "banking %d stack(s)", #stacks)
+    Dock.Refresh() -- "Banking...": the switches and the flip line are off until it is done
     step()
     return true
 end
@@ -286,11 +292,10 @@ function Dock.WhyText(item, kind, bankAlt)
 end
 
 --- Pure: the Deposit button's text.
-function Dock.DepositText(stacks, busy, blocked, free)
+function Dock.DepositText(stacks, busy, blocked)
     if busy then return "Banking..." end
     if stacks == 0 then return "Nothing to bank" end
     if blocked then return "Open the bank to deposit" end
-    if free == 0 then return "The bank is full" end
     return string.format("Deposit all (%d stack%s)", stacks, stacks == 1 and "" or "s")
 end
 
@@ -314,10 +319,11 @@ local function choose(item, state)
     return true
 end
 
---- Pure: may this row be switched to Alt? A banked row, and a bank alt that takes mail (`hold`:
---- Bags.HoldReason, nil when one does).
+--- Pure: does this row get its Here | Alt? A banked row whose Alt the scan offers (`item.alt`:
+--- Routes.AltOffered, so never after a failed price call or for a binding naming this character; Codex
+--- review, 2026-11-29), and a bank alt that takes mail (`hold`: Bags.HoldReason, nil when one does).
 function Dock.CanSwitch(item, hold)
-    return type(item) == "table" and item.bankRow ~= nil and hold == nil
+    return type(item) == "table" and item.bankRow ~= nil and item.alt == true and hold == nil
 end
 
 local function createRow(i)
@@ -376,7 +382,8 @@ function Dock.Create()
     freeLabel = W.Label(frame, "GameFontDisableSmall")
     for i = 1, Dock.ROWS do createRow(i) end
     pager = W.Pager(frame, "MailworthyBankPage", function() Dock.Refresh() end)
-    flip = W.FlipLine({ frame = frame, width = WIDTH, name = "MailworthyBankFlip", at = win.at, after = function()
+    flip = W.FlipLine({ frame = frame, width = WIDTH, name = "MailworthyBankFlip", at = win.at,
+        busy = function() return moving end, after = function()
         status = nil
         if ns.BankAlt then ns.BankAlt.Redraw() end
         Dock.Refresh()
@@ -459,8 +466,15 @@ function Dock.Refresh()
     hereHead:SetText(string.format("To bank here  |cffaaaaaa%d stack%s|r", nStacks, nStacks == 1 and "" or "s"))
     win.at(hereHead, 22, -78)
     local y = -98
-    emptyLabel:Hide()
     altHead:Hide()
+    if #listed.here == 0 and first == 0 then -- its own line, above what goes to the bank alt
+        emptyLabel:SetText(Dock.AtBank() and "Nothing in your bags is tagged BH." or "Open your bank to deposit.")
+        win.at(emptyLabel, 28, y)
+        emptyLabel:Show()
+        y = y - 20
+    else
+        emptyLabel:Hide()
+    end
     local altShown = false
     for i, row in ipairs(rows) do
         local entry = all[first + i]
@@ -480,12 +494,6 @@ function Dock.Refresh()
             row.button:Hide()
             for _, seg in ipairs(row.segs) do seg:Hide() end
         end
-    end
-    if #listed.here == 0 and (first == 0) then
-        emptyLabel:SetText(Dock.AtBank() and "Nothing in your bags is tagged BH." or "Open your bank to deposit.")
-        win.at(emptyLabel, 28, -98)
-        emptyLabel:Show()
-        if #all == 0 then y = y - 20 end
     end
     y = y - 6
     if pager.Update() then
@@ -510,7 +518,7 @@ function Dock.Refresh()
     else
         freeLabel:Hide()
     end
-    depositButton:SetText(Dock.DepositText(nStacks, moving, Dock.Blocker() ~= nil, free))
+    depositButton:SetText(Dock.DepositText(nStacks, moving, Dock.Blocker() ~= nil))
     win.at(depositButton, 24, y)
     win.at(doneButton, -24, y, "TOPRIGHT")
     win.Finish(y, false)
@@ -577,6 +585,7 @@ ns.On("BANKFRAME_OPENED", function()
 end)
 ns.On("BANKFRAME_CLOSED", function()
     open = false
+    runs = runs + 1 -- a run in progress is over, whatever opens next
     if frame and frame:IsShown() and not moving then frame:Hide() end
     Dock.Refresh()
 end)

@@ -91,9 +91,21 @@ describe("bank dock", function()
             openBank()
             assert.truthy(ns.BankDock.RowFor(BAR))
             assert.is_nil(ns.BankDock.RowFor(BAR, "alt"), "nowhere to mail it: no switch")
-            assert.is_false(ns.BankDock.CanSwitch({ bankRow = "here" }, "no bank alt"))
-            assert.is_true(ns.BankDock.CanSwitch({ bankRow = "here" }, nil))
-            assert.is_false(ns.BankDock.CanSwitch({}, nil), "not a banked row")
+            assert.is_false(ns.BankDock.CanSwitch({ bankRow = "here", alt = true }, "no bank alt"))
+            assert.is_true(ns.BankDock.CanSwitch({ bankRow = "here", alt = true }, nil))
+            assert.is_false(ns.BankDock.CanSwitch({ alt = true }, nil), "not a banked row")
+            assert.is_false(ns.BankDock.CanSwitch({ bankRow = "here" }, nil), "the scan doesn't offer Alt")
+        end)
+
+        it("no Alt where the scan doesn't offer it: a failed price call (Codex review)", function()
+            _G.Auctionator.API.v1.GetAuctionPriceByItemLink = function() error("boom") end
+            openBank()
+            ns.BankDock.Toggle("spec")
+            if not ns.BankDock.Frame():IsShown() then ns.BankDock.Toggle("spec") end
+            for _, item in ipairs(ns.BankDock.Listed().here) do
+                assert.is_nil(ns.BankDock.RowFor(item.itemID, "alt"), "no Alt on " .. item.itemID)
+            end
+            _G.Auctionator.API.v1.GetAuctionPriceByItemLink = function(_, l) return prices[l] end
         end)
 
         it("opens with the bank only when there is something to list; the switch bankDock turns that off", function()
@@ -148,7 +160,7 @@ describe("bank dock", function()
             closeBank()
             run()
             assert.equal(1, #WowStub.state.banked, "the one sent before it closed")
-            assert.truthy(ns.BankDock.StatusText():find("Stopped: the bank isn't open", 1, true), ns.BankDock.StatusText())
+            assert.truthy(ns.BankDock.StatusText():find("Stopped: the bank closed", 1, true), ns.BankDock.StatusText())
         end)
 
         it("never without the bank's event, a shown BankFrame and a usable bank, each on its own", function()
@@ -189,7 +201,54 @@ describe("bank dock", function()
             run()
             assert.equal(1, #WowStub.state.banked)
             assert.equal("Banked 1 stack. Stopped: the bank is full. 2 still in your bags.", ns.BankDock.StatusText())
-            assert.equal("The bank is full", _G.MailworthyBankDeposit:GetText())
+        end)
+
+        -- Codex review, 2026-11-29.
+        it("no free slot doesn't stop a stack that merges into one the bank already holds", function()
+            WowStub.state.bankFree = 0
+            WowStub.state.bankMerges = { [BAR] = true }
+            openBank()
+            assert.equal("Deposit all (3 stacks)", _G.MailworthyBankDeposit:GetText(), "0 free slots: still worth a press")
+            ns.BankDock.Deposit(ns.BankDock.Stacks({ ns.BankDock.Listed().here[1] })) -- the bars
+            run()
+            assert.equal(2, #WowStub.state.banked, "both stacks of bars merged in")
+            assert.equal("Banked 2 stacks.", ns.BankDock.StatusText())
+        end)
+
+        it("closing and reopening the bank mid-run doesn't resume it", function()
+            openBank()
+            _G.MailworthyBankDeposit:Click()
+            closeBank()
+            openBank()
+            for _ = 1, 20 do WowStub.runTimers() end
+            assert.is_false(ns.BankDock.Busy())
+            assert.equal(1, #WowStub.state.banked, "only the stack sent before it closed: the rest needs a new press")
+            assert.truthy(ns.BankDock.StatusText():find("Stopped: the bank closed", 1, true), ns.BankDock.StatusText())
+        end)
+
+        it("an interrupted run never counts a stack that is still in its slot", function()
+            WowStub.state.bankRefuses = true -- the call does nothing
+            openBank()
+            _G.MailworthyBankDeposit:Click()
+            closeBank()
+            run()
+            assert.same({}, WowStub.state.banked or {})
+            assert.truthy(ns.BankDock.StatusText():find("Banked 0 stacks.", 1, true), ns.BankDock.StatusText())
+            assert.truthy(ns.BankDock.StatusText():find("3 still in your bags", 1, true), ns.BankDock.StatusText())
+        end)
+
+        it("while it runs the switches and the flip line do nothing, and the button says so", function()
+            openBank()
+            ns.BankDock.RowFor(BAR, "alt"):Click()
+            ns.BankDock.RowFor(BAR, "here"):Click() -- Here again: the line offers Undo (back to Alt)
+            assert.is_true(_G.MailworthyBankFlipUndo:IsShown())
+            _G.MailworthyBankDeposit:Click()
+            assert.equal("Banking...", _G.MailworthyBankDeposit:GetText())
+            assert.is_false(_G.MailworthyBankFlipUndo:IsShown(), "the line is off during a run")
+            _G.MailworthyBankFlipUndo:Click()
+            assert.is_nil(ns.BankWhere.Get(BAR), "Undo mid-run changes nothing")
+            run()
+            assert.equal(3, #WowStub.state.banked)
         end)
 
         it("a stack the bank doesn't take (free slots unknown): the run notices it is still there and stops", function()
@@ -231,11 +290,10 @@ describe("bank dock", function()
             local D = ns.BankDock
             assert.equal("Mailworthy: bank (3)", D.ButtonText(3, false))
             assert.equal("Mailworthy: bank", D.ButtonText(0, false))
-            assert.equal("Deposit all (1 stack)", D.DepositText(1, false, false, nil))
-            assert.equal("Banking...", D.DepositText(2, true, false, 5))
-            assert.equal("Open the bank to deposit", D.DepositText(2, false, true, nil))
-            assert.equal("The bank is full", D.DepositText(2, false, false, 0))
-            assert.equal("Nothing to bank", D.DepositText(0, false, true, 0))
+            assert.equal("Deposit all (1 stack)", D.DepositText(1, false, false))
+            assert.equal("Banking...", D.DepositText(2, true, false))
+            assert.equal("Open the bank to deposit", D.DepositText(2, false, true))
+            assert.equal("Nothing to bank", D.DepositText(0, false, true))
             assert.equal("Banked 2 stacks. Skipped 1 that changed. Stopped: combat. 3 still in your bags.",
                 D.RunText(2, 1, 3, "combat"))
             assert.equal("Banked 1 stack.", D.RunText(1, 0, 0, nil))
