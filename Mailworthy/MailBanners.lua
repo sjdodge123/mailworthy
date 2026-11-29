@@ -1,5 +1,6 @@
 -- The mail window's notices, over the bindings block (MailWindow.lua): each is a label and 0-2
 -- buttons on its right, shown only when it has something to say (UX review A5: one helper for all).
+--   setup  nothing is set up yet (no bank alt, no binding): Setup and Not now (SetupUI.lua)
 --   stale  prices are old: rescan Auctionator (Stale.lua)
 --   owed   pay back: what another player mailed this account beyond what it mailed back (Ledger.lua),
 --          with Mail ledger...; only this side ever shows. Under it (2026-11-22, phase 2 of
@@ -56,12 +57,15 @@ local function placeBanner(b, y)
     return y - b.def.height
 end
 
-local stale, owed
+local stale, owed, setup
 local meter = {}  -- bg, paid, next (textures), sub (label), less, part, more (buttons)
 local METER_HEIGHT = 8
 local owedName, partAmount -- the player the notice is about, and the part-paid amount on it
 
 function S.CreateBanners()
+    setup = banner({ height = 32, labelY = 0, buttonY = 2, buttons = {
+        { "Setup", 70, function() ns.SetupUI.Show(S.frame) end, "MailworthyMailSetupStart" },
+        { "Not now", 76, function() ns.SetupUI.Dismiss() end, "MailworthyMailSetupNot" } } })
     stale = banner({ height = 32, labelY = 0, buttonY = 0 })
     owed = banner({ height = 30, labelY = -2, buttonY = 4, buttons = {
         { "Mail ledger...", 110, function() ns.LedgerUI.Show(S.frame) end, "MailworthyMailLedger" } } })
@@ -152,6 +156,8 @@ end
 
 --- The notices for a scan; sets `shown.stale`, `shown.owed`, `shown.suggest` (UI.Layout).
 function S.FillBanners(result, ctx, shown)
+    shown.setup = setBanner(setup, not ctx.busy and ns.SetupUI.Wanted()
+        and "New here? Setup takes four steps: your bank alt, your professions, your friends, the controls." or nil)
     local okStale, nudge = pcall(ns.Stale.Current)
     shown.stale = setBanner(stale, okStale and ns.Stale.Text(nudge) or nil)
     local debts = ns.Ledger.On() and ns.Ledger.Debts() or {}
@@ -187,6 +193,7 @@ end
 
 --- Place the notices that show from `y` down (UI.Layout); returns the y under them.
 function S.LayoutBanners(y, n)
+    if n.setup then y = placeBanner(setup, y) end
     if n.stale then y = placeBanner(stale, y) end
     if n.owed then
         y = placeBanner(owed, y)

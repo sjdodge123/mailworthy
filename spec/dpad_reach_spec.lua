@@ -493,6 +493,44 @@ describe("D-pad reach in every view", function()
         ns.Fire("BANKFRAME_CLOSED")
     end)
 
+    -- Quick setup (2026-11-29): four steps and the summary, each with its own buttons.
+    it("quick setup: the bank alt, the professions, friends and guild, the controls, done", function()
+        MailworthyDB.characters[ns.Characters.Key("Vela Tanner", "Classic Beta PvP", "Alliance")] = { name = "Vela Tanner",
+            realm = "Classic Beta PvP", faction = "Alliance", class = "ROGUE", level = 31,
+            professions = { { skillLine = 165, name = "Leatherworking", rank = 140, maxRank = 225 } } }
+        local professions = WowStub.state.professions
+        WowStub.state.professions = { { index = 1, name = "Tailoring", rank = 150, maxRank = 225, skillLine = 197 },
+            { index = 2, name = "Mining", rank = 60, maxRank = 75, skillLine = 186 },
+            { index = 3, name = "First Aid", rank = 5, maxRank = 75, skillLine = 129 } }
+        for _, m in ipairs(ns.Guild.Encode(WowStub.state.serverTime - 60, "Rettana Quilwrit",
+            { { profession = ENCHANTING, to = BOB, cap = 500 } })) do
+            ns.Fire("CHAT_MSG_ADDON", "Mailworthy", m, "GUILD", BOB)
+        end
+        ns.SetupUI.Show()
+        tick()
+        assert.is_true(_G.MailworthySetupChoice2:IsVisible(), "two characters to pick from")
+        assertNavigable("setup, bank alt", 9)
+        _G.MailworthySetupNext:Click()
+        tick()
+        assert.is_true(_G.MailworthySetupProf2Off:IsVisible())
+        assert.is_true(_G.MailworthySetupGather:IsVisible())
+        assertNavigable("setup, professions", 13)
+        _G.MailworthySetupNext:Click()
+        tick()
+        assert.is_true(_G.MailworthySetupBind1:IsVisible(), "Vela's Leatherworking")
+        assert.is_true(_G.MailworthySetupGuild:IsVisible(), "the guild's rules")
+        assertNavigable("setup, friends and guild", 9)
+        _G.MailworthySetupNext:Click()
+        tick()
+        assert.is_true(_G.MailworthySetupPins:IsVisible())
+        assertNavigable("setup, controls", 7)
+        _G.MailworthySetupNext:Click()
+        tick()
+        assert.equal("done", ns.SetupUI.Step())
+        assertNavigable("setup, done", 6)
+        WowStub.state.professions = professions
+    end)
+
     it("locked items: empty, a few, and several pages", function()
         ns.LocksUI.Show()
         tick()
