@@ -124,7 +124,8 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   never listed, and neither is anything another player mailed you (it may go back to them with
   Return to sender; the window says how many stacks stayed for that reason).
 - **Quick setup:** the **Setup** button in the Mailworthy window's title bar (and the bank
-  window's; `/mw setup`) walks through four steps, buttons only: who your bank alt is; what you are
+  window's; `/mw setup`; with a controller, Settings > Bags and more > **Quick setup...**) walks
+  through four steps, buttons only: who your bank alt is; what you are
   leveling on this character (a **Here / Alt / Off** switch per profession, with one you barely
   trained pointed out); your other characters' professions to bind in one press, your guild's rules
   on or off, and **Add a binding...**; and the handful of presses worth knowing, for the mouse or

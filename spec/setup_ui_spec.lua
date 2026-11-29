@@ -63,6 +63,31 @@ describe("quick setup", function()
             assert.is_false(ns.SetupUI.Wanted(), "finished without setting anything: still no nagging")
         end)
 
+        -- Codex review, 2026-11-29: as a D-pad stop the title bar's Setup became the controller's start and
+        -- took the top row's Up-to-Send shortcut.
+        it("with a controller the title bar's Setup is no D-pad stop; Settings > Bags and more has Quick setup...", function()
+            WowStub.state.gamepadUI = true
+            WowStub.state.layout = true
+            ns.Config.SetBankAlt(PENNY)
+            WowStub.setBag(0, 1, WowStub.item(2770, "Copper Ore", { count = 10, sell = 5 }))
+            mailbox()
+            for _, c in ipairs(ns.Nav.Candidates()) do
+                assert.are_not.equal(_G.MailworthyMailSetup, c.button, "Setup is for the mouse")
+            end
+            ns.BankDock.Toggle("spec")
+            for _, c in ipairs(ns.Nav.Candidates()) do assert.are_not.equal(_G.MailworthyBankSetup, c.button) end
+            ns.BankDock.Frame():Hide()
+            ns.SettingsUI.Show(nil, "more")
+            assert.is_true(_G.MailworthySettingsSetup:IsShown())
+            assert.equal("Quick setup...", _G.MailworthySettingsSetup:GetText())
+            local reachable = false
+            for _, c in ipairs(ns.Nav.Candidates()) do reachable = reachable or c.button == _G.MailworthySettingsSetup end
+            assert.is_true(reachable, "a D-pad stop in Settings")
+            _G.MailworthySettingsSetup:Click()
+            assert.is_true(ns.SetupUI.Frame():IsShown())
+            WowStub.state.layout = nil
+        end)
+
         it("/mw setup, the notice's Setup and the bank dock's Setup open it", function()
             ns.HandleSlash("setup")
             assert.is_true(ns.SetupUI.Frame():IsShown())
@@ -140,11 +165,30 @@ describe("quick setup", function()
             assert.equal("Your bindings: Leatherworking materials to Vela.",
                 ns.SetupUI.BindingsText(ns.Routes.Personal()):gsub("leather and hides", "Leatherworking materials"))
             _G.MailworthySetupBind1:Click()
-            assert.is_nil(ns.Routes.Get(ns.Routes.Key(165, VELA)))
+            assert.is_nil(ns.Routes.Get(ns.Routes.Key(165, VELA)), "bound here a moment ago: one press takes it back")
             assert.truthy(ns.SetupUI.BindingsText({}):find("No bindings yet", 1, true))
             assert.is_false(_G.MailworthySetupGuild:IsShown(), "no guild template: no switch")
             _G.MailworthySetupAdd:Click()
             assert.is_true(ns.RoutesUI.Frame():IsShown())
+        end)
+
+        -- Codex review, 2026-11-29.
+        it("3 a binding made elsewhere is never removed here; one removed in Mail routing shows at once", function()
+            ns.SetupUI.Frame():Hide()
+            ns.Routes.Add(VELA, 165, { scope = "character", cap = 5000 })
+            ns.SetupUI.Show()
+            ns.SetupUI.SetStep("routing")
+            assert.equal("Bound", _G.MailworthySetupBind1:GetText())
+            _G.MailworthySetupBind1:Click()
+            local route = ns.Routes.Get(ns.Routes.Key(165, VELA))
+            assert.truthy(route, "its own cap and scope: Mail routing's to change, not one press here")
+            assert.equal(5000, route.cap)
+            assert.equal("character", route.scope)
+            assert.truthy(ns.Widgets.TipText(_G.MailworthySetupBind1):find("Mail routing", 1, true))
+            ns.Routes.Remove(ns.Routes.Key(165, VELA)) -- as Mail routing's Remove does
+            assert.equal("Bind", _G.MailworthySetupBind1:GetText(), "removed elsewhere: this window follows")
+            assert.is_false(lit("MailworthySetupBind1"))
+            assert.truthy(ns.SetupUI.BindingsText(ns.Routes.Personal()):find("No bindings yet", 1, true))
         end)
 
         it("3 the guild's rules: off until switched on here", function()
@@ -177,6 +221,11 @@ describe("quick setup", function()
             _G.MailworthySetupNext:Click()
             assert.equal("done", ns.SetupUI.Step())
             assert.is_true(MailworthyDB.setupDone)
+            local shown = ns.SetupUI.Summary() -- the page itself, not only the pure text
+            assert.truthy(shown:find("Bank alt: |cffffffffPenny Ledgerwick|r", 1, true), shown)
+            assert.truthy(shown:find("Tailoring |cffffffffhere|r, First Aid |cffffffffhere|r", 1, true), shown)
+            assert.truthy(shown:find("Bindings: |cffffffff0|r", 1, true), shown)
+            assert.truthy(shown:find("Pinned items: |cffffffffbanked here (BH)|r", 1, true), shown)
             local summary = ns.SetupUI.SummaryText({ bankAlt = PENNY, professions = ns.Config.ProfessionSwitches(), bindings = 1,
                 guild = "off", pins = "banked here (BH)" })
             assert.truthy(summary:find("Bank alt: |cffffffffPenny Ledgerwick|r", 1, true), summary)

@@ -396,6 +396,7 @@ function Dock.Create()
     doneButton = win.Done("MailworthyBankDone")
     local setupButton = W.Button(frame, "Setup", 64, function() ns.SetupUI.Toggle(frame) end, "MailworthyBankSetup")
     setupButton:SetPoint("TOPRIGHT", -40, -14)
+    ns.Nav.Skip(setupButton) -- for the mouse; the controller: Settings > Bags and more > Quick setup...
     W.Tip(setupButton, "Quick setup", "Four steps: your bank alt, what you are leveling, your friends and guild, and the"
         .. " presses worth knowing.")
     frame:HookScript("OnHide", function() flip.Set(nil) end)

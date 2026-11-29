@@ -100,6 +100,10 @@ function UI.Create()
     -- title bar, out of the way of Send.
     S.setupButton = W.Button(frame, "Setup", 64, function() ns.SetupUI.Toggle(frame) end, "MailworthyMailSetup")
     S.setupButton:SetPoint("TOPRIGHT", -40, -14)
+    -- For the mouse: above every other button, as a D-pad stop it took the controller's top-left start
+    -- and the top row's Up-to-Send shortcut (Codex review, 2026-11-29). The controller opens it from
+    -- Settings > Bags and more > Quick setup..., or the first-time notice.
+    ns.Nav.Skip(S.setupButton)
     W.Tip(S.setupButton, "Quick setup", "Four steps: your bank alt, what you are leveling, your friends and guild, and the"
         .. " presses worth knowing.")
     S.CreateTo()

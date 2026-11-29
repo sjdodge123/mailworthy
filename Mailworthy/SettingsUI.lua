@@ -44,7 +44,7 @@ local sendButtons = {} -- verdict tag ("ah", "de", "b", "v") -> its Send switch
 local amountLabel, pctLabel, disenchantButton, minimapButton, tagsButton, glowButton, hereButton
 local professionRows, professionNone = {}, nil -- a row per profession: { label, buttons = { here, alt, off } }
 local gatherButton, locksButton, pinButton, tooltipButton, pinWarningButton, pinnedButton, suggestButton, needsButton
-local summaryButton, reportButton, routingButton
+local summaryButton, reportButton, routingButton, setupButton
 local tabButtons = {}
 local durationButtons = {}
 local typedLabel, useNameButton, backButton, doneButton
@@ -363,8 +363,12 @@ local function createMore()
     end, "On your bank alt (or without one): what to list, disenchant or sell to a vendor.")
     reportButton = window("Report", function() UI.OpenReport() end,
         "A copyable report for a bug report: settings, switches, the last send and the log.")
+    -- Quick setup (SetupUI.lua, 2026-11-29): the controller's way to it (the mail window's and the bank
+    -- dock's Setup buttons are for the mouse).
+    setupButton = window("Setup", function() ns.SetupUI.Show(frame) end,
+        "Step by step: your bank alt, what you are leveling, your friends and guild, and the presses worth knowing.")
     rows.more[#rows.more + 1] = { grid = function()
-        return { locksButton, pinnedButton, summaryButton, reportButton }
+        return { locksButton, pinnedButton, summaryButton, reportButton, setupButton }
     end }
 end
 
@@ -621,6 +625,7 @@ local function fillMain(bankAlt, here, choices)
     W.SetToggled(minimapButton, ns.Config.MinimapShown() == true)
     summaryButton:SetText("Bank alt summary...")
     reportButton:SetText("Report...")
+    setupButton:SetText("Quick setup...")
     locksButton:SetText(ns.LocksUI.ButtonText(ns.Locks.Count()))
     pinnedButton:SetText(ns.PinsUI.ButtonText(#ns.Pins.List()))
     pricesLine:SetText(UI.PricesText())

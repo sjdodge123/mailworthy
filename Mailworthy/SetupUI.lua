@@ -12,9 +12,11 @@
 -- Routes, Guild, Pins), and saves at once, so closing it half way loses nothing. It opens where it was
 -- left (the step is kept for the session).
 --
--- The way in: Setup in the mail window's title bar and in the bank dock's, /mw setup, and, the first time
--- the mail window opens with nothing set up (no bank alt, no binding), a one-line notice with Setup and
--- Not now (MailBanners). MailworthyDB.setupDone / setupDismissed end that notice.
+-- The way in: Setup in the mail window's title bar and in the bank dock's (for the mouse: not D-pad
+-- stops, so the controller's start and its Up-to-Send shortcut stay as they were; Codex review,
+-- 2026-11-29), Settings > Bags and more > Quick setup... (the controller's way), /mw setup, and, the first
+-- time the mail window opens with nothing set up (no bank alt, no binding), a one-line notice with Setup
+-- and Not now (MailBanners). MailworthyDB.setupDone / setupDismissed end that notice.
 -- Keyboard/mouse: click. Controller: the D-pad moves Mailworthy's own highlight, Cross presses, Circle
 -- closes (PadKey "settings" set, Nav); nothing needs typing.
 local _, ns = ...
@@ -37,11 +39,17 @@ local professionRows, professionNone, gatherButton = {}, nil, nil
 local bindingsLine, suggestionRows, guildLine, guildToggle, addButton = nil, {}, nil, nil, nil
 local controlsText, pinButton = nil, nil
 local summaryText
+-- The bindings made in this window since it opened (key -> true): only those does its Bound button take
+-- back in one press. One made elsewhere (its own cap, scope or Gear switch) is Mail routing's to change
+-- (Codex review, 2026-11-29: a press deleted it, and Bind made a default one in its place).
+local boundHere = {}
 
 function UI.Frame() return frame end
 --- The step showing: "alt", "professions", "routing", "controls" or "done".
 function UI.Step() return step end
 function UI.Views() return views end
+--- The summary as shown on the last page, for specs.
+function UI.Summary() return summaryText and summaryText:GetText() end
 
 local function at(widget, x, y, point) win.at(widget, x, y, point) end
 
@@ -294,14 +302,22 @@ local function createRouting()
         r.button = views.Add("routing", W.Button(frame, "Bind", 80, function()
             local s = r.suggestion
             if not s or ns.Mailer.Busy() then return end
-            if s.bound then ns.Routes.Remove(s.key) else ns.Routes.Add(s.name, s.profession) end
+            if not s.bound then
+                if ns.Routes.Add(s.name, s.profession) then boundHere[s.key] = true end
+            elseif boundHere[s.key] then
+                ns.Routes.Remove(s.key)
+                boundHere[s.key] = nil
+            end
             changed()
         end, "MailworthySetupBind" .. i))
         W.Tip(r.button, nil, function()
             local s = r.suggestion
             if not s then return "" end
-            return s.bound and ("Bound: your " .. s.professionName .. " materials go to " .. s.name .. ". Press to unbind.")
-                or ("Mail your " .. s.professionName .. " materials to " .. s.name .. " instead of the bank alt.")
+            if not s.bound then
+                return "Mail your " .. s.professionName .. " materials to " .. s.name .. " instead of the bank alt."
+            end
+            return "Bound: your " .. s.professionName .. " materials go to " .. s.name .. ". "
+                .. (boundHere[s.key] and "Press to take it back." or "Change or remove it in Mail routing (Add a binding...).")
         end)
         suggestionRows[i] = r
     end
@@ -519,6 +535,7 @@ end
 function UI.Show(opener)
     if not frame then UI.Create() end
     if step == "done" then step = "alt" end
+    if not frame:IsShown() then boundHere = {} end
     win.Show(opener)
     UI.Refresh()
     ns.Log.Add("ui", "setup shown (%s)", step)
@@ -528,4 +545,10 @@ function UI.Toggle(opener)
     if frame and frame:IsShown() then frame:Hide() else UI.Show(opener) end
 end
 
-ns.On("PLAYER_LOGIN", function() UI.Create() end)
+ns.On("PLAYER_LOGIN", function()
+    UI.Create()
+    -- What it shows is Settings' and Mail routing's too: a binding removed there, a bank alt picked there,
+    -- shows here at once (Codex review, 2026-11-29: Bound stayed lit after its binding was removed).
+    ns.Bags.OnInputsChanged(function() UI.RefreshIfShown() end)
+    ns.Pins.OnChanged(function() UI.RefreshIfShown() end)
+end)
