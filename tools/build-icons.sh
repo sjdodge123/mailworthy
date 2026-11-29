@@ -37,6 +37,9 @@ render media/bank-alt-prototype.html 900 640 media/bank-alt-prototype.png
 render media/bindings-prototype.html 1180 850 media/bindings-prototype.png
 render media/ux-pass-prototype.html 1580 1290 media/ux-pass-prototype.png
 render media/guild-template-prototype.html 1760 1300 media/guild-template-prototype.png
+render "media/bank-dock-prototype.html?view=bank" 1220 1060 media/bank-dock-prototype.png
+render "media/bank-dock-prototype.html?view=mail" 1220 860 media/bank-dock-prototype-mail.png
+render "media/bank-dock-prototype.html?view=setup&step=1" 1220 600 media/bank-dock-prototype-setup.png
 render media/qol-prototype.html 1660 2100 media/qol-prototype.png
 render media/disenchant-binding-prototype.html 1660 1580 media/disenchant-binding-prototype.png
 render media/simplify-prototype.html 1660 1880 media/simplify-prototype.png

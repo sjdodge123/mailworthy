@@ -1229,21 +1229,23 @@ describe("mail window", function()
 
         it("Square on the highlighted row moves its pick on, and the highlight stays with the item", function()
             assert.equal("CLICK MailworthyPadSquare:LeftButton", WowStub.state.bindings.PAD3)
-            local pick = ns.MailWindow.PickFor(10940)
-            assert.equal("Friend", pick:GetText())
+            local pick = ns.MailWindow.PickFor(10940) -- the next place's segment: Me
+            assert.equal("Friend", ns.MailWindow.PickText(10940), "the lit segment")
+            assert.equal("Me", pick:GetText())
             assert.equal(BOB, entry(10940).result.to)
             for _, c in ipairs(ns.Nav.Candidates()) do
-                assert.are_not.equal(pick, c.button, "the pick button is not a D-pad stop of its own")
+                assert.are_not.equal(pick, c.button, "a segment is not a D-pad stop of its own")
+                assert.are_not.equal(ns.MailWindow.PickFor(10940, entry(10940).pickState), c.button)
             end
             ns.Nav.Select(ns.MailWindow.RowFor(10940))
             square()
             assert.equal(ns.Routes.MINE, ns.Routes.Picked(DUST))
-            assert.equal("Me", ns.MailWindow.PickFor(10940):GetText())
+            assert.equal("Me", ns.MailWindow.PickText(10940))
             assert.are_not.equal(BOB, entry(10940).result.to)
             assert.equal(ns.MailWindow.RowFor(10940), ns.Nav.Current(), "the highlight followed the item")
             square()
             assert.equal(BOB, entry(10940).result.to, "and back to the friend")
-            pick:Click() -- the mouse still has the button
+            pick:Click() -- the mouse still has its segments: Me
             assert.equal(ns.Routes.MINE, ns.Routes.Picked(DUST))
         end)
 

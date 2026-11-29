@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank dock, Here | Alt, quick setup, smaller ledger</title>
+<!-- Prototype (2026-11-29), four pieces on one sheet, sharing one set of made-up bags so a change in
+     one view shows in the others:
+       1. Mail window: a Here | Alt switch on bank-here rows that is remembered, a per-profession
+          switch offered from it, the ledger notice on one line, a Setup button.
+       2. Bank dock: a Mailworthy window beside the bank listing the BH items in the bags, the same
+          switch, Deposit all.
+       3. Quick setup: step by step (bank alt, professions, friends and guild, controls).
+       4. The picks the operator has to make, and the build order.
+     Interactive: click the switches, Deposit all, the setup's buttons. Names are made up. -->
+<style>
+  :root {
+    --gold: #ffd100; --text: #f2e8d0; --dim: #b9ad92; --edge: #8a6a2a; --edge-hi: #e0b44c;
+    --panel: #15110c; --row: #221b12; --row-alt: #1c160f; --green: #1eff00; --white: #ffffff;
+    --mint: #33ff99; --note: #9ec7ff; --locked: #4da6ff;
+    --ba-bg: #3d8533; --ba-fg: #4db340; --bh-bg: #268073; --bh-fg: #40bfad;
+    --ah-bg: #3366bf; --np-bg: #59597f; --f-bg: #8c591f; --owe: #b56bd1;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font: 13px/1.35 "Trebuchet MS", "Segoe UI", Arial, sans-serif; color: var(--text); min-height: 100vh;
+    background: radial-gradient(ellipse at 30% 20%, #3a4a3a 0%, #1d241c 45%, #0d110d 100%) fixed;
+  }
+  .page { padding: 18px 24px 30px; max-width: 1180px; }
+  .banner h1 { margin: 0 0 4px; font: bold 20px Georgia, serif; color: var(--gold); }
+  .banner p { margin: 0 0 12px; color: var(--dim); max-width: 820px; }
+  .tabs, .scen { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+  .scen span.l { color: var(--dim); font-size: 12px; margin-right: 4px; }
+  .view { display: none; } .view.on { display: block; }
+  .layout { display: grid; grid-template-columns: 540px 1fr; gap: 30px; align-items: start; }
+  .layout.wide { grid-template-columns: 700px 1fr; }
+  @media (max-width: 1000px) { .layout, .layout.wide { grid-template-columns: 1fr; } .page { padding: 14px 16px; } }
+
+  .frame {
+    position: relative; background: var(--panel); border: 3px solid var(--edge); width: 520px; max-width: 100%;
+    border-radius: 10px; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--edge-hi), 0 12px 30px rgba(0,0,0,.6);
+  }
+  .title {
+    height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 12px;
+    font: bold 15px Georgia, "Times New Roman", serif; color: var(--gold);
+    background: linear-gradient(#3b2d18, #241a0d); border-bottom: 2px solid var(--edge); border-radius: 7px 7px 0 0;
+  }
+  .title img { width: 22px; height: 22px; }
+  .title .sp { margin-left: auto; }
+  .title .x { width: 18px; height: 18px; border-radius: 50%; background: #8b1a1a;
+    color: #fff; font: bold 12px Arial; display: grid; place-items: center; border: 1px solid #d9a; }
+  .content { padding: 10px 16px 14px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 70px; height: 26px; padding: 0 12px;
+    font: bold 12px "Trebuchet MS", Arial, sans-serif; color: var(--gold); cursor: pointer; user-select: none;
+    background: linear-gradient(#9b1c1c, #5c0d0d); border: 1px solid #e0b44c; border-radius: 4px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.25); white-space: nowrap;
+  }
+  .btn.grey { background: linear-gradient(#4a4036, #2b241c); }
+  .btn.small { min-width: 0; height: 22px; padding: 0 9px; font-size: 11px; }
+  .btn.on { color: var(--mint); border-color: var(--mint); }
+  .btn.off { opacity: .45; cursor: default; }
+  .btn.new { box-shadow: 0 0 0 2px rgba(51,255,153,.35), inset 0 1px 0 rgba(255,255,255,.25); }
+  h3 { margin: 12px 0 5px; font: bold 13px Georgia, serif; color: var(--gold); display: flex; align-items: center; gap: 8px; }
+  h3 small { color: var(--dim); font: 12px "Trebuchet MS", Arial, sans-serif; }
+  h3 .right { margin-left: auto; }
+
+  .to { padding: 6px 10px; background: var(--row); border: 1px solid #3a2e1c; border-radius: 4px; }
+  .to .line { display: flex; align-items: baseline; gap: 8px; }
+  .to b { color: var(--gold); min-width: 22px; }
+  .to .who { color: var(--white); font-weight: bold; }
+  .to .note { color: var(--dim); font-size: 12px; }
+
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 3px 8px; vertical-align: middle; height: 30px; }
+  table.slim td { height: 22px; padding: 1px 8px; white-space: nowrap; }
+  table.slim td.why { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  tr:nth-child(odd) td { background: var(--row); }
+  tr:nth-child(even) td { background: var(--row-alt); }
+  tr.grp td { height: 20px; background: transparent !important; color: var(--dim); font-size: 11px; padding: 6px 4px 1px; }
+  tr.grp td b { color: var(--gold); font-weight: normal; }
+  tr.flash td { animation: flash 1.4s; }
+  @keyframes flash { 0% { background: #2e4a2a; } 100% { } }
+  tr.dimrow td { opacity: .6; }
+  .icon { width: 22px; height: 22px; border-radius: 3px; border: 1px solid #000; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+  table.slim .icon { width: 16px; height: 16px; }
+  .q1 { color: var(--white); } .q2 { color: var(--green); }
+  .count { color: #aaa; } .stacks { color: #888; }
+  .chip { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: bold; white-space: nowrap; color: #fff; }
+  .gain { text-align: right; white-space: nowrap; width: 1%; }
+  .money i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 2px; }
+  .g { background: radial-gradient(#fff3a0, #d4a017); } .s { background: radial-gradient(#ffffff, #9a9a9a); }
+  .c { background: radial-gradient(#ffcf9a, #a0582a); }
+  .why { font-size: 12px; color: var(--dim); }
+  .why.bh { color: var(--bh-fg); } .why.lk { color: var(--locked); }
+  .mine { color: var(--mint); font-size: 11px; margin-left: 4px; white-space: nowrap; }
+  td.t { width: 1%; white-space: nowrap; text-align: right; }
+
+  /* The Here | Alt switch: one segment per place the item can go, the current one lit in its tag's colour. */
+  .seg { display: inline-flex; height: 20px; border: 1px solid var(--edge-hi); border-radius: 4px; overflow: hidden; vertical-align: middle; }
+  .seg b { padding: 0 8px; font: bold 11px/18px "Trebuchet MS", Arial, sans-serif; color: var(--dim); cursor: pointer; user-select: none;
+    background: linear-gradient(#4a4036, #2b241c); border-left: 1px solid #6b5a3a; }
+  .seg b:first-child { border-left: 0; }
+  .seg b.on { color: #fff; }
+  .seg b.on.here { background: var(--bh-bg); } .seg b.on.alt { background: var(--ba-bg); }
+  .seg b.on.off { background: #5a5148; } .seg b.on.friend { background: var(--f-bg); } .seg b.on.me { background: #5a5148; }
+  .seg.dead b { opacity: .45; cursor: default; }
+
+  .hint { margin-top: 8px; padding: 6px 10px; background: #14302c; border: 1px solid #2c6b62; border-radius: 4px;
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+  .hint span.txt { flex: 1 1 220px; }
+  .hint b { color: var(--bh-fg); }
+
+  .owed { margin-top: 8px; padding: 0 2px; }
+  .owed .l1 { display: flex; gap: 8px; align-items: center; }
+  .owed .l1 span { flex: 1; font-size: 12px; }
+  .meter { height: 8px; background: #120d14; margin: 6px 0 4px; display: flex; border-radius: 2px; overflow: hidden; }
+  .meter i { display: block; height: 100%; margin: 0 !important; border-radius: 0 !important; } .meter .p { background: var(--owe); } .meter .n { background: #8ee6b0; }
+  .owed .l2 { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--dim); }
+  .owed .l2 span { flex: 1; } .owed .l2 em { color: #8ee6b0; font-style: normal; }
+  .owed1 { margin-top: 8px; display: flex; gap: 8px; align-items: center; font-size: 12px; height: 22px; }
+  .owed1 .meter { width: 90px; margin: 0; flex: none; }
+  .owed1 .grow { flex: 1; color: #8ee6b0; }
+  .owechip { font: bold 11px "Trebuchet MS", Arial, sans-serif; color: #fff; background: #6d3f80; border: 1px solid var(--owe);
+    border-radius: 9px; padding: 1px 8px; cursor: pointer; white-space: nowrap; }
+  .size { color: var(--note); font-size: 11px; margin-left: 6px; }
+
+  .total { margin-top: 10px; padding: 7px 10px; background: #1d2a1d; border: 1px solid #3f6b3f; border-radius: 4px; }
+  .total .big { font-size: 15px; font-weight: bold; color: #b6ff9a; }
+  .total .sub { color: var(--dim); font-size: 12px; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+  .actions .btn { height: 30px; font-size: 13px; }
+  .actions .send { min-width: 200px; }
+  .legend { color: var(--dim); font-size: 11px; margin-top: 8px; }
+  .legend b { color: var(--text); }
+
+  /* The bank (Blizzard's window, mocked) and the dock beside it. */
+  .side { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+  .bank { width: 250px; background: #1a1611; border: 3px solid #6b6252; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.6); }
+  .bank .title { background: linear-gradient(#34302a, #1f1c18); border-bottom-color: #6b6252; }
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 10px; }
+  .slot { aspect-ratio: 1; background: #0c0a08; border: 1px solid #3a342b; border-radius: 3px; }
+  .slot.full { border-color: #000; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+  .slot.new { animation: pop .8s; }
+  @keyframes pop { 0% { box-shadow: 0 0 0 3px var(--bh-fg); } 100% { } }
+  .bank .foot { padding: 0 10px 10px; color: var(--dim); font-size: 12px; }
+  .frame.dock { width: 420px; }
+  .dock .sub { color: var(--dim); font-size: 12px; margin-bottom: 2px; }
+  .receipt { margin-top: 8px; padding: 6px 10px; background: #1d2a1d; border: 1px solid #3f6b3f; border-radius: 4px; font-size: 12px; color: #b6ff9a; }
+  .receipt.warn { background: #33230f; border-color: #8c591f; color: #ffcf8a; }
+
+  /* Quick setup. */
+  .frame.setup { width: 480px; }
+  .steps { display: flex; gap: 4px; margin: 2px 0 10px; }
+  .steps span { flex: 1; text-align: center; font-size: 11px; color: var(--dim); padding: 3px 2px; border-bottom: 3px solid #3a2e1c; cursor: pointer; }
+  .steps span.done { border-color: #5d8a4f; color: var(--text); }
+  .steps span.cur { border-color: var(--gold); color: var(--gold); font-weight: bold; }
+  .setup h4 { margin: 0 0 2px; font: bold 15px Georgia, serif; color: var(--gold); }
+  .setup p.lead { margin: 0 0 10px; color: var(--dim); font-size: 12px; }
+  .opt { display: flex; gap: 10px; align-items: center; padding: 6px 10px; margin-bottom: 4px; background: var(--row); border: 1px solid #3a2e1c; border-radius: 4px; }
+  .opt.pick { cursor: pointer; } .opt.sel { border-color: var(--mint); }
+  .opt .grow { flex: 1; } .opt small { display: block; color: var(--dim); font-size: 11px; }
+  .opt .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--edge-hi); flex: none; }
+  .opt.sel .dot { background: var(--mint); }
+  .opt.nudge { border-color: #2c6b62; background: #14302c; }
+  .keys { width: 100%; } .keys td { height: 24px; font-size: 12px; } .keys th { text-align: left; color: var(--dim); font-weight: normal; font-size: 11px; padding: 2px 8px; }
+  .wiz { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  .wiz .grow { flex: 1; color: var(--dim); font-size: 12px; }
+  .sum { margin: 0; padding-left: 18px; } .sum li { margin: 3px 0; }
+
+  .notes h2 { margin: 0 0 6px; font: bold 15px Georgia, serif; color: var(--gold); }
+  .notes h2:not(:first-child) { margin-top: 16px; }
+  .notes ul { margin: 0; padding-left: 18px; color: var(--text); }
+  .notes li { margin: 4px 0; }
+  .notes .dim, .dim { color: var(--dim); }
+  .notes code { color: var(--note); font-size: 12px; }
+  .q { border-left: 3px solid var(--gold); padding: 5px 10px; background: rgba(0,0,0,.25); margin: 6px 0; }
+  .q b.rec { color: var(--mint); }
+  .kbd { display: inline-block; padding: 0 5px; border: 1px solid #6b5a3a; border-radius: 3px; background: #221b12; font-size: 11px; color: var(--gold); }
+  .picks { max-width: 860px; }
+  .picks .q { margin: 10px 0; } .picks .q div { margin-top: 3px; }
+  .picks ol { margin: 6px 0 0; padding-left: 20px; } .picks ol li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="banner"><h1>Bank dock, a remembered Here | Alt, quick setup, a smaller ledger</h1>
+    <p>Four pieces, one set of bags: flip something in one view and the others follow. The character is a Tailor (150) who
+      trained First Aid once (skill 5) and never means to level it, so Mailworthy keeps telling it to bank its cloth here.</p></div>
+
+  <div class="tabs">
+    <span class="btn grey on" data-view="mail">1 · Mail window</span>
+    <span class="btn grey" data-view="bank">2 · Bank dock</span>
+    <span class="btn grey" data-view="setup">3 · Quick setup</span>
+    <span class="btn grey" data-view="picks">4 · Your picks</span>
+    <span class="btn grey small" id="reset" style="margin-left:12px">Reset the bags</span>
+  </div>
+
+  <!-- 1. Mail window -->
+  <div class="view on" id="v-mail">
+    <div class="scen"><span class="l">Ledger notice:</span>
+      <span class="btn grey small" data-ledger="today">Today</span>
+      <span class="btn grey small on" data-ledger="line">A: one line</span>
+      <span class="btn grey small" data-ledger="chip">B: a chip in the title</span>
+      <span class="size" id="ledgerSize"></span></div>
+    <div class="layout">
+      <div class="frame">
+        <div class="title"><img src="logo-512.png" alt="" onerror="this.style.display='none'"><span>Mailworthy</span>
+          <span class="sp"></span><span id="titleChip"></span>
+          <span class="btn grey small new" data-go="setup">Setup</span><span class="x">x</span></div>
+        <div class="content">
+          <div class="to" id="to"></div>
+          <div id="ledger"></div>
+          <h3>Mailing <small>press an item to keep it in your bags</small><small class="right" id="mailCount"></small></h3>
+          <table id="mailing"></table>
+          <h3>Staying in your bags <small class="right" id="stayCount"></small></h3>
+          <table id="staying" class="slim"></table>
+          <div id="mailHint"></div>
+          <div class="total"><div class="big money" id="big"></div><div class="sub money" id="sub"></div></div>
+          <div class="actions"><span class="btn send" id="send"></span><span class="btn grey">Settings...</span></div>
+          <div class="legend"><b>BH</b> bank here &nbsp; <b>BA</b> bank on alt &nbsp;·&nbsp; &#9747; press &nbsp; &#9634; switch &nbsp; &#9711; close</div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <h2>Here | Alt, one click, remembered</h2>
+        <ul>
+          <li>Every bank-here row (BH: a profession of yours uses it, or a bank-here pin) shows both places at once. Click
+            <b>Alt</b> and it goes to your bank alt; click <b>Here</b> and it stays to bank on this character. No cycling to find the one you want.</li>
+          <li><b>New: it sticks.</b> Today the pick is forgotten when the mailbox closes, which is why you keep mailing Linen Cloth by hand.
+            Now the choice is saved for that item on this character until you flip it back. The row says <span class="mine">remembered</span>.</li>
+          <li>Flip a profession's material and a line under the list offers the whole profession in one press:
+            <b>All First Aid materials: Alt</b>. That is the fix for "First Aid 5, never leveling it". Try it on Linen Cloth.</li>
+          <li>A row a binding also takes keeps its extra segment (Greater Magic Essence: <b>Me | Guild</b>). Those stay for this visit only, as today.</li>
+          <li>The row's reason is shortened to make room; its tooltip keeps the full sentence.</li>
+          <li>Never on a hard keep (quest, conjured, ammo, soulbound, locked, tool); a locked row's switch is greyed until you unlock it.
+            Alt needs a bank alt that takes this visit's mail, and the 5s reserve still decides whether Send lights up.</li>
+          <li>Controller: the row is one D-pad stop and Square moves the switch to the next segment (as the pick button does today).</li>
+        </ul>
+        <h2>The ledger notice</h2>
+        <ul>
+          <li><b>Today</b>: three rows, about 68 px, plus the payback ideas under it.</li>
+          <li><b>A (my pick)</b>: one 22 px line. What you owe, the meter, what this Send pays, and <b>Ledger...</b>. Mark part paid moves into the
+            ledger window, where each player's row already has it. Payback ideas fold into an <b>Ideas (2)</b> button on the same line.</li>
+          <li><b>B</b>: no line at all. A chip in the title bar opens the ledger; the meter and "this Send pays" only show there.</li>
+        </ul>
+        <h2>Setup button</h2>
+        <ul><li>In the title bar, always there, out of the way of Send. The first time the window opens with nothing set up, a one-line
+          notice points at it ("New here? Setup takes four steps").</li></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Bank dock -->
+  <div class="view" id="v-bank">
+    <div class="scen"><span class="l">Situation:</span>
+      <span class="btn grey small on" data-bank="room">Bank has room</span>
+      <span class="btn grey small" data-bank="tight">2 bank slots free</span></div>
+    <div class="layout wide">
+      <div class="side">
+        <div class="bank">
+          <div class="title" style="color:#d8cfbd"><span>Bank</span><span class="sp"></span><span class="x">x</span></div>
+          <div class="grid" id="grid"></div>
+          <div class="foot" id="bankFoot"></div>
+        </div>
+        <div class="frame dock">
+          <div class="title"><img src="logo-512.png" alt="" onerror="this.style.display='none'"><span>Mailworthy · Bank</span>
+            <span class="sp"></span><span class="btn grey small" data-go="setup">Setup</span><span class="x">x</span></div>
+          <div class="content">
+            <div class="sub" id="dockSub"></div>
+            <h3>To bank here <small>press a row to bank just that one</small><small class="right" id="depCount"></small></h3>
+            <table id="deposit"></table>
+            <div id="dockAlt"></div>
+            <div id="dockHint"></div>
+            <div id="receipt"></div>
+            <div class="actions"><span class="btn send" id="depositAll"></span><span class="btn grey">Settings...</span></div>
+            <div class="legend"><b>BH</b> bank here &nbsp; <b>BA</b> bank on alt &nbsp;·&nbsp; &#9747; press &nbsp; &#9634; switch &nbsp; &#9711; close</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <h2>The dock</h2>
+        <ul>
+          <li>Opens beside the bank the way the Mailworthy window opens beside the mailbox, and closes with it.
+            Its own switch: <code>/mw feature bankDock</code>.</li>
+          <li>It lists what the bags hold that is tagged <b>BH</b>: your professions' materials and your bank-here pins, with the reason on each row.</li>
+          <li><b>Deposit all</b> moves every listed stack into the bank, one after another, re-checking each slot right before it moves
+            (the rule Send and the vendor button already follow). A stack that changed is skipped.</li>
+          <li>Out of bank slots: it stops and says what is still in your bags. Try "2 bank slots free".</li>
+          <li>Press a row to bank just that item.</li>
+          <li>A Mailworthy-locked item is not deposited: a lock means "stays in my bags". It is listed greyed with the reason.</li>
+        </ul>
+        <h2>The same switch</h2>
+        <ul>
+          <li>Flip a row to <b>Alt</b> here and it leaves the deposit list for "Going to your bank alt", mailed at your next mailbox visit.
+            It is the same saved choice as in the mail window: check view 1 after flipping.</li>
+          <li>The "all First Aid materials" offer shows here too.</li>
+        </ul>
+        <h2>How it moves items (Blizzard's Forever source, read 2026-11-29)</h2>
+        <ul>
+          <li>This client's bank has <b>no Deposit All of its own</b> (the retail button's frame is excluded from the Forever build), so this one is new, not a copy.</li>
+          <li>It makes the call a right-click on a bag item makes while the bank is open:
+            <code>C_Container.UseContainerItem(bag, slot, nil, Enum.BankType.Character, false)</code>, the call Send and the vendor button already use.</li>
+          <li><b>The risk:</b> with no bank open that same call <i>uses</i> the item (eats the food, equips the gear). So before every single stack it
+            checks the bank is still shown and usable (<code>BankFrame:IsShown()</code>, <code>C_Bank.CanUseBank</code>) and that the item may go in
+            (<code>C_Bank.IsItemAllowedInBankType</code>); the run stops dead when the bank closes.</li>
+          <li>The bank's right edge carries its page tabs and its bags open from there, so the dock can't just hang off the right side. It goes where
+            there is room (below the bank, else left of it), which needs one look in game.</li>
+          <li class="dim">Not knowable from source: that the call deposits when an addon makes it (it does at the mailbox and the vendor), and free
+            bank slots per tab. Both go in <code>/mw report</code> for one in-game check, and under "Beta unknowns".</li>
+          <li>No gamepad bank layout exists; a controller gets the same bank frame. The dock follows the taint rules as the mail window does:
+            created at login, its own D-pad highlight, nothing written on Blizzard's frame.</li>
+        </ul>
+        <h2>Not in this build</h2>
+        <ul><li class="dim">Taking things back <i>out</i> of the bank (cloth you already banked for First Aid). Say so if you want a "Take out what's
+          going to the alt" button; it is a second, separate mover.</li></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Quick setup -->
+  <div class="view" id="v-setup">
+    <div class="layout">
+      <div class="frame setup">
+        <div class="title"><img src="logo-512.png" alt="" onerror="this.style.display='none'"><span>Mailworthy setup</span><span class="sp"></span><span class="x">x</span></div>
+        <div class="content">
+          <div class="steps" id="steps"></div>
+          <div id="stepBody"></div>
+          <div class="wiz"><span class="btn grey" id="back">Back</span><span class="grow" id="stepNote"></span><span class="btn" id="next">Next</span></div>
+          <div class="legend">Every press saves at once. Close any time; Setup opens where you left off.</div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <h2>Step by step, buttons only</h2>
+        <ul>
+          <li>Opened from <b>Setup</b> in the mail window's and the bank dock's title bar (and <code>/mw setup</code>). No typing anywhere.</li>
+          <li><b>1 Bank alt</b>: pick one of your characters, "this character is it", or none.</li>
+          <li><b>2 Professions</b>: one switch per crafting profession this character has: <b>Here</b> (keep its materials to bank here, BH),
+            <b>Alt</b> (mail them to the bank alt to hold, BA) or <b>Off</b> (not leveling it: its materials are priced like anything else).
+            A profession you barely trained is pointed out. This replaces the single "Profession materials" button in Settings, which
+            switched every profession at once.</li>
+          <li><b>3 Friends and guild</b>: the bindings Mailworthy would suggest (your own characters and known crafters), one press each;
+            guild rules on or off; <b>Add a binding...</b> opens Mail routing.</li>
+          <li><b>4 Controls</b>: the handful of presses worth knowing, mouse and controller side by side, and where pinned items bank.</li>
+          <li><b>Done</b>: what is now set, in four lines.</li>
+        </ul>
+        <h2>How it is built</h2>
+        <ul>
+          <li>One window with five views on the shared window skeleton, created at login like every Mailworthy window, D-pad reach test included.</li>
+          <li>It only presses what Settings and Mail routing already offer, plus the new per-profession switch. No new way to mail.</li>
+          <li>Step 2 here drives the same data as views 1 and 2: set First Aid to Alt, then look at the mail window.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Picks -->
+  <div class="view" id="v-picks">
+    <div class="picks">
+      <div class="q"><b>1. The row switch.</b>
+        <div><b class="rec">A (shown):</b> a Here | Alt switch with both places visible, one click to either.</div>
+        <div>B: keep today's single button that cycles Here → Alt → Friend.</div></div>
+      <div class="q"><b>2. How long a flip lasts.</b> This changes a Safety rule (AGENTS.md says "for the visit"), so it is yours to call.
+        <div><b class="rec">A (shown):</b> remembered for that item on this character until you flip it back.</div>
+        <div>B: this visit only, as today, and only the profession switch is saved.</div></div>
+      <div class="q"><b>3. A switch per profession</b> (Here / Alt / Off, per character), offered from the row and in Setup.
+        <div><b class="rec">A (shown):</b> yes, and it replaces the all-or-nothing "Profession materials" button.</div>
+        <div>B: yes, but keep the old button too as the default for professions you haven't set.</div></div>
+      <div class="q"><b>4. The ledger notice.</b>
+        <div><b class="rec">A:</b> one line (68 px → 22 px), Mark part paid moves to the ledger window.</div>
+        <div>B: a chip in the title bar, no line at all.</div></div>
+      <div class="q"><b>5. Deposit all and locked items.</b>
+        <div><b class="rec">A (shown):</b> a Mailworthy-locked item stays in the bags.</div>
+        <div>B: a lock only stops mail; Deposit all banks it too.</div></div>
+      <div class="q"><b>6. Where Setup lives.</b>
+        <div><b class="rec">A (shown):</b> the title bar of the mail window and the dock.</div>
+        <div>B: on the bottom row beside Settings.</div></div>
+      <div class="q"><b>Build order</b> (one PR each, Codex review on each, critical path cases where mail changes):
+        <ol>
+          <li>The per-profession switch and the remembered Here | Alt (rule change: AGENTS.md, critical path, ARCHITECTURE.md).</li>
+          <li>The bank dock and Deposit all.</li>
+          <li>Quick setup.</li>
+          <li>The one-line ledger notice.</li>
+          <li>CurseForge: the description and new gallery images (the mail window with the switch, the bank dock, setup). Docs only.</li>
+        </ol></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var ICON = {
+    ore: "linear-gradient(135deg,#e0874a,#7a3e1a)", ess: "linear-gradient(135deg,#7fb3c9,#2f5a6b)",
+    egg: "linear-gradient(135deg,#efe6c8,#8a7f5a)", dust: "linear-gradient(135deg,#a9c5ff,#3d4f8a)",
+    wool: "linear-gradient(135deg,#d9d2c0,#6b6252)", linen: "linear-gradient(135deg,#efe9d6,#8f876e)",
+    silk: "linear-gradient(135deg,#f3f0ff,#8d86b0)", venom: "linear-gradient(135deg,#9fe07a,#2f6b2a)",
+    silver: "linear-gradient(135deg,#e8eef2,#6f7b86)", bolt: "linear-gradient(135deg,#c9b98f,#6b5a3a)",
+    paw: "linear-gradient(135deg,#a07a52,#4a321c)", old: "linear-gradient(135deg,#5a5148,#2b241c)"
+  };
+  var AH = ["AH auction", "--ah-bg"];
+  // base: the row's own rule when it isn't a bank-here row. off: its rule once its profession is switched Off.
+  var START = [
+    { id: "ore", name: "Copper Ore", q: 1, count: 13, stacks: 1, base: { to: "alt", chip: AH, gain: [0, 29, 80] } },
+    { id: "ess", name: "Greater Magic Essence", q: 2, count: 2, stacks: 1, base: { to: "alt", chip: AH, gain: [10, 40, 0] }, guild: "Vela" },
+    { id: "egg", name: "Small Egg", q: 1, count: 2, stacks: 1, base: { to: "alt", chip: ["No price", "--np-bg"] } },
+    { id: "dust", name: "Strange Dust", q: 1, count: 20, stacks: 1, base: { to: "Bob", chip: ["to Bob", "--f-bg"] } },
+    { id: "linen", name: "Linen Cloth", q: 1, count: 40, stacks: 2, bh: true, prof: "First Aid", why: "your First Aid needs it (until skill 40, you're at 5)", short: "First Aid needs it (until 40, you're at 5)",
+      off: { to: "alt", chip: AH, gain: [0, 6, 40] } },
+    { id: "venom", name: "Small Venom Sac", q: 1, count: 3, stacks: 1, bh: true, prof: "First Aid", why: "your First Aid needs it (until skill 130, you're at 5)", short: "First Aid needs it (until 130, you're at 5)",
+      off: { why: "only 12c more than a vendor (needs 1s)" } },
+    { id: "wool", name: "Wool Cloth", q: 1, count: 20, stacks: 1, bh: true, prof: "Tailoring", why: "your Tailoring needs it (until skill 175, you're at 150)", short: "Tailoring needs it (until 175, you're at 150)",
+      off: { to: "alt", chip: AH, gain: [0, 18, 0] } },
+    { id: "silk", name: "Silk Cloth", q: 1, count: 12, stacks: 1, bh: true, prof: "Tailoring", why: "your Tailoring needs it (until skill 215, you're at 150)", short: "Tailoring needs it (until 215, you're at 150)",
+      off: { to: "alt", chip: AH, gain: [0, 31, 20] } },
+    { id: "silver", name: "Silver Bar", q: 2, count: 4, stacks: 1, bh: true, why: "you pinned it to bank here", short: "you pinned it" },
+    { id: "bolt", name: "Bolt of Woolen Cloth", q: 1, count: 6, stacks: 1, bh: true, prof: "Tailoring", locked: true, why: "your Tailoring needs it", short: "Tailoring needs it" },
+    { id: "paw", name: "Gnoll Paw", q: 1, count: 6, stacks: 1, base: { why: "The Hunt Begins needs it" } }
+  ];
+  var BANK = "Penny Ledgerwick";
+  var WHO = { alt: BANK, Bob: "Bob", Vela: "Vela" };
+  var GROUP_NOTE = { alt: "your bank alt", Bob: "Enchanting", Vela: "Enchanting, guild rule" };
+  var RECIPIENTS = ["alt", "Bob", "Vela"];
+  var SKILL = { Tailoring: "150 / 225", "First Aid": "5 / 75" };
+
+  var items, prof, hint, flash, ledger = "line", bankScen = "room", bankSlots, receipt, busy, step = 0;
+  var setup = { alt: "penny", vela: false, guild: false, pins: "alt" };
+
+  function reset() {
+    items = START.map(function (it) { return Object.assign({}, it, { where: null, pick: null, banked: false }); });
+    prof = { Tailoring: "here", "First Aid": "here" };
+    hint = null; flash = {}; receipt = null; busy = false;
+    fillBank();
+  }
+  function fillBank() {
+    var used = bankScen === "tight" ? 22 : 9;
+    bankSlots = [];
+    for (var i = 0; i < 24; i++) bankSlots.push(i < used ? "old" : null);
+  }
+  reset();
+
+  function find(id) { return items.filter(function (it) { return it.id === id; })[0]; }
+  function hasAlt() { return setup.alt === "penny"; }
+  // Where a bank-here item goes: the row's own saved switch first, then its profession's switch.
+  function eff(it) {
+    if (!it.bh) return null;
+    if (it.where) return it.where;
+    return it.prof ? prof[it.prof] : "here";
+  }
+  // { to: recipient } when it mails, { why } when it stays.
+  function rule(it) {
+    if (it.locked) return { why: "locked · " + it.short, cls: "lk" };
+    var e = eff(it);
+    if (e === "here") return { why: "BH " + it.short, cls: "bh" };
+    if (e === "alt") return hasAlt() ? { to: "alt", chip: ["BA bank", "--ba-bg"], tag: it.where ? "remembered" : it.prof + ": Alt" }
+      : { why: "BA bank: no bank alt set", cls: "bh" };
+    if (e === "off") return Object.assign({ tag: it.prof + " off" }, it.off);
+    if (it.pick) return { to: it.pick, chip: ["to " + it.pick, "--f-bg"], tag: "your pick" };
+    if (it.base.to === "alt" && !hasAlt()) return { why: it.base.chip[0] + ": no bank alt" };
+    return it.base;
+  }
+
+  function money(g, s, c) {
+    var out = "";
+    if (g) out += g + '<i class="g"></i>';
+    if (s || g) out += s + '<i class="s"></i>';
+    if (c || (!g && !s)) out += c + '<i class="c"></i>';
+    return out;
+  }
+  function itemText(it) {
+    return '<span class="q' + it.q + '">' + it.name + '</span>' + (it.count > 1 ? ' <span class="count">x' + it.count + '</span>' : "")
+      + (it.stacks > 1 ? ' <span class="stacks">(' + it.stacks + ' stacks)</span>' : "");
+  }
+  function icon(it) { return '<div class="icon" style="background:' + ICON[it.id] + '"></div>'; }
+  // The switch: Here | Alt on a bank-here row; Me | Guild on a row a binding takes.
+  function seg(it) {
+    if (it.bh && eff(it) !== "off") {
+      var e = eff(it), dead = it.locked ? " dead" : "";
+      var out = '<span class="seg' + dead + '" data-id="' + it.id + '"><b class="here' + (e === "here" ? " on" : "") + '" data-v="here">Here</b>';
+      if (hasAlt()) out += '<b class="alt' + (e === "alt" ? " on" : "") + '" data-v="alt">Alt</b>';
+      return out + '</span>';
+    }
+    if (it.guild) {
+      return '<span class="seg" data-id="' + it.id + '"><b class="me' + (it.pick ? "" : " on") + '" data-v="me">Me</b>'
+        + '<b class="friend' + (it.pick ? " on" : "") + '" data-v="guild">Guild</b></span>';
+    }
+    return "";
+  }
+  function inBags() { return items.filter(function (it) { return !it.banked; }); }
+
+  function hintHtml() {
+    if (!hint) return "";
+    var it = hint.id && find(hint.id), txt, more = "";
+    if (hint.kind === "prof") {
+      txt = "<b>" + hint.prof + "</b> materials: " + (hint.v === "alt" ? "to " + BANK.split(" ")[0] + " (BA) from now on" : "kept to bank here (BH) from now on")
+        + ", on this character. Change it in Setup.";
+    } else {
+      txt = "<b>" + it.name + "</b>: " + (hint.v === "alt" ? "to " + BANK.split(" ")[0] + " (BA)" : "banked here (BH)") + " from now on, on this character.";
+      if (it.prof && prof[it.prof] !== hint.v) {
+        more = '<span class="btn grey small" data-all="' + it.prof + '" data-v="' + hint.v + '">All ' + it.prof + ' materials: ' + (hint.v === "alt" ? "Alt" : "Here") + '</span>';
+      }
+    }
+    return '<div class="hint"><span class="txt">' + txt + '</span>' + more + '<span class="btn grey small" data-undo="1">Undo</span></div>';
+  }
+
+  function renderMail() {
+    var bags = inBags(), html = "", stacks = {}, mailsOf = {}, gain = 0;
+    RECIPIENTS.forEach(function (k) {
+      var g = bags.filter(function (it) { return rule(it).to === k; });
+      if (!g.length) return;
+      stacks[k] = g.reduce(function (a, it) { return a + it.stacks; }, 0);
+      mailsOf[k] = Math.ceil(stacks[k] / 12);
+      html += '<tr class="grp"><td colspan="5">to <b>' + WHO[k] + '</b> (' + GROUP_NOTE[k] + ')</td></tr>';
+      g.forEach(function (it) {
+        var r = rule(it);
+        if (r.gain) gain += r.gain[0] * 10000 + r.gain[1] * 100 + r.gain[2];
+        html += '<tr data-row="' + it.id + '"' + (flash[it.id] ? ' class="flash"' : "") + '><td style="width:32px">' + icon(it) + '</td>'
+          + '<td>' + itemText(it) + (r.tag ? '<span class="mine">' + r.tag + '</span>' : "") + '</td>'
+          + '<td><span class="chip" style="background:var(' + r.chip[1] + ')">' + r.chip[0] + '</span></td>'
+          + '<td class="gain money">' + (r.gain ? "+" + money(r.gain[0], r.gain[1], r.gain[2]) : "") + '</td>'
+          + '<td class="t">' + seg(it) + '</td></tr>';
+      });
+    });
+    document.getElementById("mailing").innerHTML = html || '<tr><td class="why">Nothing to mail.</td></tr>';
+
+    var stay = bags.filter(function (it) { return !rule(it).to; });
+    stay.sort(function (a, b) { return (a.locked ? 0 : a.bh ? 1 : 2) - (b.locked ? 0 : b.bh ? 1 : 2); });
+    html = "";
+    stay.forEach(function (it) {
+      var r = rule(it);
+      html += '<tr data-row="' + it.id + '"' + (flash[it.id] ? ' class="flash"' : "") + '><td style="width:26px">' + icon(it) + '</td><td>' + itemText(it) + '</td>'
+        + '<td class="why ' + (r.cls || "") + '">' + r.why + (r.tag ? '<span class="mine">' + r.tag + '</span>' : "") + '</td><td class="t">' + seg(it) + '</td></tr>';
+    });
+    document.getElementById("staying").innerHTML = html;
+
+    var nMail = 0, mails = 0;
+    Object.keys(stacks).forEach(function (k) { nMail += stacks[k]; mails += mailsOf[k]; });
+    var postage = mails * 30;
+    document.getElementById("mailCount").textContent = nMail + " stack" + (nMail === 1 ? "" : "s") + " · " + mails + " mail" + (mails === 1 ? "" : "s");
+    var nLocked = stay.filter(function (it) { return it.locked; }).length;
+    document.getElementById("stayCount").innerHTML = (nLocked ? '<span style="color:var(--locked)">' + nLocked + ' locked</span> · ' : "") + stay.length + " items";
+
+    var to = "", first = true;
+    RECIPIENTS.forEach(function (k) {
+      if (!stacks[k]) return;
+      to += '<div class="line"><b>' + (first ? "To:" : "") + '</b><span class="who">' + WHO[k] + '</span><span class="note">'
+        + GROUP_NOTE[k] + ' · ' + stacks[k] + ' stack' + (stacks[k] === 1 ? "" : "s") + ', ' + mailsOf[k] + ' mail' + (mailsOf[k] === 1 ? "" : "s") + '</span></div>';
+      first = false;
+    });
+    document.getElementById("to").innerHTML = to || '<div class="line"><span class="note">Nothing to mail.</span></div>';
+
+    gain -= postage;
+    document.getElementById("big").innerHTML = "+" + money(Math.floor(gain / 10000), Math.floor(gain % 10000 / 100), gain % 100) + " more than vendoring";
+    document.getElementById("sub").innerHTML = "after the 5% AH cut, 24h deposits and " + money(0, Math.floor(postage / 100), postage % 100) + " postage";
+    var names = RECIPIENTS.filter(function (k) { return stacks[k]; }).map(function (k) { return k === "alt" ? "Penny" : WHO[k]; });
+    document.getElementById("send").textContent = mails ? "Send to " + names.join(", ") + " (" + mails + " mail" + (mails === 1 ? "" : "s") + ")" : "Nothing to send";
+    document.getElementById("mailHint").innerHTML = hintHtml();
+
+    // The ledger notice, three ways.
+    var owed = "", chip = "", size = "";
+    var pays = stacks.Bob ? " · this Send pays " + money(0, 70, 0) + " more, " + money(0, 79, 0) + " left" : "";
+    if (ledger === "today") {
+      owed = '<div class="owed"><div class="l1"><span>You\'ve received ' + money(1, 49, 0) + ' more from Bob than you\'ve sent back. <span class="dim">(and 1 more)</span></span>'
+        + '<span class="btn grey small">Mail ledger...</span></div>'
+        + '<div class="meter"><i class="p" style="width:14%"></i><i class="n" style="width:' + (stacks.Bob ? 40 : 0) + '%"></i></div>'
+        + '<div class="l2"><span class="money">Paid back ' + money(0, 25, 0) + ' of ' + money(1, 74, 0) + '<em>' + pays + '</em></span>'
+        + '<span class="btn grey small">-</span><span class="btn grey small">Part paid: 20s</span><span class="btn grey small">+</span></div></div>';
+      size = "about 68 px tall";
+    } else if (ledger === "line") {
+      owed = '<div class="owed1 money"><span>Owe Bob ' + money(1, 49, 0) + '</span><div class="meter"><i class="p" style="width:14%"></i><i class="n" style="width:'
+        + (stacks.Bob ? 40 : 0) + '%"></i></div><span class="grow">' + (stacks.Bob ? "this Send pays " + money(0, 70, 0) : "") + ' <span class="dim">+1 more</span></span>'
+        + '<span class="btn grey small">Ideas (2)</span><span class="btn grey small">Ledger...</span></div>';
+      size = "22 px tall";
+    } else {
+      chip = '<span class="owechip money">Owe ' + money(1, 49, 0) + '</span>';
+      size = "0 px: a chip in the title bar";
+    }
+    document.getElementById("ledger").innerHTML = owed;
+    document.getElementById("titleChip").innerHTML = chip;
+    document.getElementById("ledgerSize").textContent = size;
+  }
+
+  function freeSlots() { return bankSlots.filter(function (s) { return !s; }).length; }
+  function renderBank() {
+    var html = "";
+    bankSlots.forEach(function (s, i) {
+      html += '<div class="slot' + (s ? " full" : "") + (flash["slot" + i] ? " new" : "") + '"' + (s ? ' style="background:' + ICON[s] + '"' : "") + '></div>';
+    });
+    document.getElementById("grid").innerHTML = html;
+    var free = freeSlots();
+    document.getElementById("bankFoot").textContent = free + " of 24 slots free";
+
+    var bags = inBags().filter(function (it) { return it.bh; });
+    var dep = bags.filter(function (it) { return eff(it) === "here" && !it.locked; });
+    var locked = bags.filter(function (it) { return it.locked && eff(it) === "here"; });
+    var alt = bags.filter(function (it) { return eff(it) === "alt" && !it.locked; });
+    var off = bags.filter(function (it) { return eff(it) === "off"; });
+    var nStacks = dep.reduce(function (a, it) { return a + it.stacks; }, 0);
+
+    html = "";
+    dep.forEach(function (it) {
+      html += '<tr data-dep="' + it.id + '"' + (flash[it.id] ? ' class="flash"' : "") + ' style="cursor:pointer"><td style="width:32px">' + icon(it) + '</td><td>' + itemText(it)
+        + '<div class="why bh">' + it.why + '</div></td><td class="t">' + seg(it) + '</td></tr>';
+    });
+    locked.forEach(function (it) {
+      html += '<tr class="dimrow"><td style="width:32px">' + icon(it) + '</td><td>' + itemText(it)
+        + '<div class="why lk">locked: stays in your bags</div></td><td class="t">' + seg(it) + '</td></tr>';
+    });
+    document.getElementById("deposit").innerHTML = html || '<tr><td class="why">Nothing in your bags to bank here.</td></tr>';
+    document.getElementById("depCount").textContent = nStacks + " stack" + (nStacks === 1 ? "" : "s");
+
+    html = "";
+    if (alt.length) {
+      html = '<h3>Going to your bank alt <small>mailed at your next mailbox visit</small></h3><table class="slim">';
+      alt.forEach(function (it) {
+        html += '<tr' + (flash[it.id] ? ' class="flash"' : "") + '><td style="width:26px">' + icon(it) + '</td><td>' + itemText(it)
+          + '<span class="mine">' + (it.where ? "remembered" : it.prof + ": Alt") + '</span></td><td class="t">' + seg(it) + '</td></tr>';
+      });
+      html += '</table>';
+    }
+    if (off.length) {
+      html += '<div class="why" style="margin-top:6px">' + off.length + ' item' + (off.length === 1 ? "" : "s") + ' not listed: '
+        + off[0].prof + ' is off on this character, so they are priced like anything else.</div>';
+    }
+    document.getElementById("dockAlt").innerHTML = html;
+    document.getElementById("dockSub").textContent = hasAlt() ? "Your bank alt: " + BANK : "No bank alt set";
+    document.getElementById("dockHint").innerHTML = hintHtml();
+    document.getElementById("receipt").innerHTML = receipt ? '<div class="receipt' + (receipt.warn ? " warn" : "") + '">' + receipt.text + '</div>' : "";
+
+    var b = document.getElementById("depositAll");
+    b.className = "btn send" + (busy || !nStacks || !free ? " off" : "");
+    b.textContent = busy ? "Banking... " + busy : !nStacks ? "Nothing to bank" : !free ? "Bank is full" : "Deposit all (" + nStacks + " stack" + (nStacks === 1 ? "" : "s") + ")";
+  }
+
+  // Deposit: one stack at a time into the first free bank slot; stops when the bank is full.
+  function deposit(list) {
+    if (busy || !list.length) return;
+    var queue = [], done = 0, names = [];
+    list.forEach(function (it) { for (var i = 0; i < it.stacks; i++) queue.push(it); });
+    var total = queue.length;
+    receipt = null;
+    (function next() {
+      var slot = bankSlots.indexOf(null);
+      if (!queue.length || slot < 0) {
+        busy = false;
+        var left = queue.length;
+        receipt = left ? { warn: true, text: "Banked " + done + " stack" + (done === 1 ? "" : "s") + ". The bank is full: " + left + " still in your bags." }
+          : { text: "Banked " + done + " stack" + (done === 1 ? "" : "s") + ": " + names.join(", ") + "." };
+        render();
+        return;
+      }
+      var it = queue.shift();
+      bankSlots[slot] = it.id; flash = {}; flash["slot" + slot] = true;
+      done++;
+      if (queue.indexOf(it) < 0) { it.banked = true; names.push(it.name + " x" + it.count); }
+      busy = done + " of " + total;
+      render();
+      setTimeout(next, 420);
+    })();
+  }
+
+  var STEPS = ["Bank alt", "Professions", "Friends and guild", "Controls", "Done"];
+  function seg3(p) {
+    return '<span class="seg" data-prof="' + p + '">' + ["here", "alt", "off"].map(function (v) {
+      return '<b class="' + v + (prof[p] === v ? " on" : "") + '" data-v="' + v + '">' + v.charAt(0).toUpperCase() + v.slice(1) + '</b>';
+    }).join("") + '</span>';
+  }
+  var PROF_TEXT = { here: "kept to bank on this character (BH)", alt: "mailed to your bank alt to hold (BA)", off: "priced like anything else: sold if it pays, else left for the vendor" };
+  function renderSetup() {
+    document.getElementById("steps").innerHTML = STEPS.map(function (s, i) {
+      return '<span data-step="' + i + '" class="' + (i === step ? "cur" : i < step ? "done" : "") + '">' + (i < 4 ? (i + 1) + " " : "") + s + '</span>';
+    }).join("");
+    var h = "";
+    function opt(key, val, title, sub) {
+      return '<div class="opt pick' + (setup[key] === val ? " sel" : "") + '" data-set="' + key + '" data-val="' + val + '"><span class="dot"></span>'
+        + '<span class="grow">' + title + (sub ? '<small>' + sub + '</small>' : "") + '</span></div>';
+    }
+    if (step === 0) {
+      h = '<h4>Who is your bank alt?</h4><p class="lead">What is worth selling is mailed there. Your characters on this realm:</p>'
+        + opt("alt", "penny", "Penny Ledgerwick", "level 6 mage") + opt("alt", "harl", "Harl", "level 31 hunter")
+        + opt("alt", "here", "This character is my bank alt", "nothing is mailed away from here") + opt("alt", "none", "No bank alt", "only bindings mail; the rest stays");
+    } else if (step === 1) {
+      h = '<h4>What are you leveling on this character?</h4><p class="lead">Mailworthy keeps a profession\'s materials until you outgrow them. Tell it which ones you mean.</p>';
+      ["Tailoring", "First Aid"].forEach(function (p) {
+        var n = inBags().filter(function (it) { return it.prof === p; }).length;
+        var nudge = p === "First Aid" && prof[p] === "here";
+        h += '<div class="opt' + (nudge ? " nudge" : "") + '"><span class="grow"><b>' + p + '</b> <span class="dim">' + SKILL[p] + '</span><small>'
+          + (nudge ? "Skill 5: not leveling it here? Pick Alt or Off. " : "") + 'Its materials are ' + PROF_TEXT[prof[p]] + '. ' + n + ' in your bags now.</small></span>' + seg3(p) + '</div>';
+      });
+      h += '<div class="opt"><span class="grow"><b>Mining</b> <span class="dim">gathering</span><small>Sell what I gather: ore is priced like anything else.</small></span>'
+        + '<span class="btn grey small on">On</span></div>';
+    } else if (step === 2) {
+      h = '<h4>Send materials to a crafter?</h4><p class="lead">A binding mails a profession\'s materials to one player instead of the bank alt.</p>'
+        + '<div class="opt"><span class="grow"><b>Bob</b> · Enchanting<small>Bound already: dust, essences and shards, under 10s each.</small></span><span class="btn grey small on">Bound</span></div>'
+        + '<div class="opt"><span class="grow"><b>Vela</b> · Leatherworking 140 <span class="dim">your character</span><small>Suggested: send her your leather and hides.</small></span>'
+        + '<span class="btn grey small' + (setup.vela ? " on" : "") + '" data-flip="vela">' + (setup.vela ? "Bound" : "Bind") + '</span></div>'
+        + '<div class="opt"><span class="grow"><b>Guild rules</b> · Ashen Lanterns<small>3 rules from your guild master\'s template.</small></span>'
+        + '<span class="btn grey small' + (setup.guild ? " on" : "") + '" data-flip="guild">' + (setup.guild ? "On" : "Off") + '</span></div>'
+        + '<div class="opt"><span class="grow dim">Someone else, or a class (lockboxes to a rogue)?</span><span class="btn grey small">Add a binding...</span></div>';
+    } else if (step === 3) {
+      h = '<h4>The presses worth knowing</h4><p class="lead">Everything else explains itself in its tooltip.</p>'
+        + '<table class="keys"><tr class="grp"><th></th><th>Mouse</th><th>Controller</th></tr>'
+        + '<tr><td>Keep an item in your bags (lock)</td><td>click its row, or Alt+click it in a bag</td><td>&#9747; on its row, L3 in a bag</td></tr>'
+        + '<tr><td>Bank here or on the alt</td><td>the Here | Alt switch</td><td>&#9634; on its row</td></tr>'
+        + '<tr><td>Always bank an item (pin)</td><td>Ctrl+Alt+click it in a bag</td><td>R3 in a bag</td></tr>'
+        + '<tr><td>Skip the bank alt this visit</td><td colspan="2">Skip once, on its To: line</td></tr></table>'
+        + '<div class="opt" style="margin-top:8px"><span class="grow"><b>Pinned items</b><small>Where a pin banks on this character.</small></span>'
+        + '<span class="seg" data-pins="1"><b class="alt' + (setup.pins === "alt" ? " on" : "") + '" data-v="alt">Alt</b><b class="here' + (setup.pins === "here" ? " on" : "") + '" data-v="here">Here</b></span></div>';
+    } else {
+      var altText = { penny: "Penny Ledgerwick", harl: "Harl", here: "this character", none: "none" }[setup.alt];
+      h = '<h4>All set</h4><p class="lead">Open Setup again any time to change these.</p><ul class="sum">'
+        + '<li>Bank alt: <b>' + altText + '</b></li>'
+        + '<li>Tailoring: <b>' + prof.Tailoring + '</b> · First Aid: <b>' + prof["First Aid"] + '</b></li>'
+        + '<li>Bindings: <b>Bob</b> (Enchanting)' + (setup.vela ? ', <b>Vela</b> (Leatherworking)' : "") + ' · guild rules <b>' + (setup.guild ? "on" : "off") + '</b></li>'
+        + '<li>Pins bank <b>' + (setup.pins === "alt" ? "on your alt" : "here") + '</b></li></ul>';
+    }
+    document.getElementById("stepBody").innerHTML = h;
+    document.getElementById("back").className = "btn grey" + (step === 0 ? " off" : "");
+    document.getElementById("next").textContent = step === 4 ? "Close" : step === 3 ? "Finish" : "Next";
+    document.getElementById("stepNote").textContent = step < 4 ? "Step " + (step + 1) + " of 4" : "";
+  }
+
+  function render() { renderMail(); renderBank(); renderSetup(); flash = {}; }
+
+  var undo = null;
+  function snapshot() { undo = { prof: Object.assign({}, prof), where: items.map(function (it) { return it.where; }) }; }
+  document.addEventListener("click", function (e) {
+    var t = e.target, el;
+    if ((el = t.closest("[data-view]"))) {
+      document.querySelectorAll("[data-view]").forEach(function (b) { b.classList.toggle("on", b === el); });
+      document.querySelectorAll(".view").forEach(function (v) { v.classList.toggle("on", v.id === "v-" + el.dataset.view); });
+      return;
+    }
+    if ((el = t.closest("[data-go]"))) { document.querySelector('[data-view="' + el.dataset.go + '"]').click(); return; }
+    if (t.id === "reset") { reset(); render(); return; }
+    if ((el = t.closest("[data-ledger]"))) {
+      ledger = el.dataset.ledger;
+      document.querySelectorAll("[data-ledger]").forEach(function (b) { b.classList.toggle("on", b === el); });
+      render(); return;
+    }
+    if ((el = t.closest("[data-bank]"))) {
+      bankScen = el.dataset.bank;
+      document.querySelectorAll("[data-bank]").forEach(function (b) { b.classList.toggle("on", b === el); });
+      reset(); render(); return;
+    }
+    if (busy) return;
+    if (t.dataset.v && (el = t.closest(".seg"))) {
+      var v = t.dataset.v;
+      if (el.dataset.prof) { prof[el.dataset.prof] = v; items.forEach(function (it) { if (it.prof === el.dataset.prof) it.where = null; }); hint = null; }
+      else if (el.dataset.pins) setup.pins = v;
+      else if (!el.classList.contains("dead")) {
+        var it = find(el.dataset.id);
+        if (it.bh) {
+          if (eff(it) === v) return;
+          snapshot();
+          it.where = (it.prof ? prof[it.prof] : "here") === v ? null : v;
+          hint = { id: it.id, v: v }; flash[it.id] = true;
+        } else { it.pick = v === "guild" ? it.guild : null; flash[it.id] = true; }
+      }
+      receipt = null; render(); return;
+    }
+    if ((el = t.closest("[data-all]"))) {
+      prof[el.dataset.all] = el.dataset.v;
+      items.forEach(function (it) { if (it.prof === el.dataset.all) { it.where = null; flash[it.id] = true; } });
+      hint = { kind: "prof", prof: el.dataset.all, v: el.dataset.v };
+      render(); return;
+    }
+    if (t.closest("[data-undo]") && undo) {
+      prof = undo.prof; items.forEach(function (it, i) { it.where = undo.where[i]; });
+      hint = null; undo = null; render(); return;
+    }
+    if (t.id === "depositAll") {
+      deposit(inBags().filter(function (it) { return it.bh && eff(it) === "here" && !it.locked; })); return;
+    }
+    if ((el = t.closest("[data-dep]"))) { deposit([find(el.dataset.dep)]); return; }
+    if ((el = t.closest("[data-step]"))) { step = +el.dataset.step; render(); return; }
+    if (t.id === "next") { if (step === 4) { step = 0; document.querySelector('[data-view="mail"]').click(); } else step++; render(); return; }
+    if (t.id === "back") { if (step > 0) step--; render(); return; }
+    if ((el = t.closest("[data-set]"))) { setup[el.dataset.set] = el.dataset.val; render(); return; }
+    if ((el = t.closest("[data-flip]"))) { setup[el.dataset.flip] = !setup[el.dataset.flip]; render(); return; }
+  });
+
+  // ?view=bank etc. opens on that view (for the screenshots).
+  var want = /[?&]view=(\w+)/.exec(location.search);
+  if (want) { var b = document.querySelector('[data-view="' + want[1] + '"]'); if (b) b.click(); }
+  var st = /[?&]step=(\d)/.exec(location.search);
+  if (st) step = +st[1];
+  render();
+})();
+</script>
+</body>
+</html>

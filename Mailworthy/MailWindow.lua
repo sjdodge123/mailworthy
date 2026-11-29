@@ -102,6 +102,7 @@ function UI.Create()
     S.CreateToButtons()
     S.CreateBindingRows()
     S.CreateLists()
+    S.CreateFlip()
     S.CreateTotals()
     S.CreateButtons()
     S.legend = W.Label(frame, "GameFontHighlightSmall")
@@ -136,7 +137,8 @@ end
 
 --- Place everything top to bottom for the rows that show; returns the window height.
 --- `n` = { routes = , mail = , stay = } shown row counts; `n.stale`, `n.owed` = that notice
---- shows; `n.suggest` = the suggestions block (MailSuggestions); `n.to` = recipient lines under
+--- shows; `n.flip` = the saved Here | Alt line (MailFlip);
+--- `n.suggest` = the suggestions block (MailSuggestions); `n.to` = recipient lines under
 --- "To:" (more than one recipient); `n.toRows` = extra rows the folded last line wraps onto
 --- (UI.MoreRecipientsText).
 function UI.Layout(n)
@@ -192,6 +194,7 @@ function UI.Layout(n)
         end
         y = y - n.stay * S.STAY_ROW - 8
     end
+    y = S.LayoutFlip(y, n) -- a row's Here | Alt was saved: what, the whole profession, Undo
 
     at(S.totalLine, 24, y - 2)
     at(S.totalNote, 24, y - 24)
@@ -240,6 +243,7 @@ function UI.Refresh(keepScan)
     S.FillBanners(result, ctx, shown) -- stale, owed, suggestions
     shown.routes = S.FillBindings()
     shown.mail, shown.stay = S.FillLists(result, ctx)
+    shown.flip = S.FillFlip(ctx)
     local need = S.FillTotals(result, ctx)
     S.FillSend(result, ctx, need)
     S.FillReturn(result, ctx)
@@ -295,6 +299,7 @@ ns.On("PLAYER_LOGIN", function()
     if ns.Features.On("tooltipLines") then UI.InstallTooltip() end
     ns.Locks.OnChanged(refreshIfShown)
     ns.Pins.OnChanged(refreshIfShown)
+    ns.BankWhere.OnChanged(refreshIfShown)
     -- While sending, redraw the status only; once it's done or stopped, re-scan: the bag
     -- update for the sent items may have come mid-send, when it was skipped (v0.4.0).
     ns.Mailer.OnChanged(function()

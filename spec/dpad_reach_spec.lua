@@ -127,6 +127,20 @@ describe("D-pad reach in every view", function()
             assert.is_nil(name:find("Pick%d"), "a pick button is a D-pad stop: " .. name)
         end
         assert.truthy(ns.MailWindow.RowFor(10940) and ns.MailWindow.RowFor(4338))
+        -- A banked row's Alt saved (2026-11-29): the line under the lists, with the whole profession and Undo.
+        ns.MailWindow.PickFor(4338, ns.Routes.ALT):Click()
+        tick()
+        assert.is_true(_G.MailworthyMailFlipAll:IsVisible(), "All Tailoring: Alt")
+        assert.is_true(_G.MailworthyMailFlipUndo:IsVisible())
+        assertNavigable("mailbox window, a saved Here | Alt with its line", 12)
+        _G.MailworthyMailFlipAll:Click()
+        tick()
+        assert.is_false(_G.MailworthyMailFlipAll:IsVisible(), "pressed: only Undo is left")
+        assertNavigable("mailbox window, the whole profession set from the row", 11)
+        _G.MailworthyMailFlipUndo:Click()
+        _G.MailworthyMailFlipUndo:Click()
+        tick()
+        assert.is_false(_G.MailworthyMailFlipUndo:IsVisible(), "undone twice: the line is gone")
         WowStub.state.professions = professions
         WowStub.setBag(0, 8, nil)
         WowStub.setBag(0, 9, nil)
@@ -283,6 +297,17 @@ describe("D-pad reach in every view", function()
         ns.Routes.Add(BOB, ENCHANTING)
         ns.SettingsUI.Refresh()
         assertNavigable("settings, Bags and more with a binding", 13)
+        -- A switch per profession on the Mailing tab (2026-11-29): Here / Alt / Off on a row each.
+        local professions = WowStub.state.professions
+        WowStub.state.professions = { { index = 1, name = "Tailoring", rank = 150, maxRank = 225, skillLine = 197 },
+            { index = 2, name = "Enchanting", rank = 40, maxRank = 75, skillLine = 333 },
+            { index = 3, name = "First Aid", rank = 5, maxRank = 75, skillLine = 129 } }
+        _G.MailworthySettingsTabMailing:Click()
+        tick()
+        assert.is_true(_G.MailworthySettingsProf3Off:IsVisible(), "three professions, three rows")
+        assert.is_false(_G.MailworthySettingsProf4Here:IsVisible())
+        assertNavigable("settings, Mailing with three professions", 25)
+        WowStub.state.professions = professions
         _G.MailworthySettingsChange:Click()
         tick()
         assertNavigable("settings picker", 3)

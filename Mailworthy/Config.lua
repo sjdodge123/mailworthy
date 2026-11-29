@@ -40,13 +40,80 @@ local function charSettings()
     return Util.Store(MailworthyCharDB, "settings")
 end
 
+-- The switch per profession (Valuation.ProfessionMode; operator, 2026-11-29): here / alt / off, saved for
+-- this character (MailworthyCharDB.professionModes[key], `key` a crafting profession's skill line ID or a
+-- class skill's id). The old "Profession materials" button's values (Config.CHARACTER) stay as they were
+-- saved: a profession nobody has set follows them.
+local function modes()
+    if type(MailworthyCharDB) ~= "table" then return {} end
+    return Util.Store(MailworthyCharDB, "professionModes")
+end
+
 function Config.Values()
     local s = ns.Valuation.Settings(db().settings, ns.Prices.DisenchantAddonInstalled())
     for key in pairs(Config.CHARACTER) do
         local own = charSettings()[key]
         if own ~= nil then s[key] = own end
     end
+    s.professionModes = {}
+    for key, mode in pairs(modes()) do s.professionModes[key] = mode end
     return s
+end
+
+--- This character's switch for a profession: "here" / "alt" / "off".
+function Config.ProfessionMode(key)
+    return ns.Valuation.ProfessionMode(Config.Values(), key)
+end
+
+Config.BUSY = "Sending: that can't change until it's done."
+
+--- Set this character's switch for a profession (`mode`: "here" / "alt" / "off"; nil: back to what the
+--- old setting says). The items saved the other way on their rows (BankWhere) follow the profession
+--- again. Not while a send runs (what is on its way was previewed). Returns what to hand to
+--- Config.RestoreProfessionMode to undo it, or nil.
+function Config.SetProfessionMode(key, mode, how)
+    if ns.Mailer and ns.Mailer.Busy() then
+        ns.Print(Config.BUSY)
+        return nil
+    end
+    key = tonumber(key) or key
+    if mode ~= nil and mode ~= "here" and mode ~= "alt" and mode ~= "off" then return nil end
+    local undo = { key = key, mode = modes()[key], rows = ns.BankWhere and ns.BankWhere.ClearProfession(key) or {} }
+    modes()[key] = mode
+    ns.Log.Add("config", "profession %s = %s (this character) by %s", tostring(key), tostring(mode), tostring(how))
+    if ns.Bags then ns.Bags.InputsChanged("settings", true) end
+    return undo
+end
+
+--- Undo a Config.SetProfessionMode: the switch as it was saved, and the rows it cleared.
+function Config.RestoreProfessionMode(undo)
+    if type(undo) ~= "table" or (ns.Mailer and ns.Mailer.Busy()) then return false end
+    modes()[undo.key] = undo.mode
+    for itemID, entry in pairs(undo.rows or {}) do ns.BankWhere.Restore(itemID, entry) end
+    ns.Log.Add("config", "profession %s back to %s (this character)", tostring(undo.key), tostring(undo.mode))
+    if ns.Bags then ns.Bags.InputsChanged("settings", true) end
+    return true
+end
+
+--- This character's switches, one per crafting profession it has, then its class's own skills
+--- (ClassSkills: here or off): { { key, name, rank, mode, mats, classSkill } }.
+function Config.ProfessionSwitches()
+    local v, list = Config.Values(), {}
+    for _, p in ipairs(ns.Characters.Professions()) do
+        local id = tonumber(type(p) == "table" and p.skillLine or p)
+        local known = ns.Valuation.PROFESSION_MATS[id or -1]
+        if known then
+            list[#list + 1] = { key = id, name = known.name, rank = type(p) == "table" and tonumber(p.rank) or nil,
+                mode = ns.Valuation.ProfessionMode(v, id), mats = known.mats }
+        end
+    end
+    for _, id in ipairs(ns.ClassSkills.OfClass(ns.Classes.Mine())) do
+        local skill = ns.ClassSkills.SKILLS[id]
+        local mode = ns.Valuation.ProfessionMode(v, id)
+        list[#list + 1] = { key = id, name = skill.name, mode = mode == "off" and "off" or "here", mats = skill.items,
+            classSkill = true }
+    end
+    return list
 end
 
 function Config.Get(key) return Config.Values()[key] end

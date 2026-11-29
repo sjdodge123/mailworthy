@@ -30,6 +30,7 @@ Recipes.lua
 Ammo.lua
 Valuation.lua
 Config.lua
+BankWhere.lua
 Classes.lua
 ClassSkills.lua
 Routes.lua
@@ -62,6 +63,7 @@ MinimapButton.lua
 MailWindow.lua
 MailTooltip.lua
 MailRows.lua
+MailFlip.lua
 MailRecipients.lua
 MailBanners.lua
 MailSuggestions.lua

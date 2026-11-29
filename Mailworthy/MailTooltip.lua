@@ -12,16 +12,24 @@ S.rowOf = {} -- item row button -> row
 S.pickOf = {} -- a row's pick button -> row
 
 --- Pure: what a press does after the pick on a row's item (`item.choices`, `item.pickState`):
---- "Guild (to Jold)", "Alt (to Penny)", "Me", "Here".
+--- "Guild (to Jold)", "Alt (to Penny)", "Me", "Here"; then whether that side is saved for this
+--- character (Here or Alt on a banked row) rather than picked for the visit.
 local function nextPickText(item)
     local choices = item.choices or {}
     local nextState = ns.Routes.NextPick(item.pickState or ns.Routes.MINE, choices, item.alt)
-    local text = ns.Routes.PickLabel(nextState, choices, item.bankHere)
+    local text = ns.Routes.PickLabel(nextState, choices, item.bankRow ~= nil or item.bankHere == true)
     if nextState == ns.Routes.ALT then text = text .. " (to " .. S.firstName(ns.Config.BankAlt()) .. ")" end
     for _, r in ipairs(choices) do
         if r.key == nextState then text = text .. " (to " .. S.firstName(ns.Routes.Recipient(r)) .. ")" end
     end
-    return text
+    return text, item.bankRow ~= nil and (nextState == ns.Routes.MINE or nextState == ns.Routes.ALT)
+end
+
+--- Pure: the controller's line for Square on a row with a switch.
+local function squareLine(item)
+    local text, saved = nextPickText(item)
+    return ns.Gamepad.Glyph(ns.Gamepad.FACE_LEFT) .. " " .. text
+        .. (saved and ": where it banks, remembered." or ": where it goes this visit.")
 end
 
 --- What a row's tooltip adds under the item's own (operator, 2026-11-09: "add a click to
@@ -35,9 +43,7 @@ UI.BUSY_LINE = "Sending: locks can't change until it's done."
 function UI.TooltipLines(item, staying, pad, bankAlt, busy)
     local r = item.result or {}
     local verb = pad and "Press" or "Click"
-    local pick = pad and not busy and UI.HasPick(item) and ns.Features.On("padPick")
-        and (ns.Gamepad.Glyph(ns.Gamepad.FACE_LEFT) .. " " .. nextPickText(item) .. ": where it goes this visit.")
-        or nil
+    local pick = pad and not busy and UI.HasPick(item) and ns.Features.On("padPick") and squareLine(item) or nil
     if staying then
         if ns.Valuation.Is(r, ns.Valuation.K.locked) then
             return "Locked in Mailworthy: it stays in your bags and is never mailed.",
@@ -164,16 +170,17 @@ function S.OnNavSelect(button)
     end
 end
 
---- Pure: the pick button's tooltip lines for a row's item: a title, one line per state (the current
---- one marked) and what a press does. `pad`: the controller ("Press" for "Click").
+--- Pure: the switch's tooltip lines for a row's item: a title, one line per state (the current one
+--- marked), what a press does and how long it lasts: Here and Alt on a banked row are saved for this
+--- character, a binding is for this visit. `pad`: the controller ("Press" for "Click").
 function UI.PickLines(item, pad, busy)
     local choices = item.choices or {}
     local current = item.pickState or ns.Routes.MINE
-    local lines = { "Where this goes, for this visit" }
+    local lines = { "Where this goes" }
     local function line(state, text)
         lines[#lines + 1] = (state == current and "> " or "   ") .. text
     end
-    if item.bankHere then
+    if item.bankRow or item.bankHere then
         line(ns.Routes.MINE, "Here: it stays, to bank on this character")
     else
         line(ns.Routes.MINE, "Me: " .. ns.Routes.PickLabel(ns.Routes.MINE) .. " (its own rule: keep, sell or bank)")
@@ -190,16 +197,27 @@ function UI.PickLines(item, pad, busy)
                 ns.Routes.Describe(r)))
         end
     end
-    lines[#lines + 1] = busy and UI.BUSY_LINE or string.format("%s: %s. Cleared when the mailbox closes.",
-        pad and "Press" or "Click", nextPickText(item))
+    if busy then
+        lines[#lines + 1] = UI.BUSY_LINE
+    elseif pad then
+        lines[#lines + 1] = string.format("Press: %s.", (nextPickText(item)))
+    else
+        lines[#lines + 1] = "Click a place to send it there."
+    end
+    if not busy then
+        local banked, bound = item.bankRow ~= nil, #choices > 0
+        lines[#lines + 1] = (banked and bound and "Here and Alt are remembered on this character; a friend or the guild is for this visit.")
+            or (banked and "Remembered on this character until you change it.")
+            or "For this visit: cleared when the mailbox closes."
+    end
     return lines
 end
 
---- The pick button's tooltip (the mouse over it).
-function S.showPickTip(row)
-    if not row.item or type(GameTooltip) ~= "table" then return end
+--- The switch's tooltip (the mouse over one of its segments, `button`).
+function S.showPickTip(row, button)
+    if not row.item or not button or type(GameTooltip) ~= "table" then return end
     S.hideTooltip()
-    GameTooltip:SetOwner(row.pick, "ANCHOR_RIGHT")
+    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
     for i, text in ipairs(UI.PickLines(row.item, false, ns.Mailer.Busy())) do
         if i == 1 then GameTooltip:SetText(text) else GameTooltip:AddLine(text, 1, 1, 1, true) end
     end

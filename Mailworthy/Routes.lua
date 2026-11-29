@@ -482,6 +482,7 @@ Routes.MINE = "mine"
 -- uniform"): on a bank-here row (BH) the item's own rule is "Here", and Alt, after it, mails it to the bank
 -- alt this visit, as a bank pin would. Bindings' keys never take this value (Routes.Key: "<profession>|<name>").
 Routes.ALT = "alt"
+Routes.HERE = "here" -- a banked row's own rule, with Routes.ALT (Routes.BankBase); never a pick state
 local picks = {} -- item link -> Routes.MINE, Routes.ALT or a binding's key
 
 --- Pure: the bindings a row's button can send `item` to, in order (Routes.Before): those whose
@@ -538,9 +539,7 @@ end
 --- item's own rule's without the bank-here pin and the profession keep (Codex review, 2026-11-21: a priced
 --- bar was totalled as "no auction price yet"); none when that rule has none.
 function Routes.ToBankAlt(item, settings, price)
-    local plain = {}
-    for k, v in pairs(settings or ns.Valuation.DEFAULTS) do plain[k] = v end
-    plain.keepProfessionMats = false
+    local plain = ns.Valuation.WithoutProfessions(settings)
     local unpinned = {}
     for k, v in pairs(item) do unpinned[k] = v end
     unpinned.pin = nil
@@ -549,6 +548,25 @@ function Routes.ToBankAlt(item, settings, price)
         listRoute = (normal.action == "mail" and normal.route ~= "bank" and normal.route) or normal.listRoute or "common",
         gain = normal.gain, ahUnit = normal.ahUnit,
         vendor = (item.vendor or 0) * (item.count or 1), postage = (settings and settings.postage or 0) * (item.stacks or 1) }
+end
+
+--- Pure: where an item's own rule banks it: "here" (BH: Routes.BankHere), Routes.ALT (its profession's
+--- switch sends it to the bank alt to hold: Valuation's `craftBank`), or nil for a row that isn't
+--- banked. Such a row's switch says Here | Alt, and the side that isn't its own rule is saved for this
+--- character (BankWhere.lua), not picked for one visit.
+function Routes.BankBase(verdict)
+    if type(verdict) ~= "table" then return nil end
+    if verdict.craftBank == true and verdict.action == "mail" then return Routes.ALT end
+    return Routes.BankHere(verdict) and Routes.HERE or nil
+end
+
+--- Pure: the verdict that keeps `item` to bank on this character although its profession's switch
+--- sends its materials to the bank alt (a row's saved Here, BankWhere): the item's own rule with that
+--- switch on Here, so every hard keep, pin and price rule still comes first.
+function Routes.ToBankHere(item, settings, price)
+    local v = ns.Valuation.Evaluate(item, price, ns.Valuation.AltAsHere(settings))
+    v.remembered = true
+    return v
 end
 
 --- Pure: a row's states in the order its button cycles them: the item's own (Routes.MINE), then Alt when
@@ -575,6 +593,27 @@ function Routes.Pick(link, state)
     if not link then return end
     picks[link] = state
     ns.Bags.InputsChanged("pick")
+end
+
+--- Set a row's switch to `state` (Routes.MINE, Routes.ALT or a binding's key) for a valued item
+--- (Bags.Evaluate's: `item.bankRow`, `item.bankFor`). On a banked row (Routes.BankBase) Here and Alt are
+--- saved for this character (BankWhere: the side that isn't the item's own rule; its own side forgets
+--- the saved one) and the visit's pick is dropped; a binding, and Me on any other row, is picked for
+--- this visit as before (Routes.Pick). Returns, for a saved side, { itemID, link, where, before (the
+--- entry it replaced), profession = { id, name } or nil }; nil for a visit's pick or when nothing was
+--- saved (a send is running).
+function Routes.Choose(item, state, how)
+    if type(item) ~= "table" or not item.link then return nil end
+    if item.bankRow and (state == Routes.MINE or state == Routes.ALT) then
+        local where = state == Routes.ALT and Routes.ALT or Routes.HERE
+        local ok, before = ns.BankWhere.Set(item.itemID, where ~= item.bankRow and where or nil, item.link,
+            item.bankFor and item.bankFor.id, how or "row")
+        if not ok then return nil end
+        if picks[item.link] ~= nil then Routes.Pick(item.link, nil) end
+        return { itemID = item.itemID, link = item.link, where = where, before = before, profession = item.bankFor }
+    end
+    Routes.Pick(item.link, state)
+    return nil
 end
 function Routes.Picked(link) return link and picks[link] or nil end
 function Routes.ClearPicks() picks = {} end

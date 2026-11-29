@@ -65,9 +65,10 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
     and its row in the Mailworthy window say it every time.
   - **BH, bank here**: a pinned item stays in this character's bags, to go in its own bank.
     A character with no bank alt, and the bank alt itself, always bank their pins here.
-    At the mailbox its row's button says **Here**; click it (Square with a controller) for **Alt**
-    and it goes to your bank alt this visit instead. The same goes for what your own
-    professions still use.
+    At the mailbox its row has a **Here | Alt** switch; click **Alt** (Square with a controller)
+    and it goes to your bank alt instead, from then on, on that character, until you click
+    **Here** again. The same goes for what your own professions still use, and a line under the
+    list offers the whole profession in one press ("All First Aid: Alt").
 
   A pin never beats a lock or any other hard keep (the glow's tooltip says why when one wins),
   and never goes to a binding's friend; Return to sender beats it. A BA pin overrides the price
@@ -256,10 +257,11 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   `/mw feature paybacks off` stops the note, the ideas and the pick.
 - Profession tools (fishing poles, Mining Pick, Blacksmith Hammer, Skinning Knife, ...)
   always stay. Gold is never attached.
-- **Your professions' materials stay** (on by default; the settings' "This character keeps its
-  profession materials" turns it off for that character only, and then they are valued like any
+- **Your professions' materials stay** (on by default; Settings has a switch per profession, per
+  character: **Here** keeps them to bank on that character, **Alt** mails them to your bank alt to
+  hold, **Off** is for a profession you aren't leveling there, and then they are valued like any
   other item: an enchanter bank alt can sell the dust from what it disenchants while your mains
-  keep their materials):
+  keep their materials, and a First Aid you trained once stops holding your cloth):
   cloth for a tailor or first-aider, leather for a leatherworker, metal and stone for a
   blacksmith or engineer (plus parts, explosives and devices), herbs for an alchemist, dust,
   essences and shards for an enchanter, meat and fish for a cook. Each profession also keeps
@@ -320,7 +322,7 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   keep are untouched.
 
 ```
-/mw                   settings: bank alt (pick, type, or "This character is my bank alt"), minimum gain, disenchant, listing length, tags, lock glow, profession materials, Mail routing..., minimap button
+/mw                   settings: bank alt (pick, type, or "This character is my bank alt"), minimum gain, disenchant, listing length, tags, lock glow, a Here / Alt / Off switch per profession, Mail routing..., minimap button
 /mw scan              what Mailworthy would mail and why, with the numbers (sends nothing)
 /mw routing           where your mail goes: your bindings (Add a binding...), the guild's rules, the bank alt (also /mw friends)
 /mw guild             your guild's template: guild rules on / off; the guild master and officers edit and publish it
