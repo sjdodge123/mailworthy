@@ -5,7 +5,8 @@
 <title>Mailworthy gallery: the mailbox</title>
 <!-- CurseForge gallery image 1 (tools/build-icons.sh -> 01-mailbox.png). The mailbox window
      as shipped: To line, Mailing (chip + gain), Staying (locked first, reasons), the total,
-     Send / Settings (no Close button since the UX pass). Texts are MailWindow.lua's. -->
+     Send / Settings (no Close button since the UX pass). Texts are MailWindow.lua's.
+     2026-11-29: Setup in the title bar, and the Here | Alt switch on a bank-here row. -->
 <link rel="stylesheet" href="gallery.css">
 <style>
   .mail { left: 404px; top: 196px; width: 300px; }
@@ -13,6 +14,8 @@
   .launcher { position: absolute; left: 576px; top: 551px; min-width: 128px; }
   .launcher img { width: 16px; height: 16px; }
   .window { left: 728px; top: 92px; width: 510px; }
+  .kept .tag.bh { color: #40bfad; }
+  .kept td.sw { width: 1%; padding: 1px 6px; }
 </style>
 </head>
 <body>
@@ -26,6 +29,7 @@
       <li>Every item says why it goes or stays</li>
       <li>Press an item to lock it: it never leaves your bags</li>
       <li>Keeps your professions' materials until you outgrow them</li>
+      <li>Here | Alt on a row: bank it here or mail it, and it is remembered</li>
     </ul>
   </div>
 
@@ -44,7 +48,7 @@
   <span class="btn launcher"><img src="../logo-512.png" alt="">Mailworthy</span>
 
   <div class="frame window">
-    <div class="title"><img src="../logo-512.png" alt=""><span>Mailworthy</span><span class="x">x</span></div>
+    <div class="title"><img src="../logo-512.png" alt=""><span>Mailworthy</span><span class="btn small grey">Setup</span><span class="x">x</span></div>
     <div class="content">
       <div class="to"><div class="line"><b>To:</b><span class="who">Penny Ledgerwick</span><span class="note">your bank alt</span></div></div>
 
@@ -69,10 +73,11 @@
 
       <h3>Staying in your bags<span class="right"><span class="locked">1 locked</span> · 4 items</span></h3>
       <table class="kept">
-        <tr><td class="q1">Raw Brilliant Smallfish <span class="count">x9</span></td><td class="tag locked">locked (press to unlock)</td></tr>
-        <tr><td class="q1">Linen Cloth <span class="count">x20</span></td><td class="tag">your Tailoring needs it (Linen Bag still yellow)</td></tr>
-        <tr><td class="q1">Coarse Stone <span class="count">x6</span></td><td class="tag">only 40c more than a vendor (needs 1s)</td></tr>
-        <tr><td class="q1">Small Egg <span class="count">x2</span></td><td class="tag">no auction price yet</td></tr>
+        <tr><td class="q1">Raw Brilliant Smallfish <span class="count">x9</span></td><td class="tag locked">locked (press to unlock)</td><td></td></tr>
+        <tr><td class="q1">Linen Cloth <span class="count">x20</span></td><td class="tag bh">BH bank it: your First Aid needs it</td>
+          <td class="sw"><span class="seg"><b class="on">Here</b><b>Alt</b></span></td></tr>
+        <tr><td class="q1">Coarse Stone <span class="count">x6</span></td><td class="tag">only 40c more than a vendor (needs 1s)</td><td></td></tr>
+        <tr><td class="q1">Small Egg <span class="count">x2</span></td><td class="tag">no auction price yet</td><td></td></tr>
       </table>
 
       <div class="total">

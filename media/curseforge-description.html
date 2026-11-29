@@ -9,8 +9,9 @@
 <li>Click <strong>Send</strong>. Mailworthy fills as many mails as it needs (12 stacks each), for every recipient, and sends them all with that one click.</li>
 <li>Sell what's left to the nearest vendor: after sending, the items worth more at a vendor (grey junk too) carry a small <strong>V</strong> tag in your bags. Changed your mind about one? Lock it and the tag goes.</li>
 </ol>
+<p><strong>New here? Press Setup.</strong> The <strong>Setup</strong> button in the Mailworthy window's title bar (or <code>/mw setup</code>) walks you through four steps, buttons only: who your bank alt is, what you are leveling on this character, which of your other characters should get crafting materials, and the handful of clicks worth knowing. Every press saves at once.</p>
 <p>Pick your bank alt with <strong>Choose...</strong> in the settings, from the characters you've logged into on this realm and faction, so there are no typos. Bank alt on a second WoW account? Type its name, or press <strong>This character is my bank alt</strong> on the alt itself.</p>
-<p><strong>No bank alt? No problem.</strong> The window still opens and mails your friends' materials. What's worth selling stays in your bags with the reason, and your bags carry the same AH / B / DE / V tags a bank alt would see. <strong>Skip once</strong> beside your bank alt keeps its share in your bags for one visit.</p>
+<p><strong>No bank alt? No problem.</strong> The window still opens and mails your friends' materials. What's worth selling stays in your bags with the reason, and your bags carry the same AH / BA / BH / DE / V tags a bank alt would see. <strong>Skip once</strong> beside your bank alt keeps its share in your bags for one visit.</p>
 
 <h2>What gets mailed</h2>
 <p>For every item in your bags (all its stacks together, in every bag you carry, reagent bag included), Mailworthy compares what you'd get from a vendor with what it's worth on the auction house after the 5% auction cut, the listing deposit and the postage (30 copper per stack). An item is mailed when it's clearly worth it: by default at least <strong>1 silver</strong> and <strong>25%</strong> more than the vendor pays. Both numbers are adjustable.</p>
@@ -26,9 +27,11 @@
 </ul>
 
 <h2>Your professions come first</h2>
-<p>Mailworthy knows which professions the character has and keeps their materials in the bags, whatever they'd sell for: cloth for a tailor (or for first aid), leather for a leatherworker, metal and stone for a blacksmith or an engineer (plus parts, explosives and devices), herbs for an alchemist, dust, essences and shards for an enchanter, meat and fish for a cook. The window shows them under "staying" with the reason, for example <em>your First Aid needs it (until skill 150)</em>. Elemental materials are still mailed; lock them if you want to keep them. The whole rule is one checkbox in the settings, on by default.</p>
+<p>Mailworthy knows which professions the character has and keeps their materials in the bags, whatever they'd sell for: cloth for a tailor (or for first aid), leather for a leatherworker, metal and stone for a blacksmith or an engineer (plus parts, explosives and devices), herbs for an alchemist, dust, essences and shards for an enchanter, meat and fish for a cook. The window shows them under "staying" with the reason, for example <em>your First Aid needs it (until skill 150)</em>. Elemental materials are still mailed; lock them if you want to keep them.</p>
 <ul>
 <li><strong>Levelled past it? It goes.</strong> Once every recipe that uses a material is grey for you, it's mailed to be sold: at First Aid 80 your linen goes, your wool stays. The thresholds come from a recipe-by-recipe read of every Forever profession, and when you open your own profession window Mailworthy checks them against your recipe colours.</li>
+<li><strong>A switch per profession, per character.</strong> <strong>Here</strong> keeps its materials to bank on that character (tagged <strong>BH</strong>, the default). <strong>Alt</strong> mails them to your bank alt to hold (<strong>BA</strong>). <strong>Off</strong> is for a profession you aren't leveling there: trained First Aid once and never touched it again? Switch it off and it stops holding your cloth. The switches are in the settings and in Setup.</li>
+<li><strong>Here | Alt on any of those rows.</strong> In the Mailworthy window, an item kept for your professions (or pinned to bank here) has a <strong>Here | Alt</strong> switch on its row. Click <strong>Alt</strong> and it goes to your bank alt instead, from then on, on that character, until you click <strong>Here</strong> again. A line under the list offers the whole profession in one press ("All First Aid: Alt"), with Undo.</li>
 <li><strong>Sell what I gather</strong> (off by default): a miner who is also a blacksmith, or an herbalist who is also an alchemist, can mail what they gather to the auction house instead of keeping it.</li>
 </ul>
 
@@ -67,10 +70,18 @@
 </ul>
 <p><strong>Without Auctionator or TradeSkillMaster</strong> there are no prices to compare, so Mailworthy keeps it simple: it mails every tradeable <strong>white (common)</strong> item you haven't locked, plus the common trade goods above (dust, essences and shards too), and recipes go to the friend bound to their profession. Grey junk stays for the vendor.</p>
 
+<h2>At your bank</h2>
+<p>Open your bank with something tagged <strong>BH</strong> in your bags and a Mailworthy window opens beside it, listing those items with the reason on each row.</p>
+<ul>
+<li><strong>Deposit all</strong> moves every listed stack into your bank, one after another, checking each slot again right before it moves. Click a row to bank just that item.</li>
+<li>Every row has the same <strong>Here | Alt</strong> switch as at the mailbox. Flip one to Alt and it moves under "Going to your bank alt", to be mailed at your next mailbox visit.</li>
+<li>It stops when the bank closes, at combat, or when the bank won't take a stack, and tells you what is still in your bags. A locked item is never listed.</li>
+<li>The <strong>Mailworthy: bank</strong> button under the bank window opens and closes it (<code>/mw bank</code>; Triangle on a controller).</li>
+</ul>
 <h2>On your bank alt</h2>
 <p>When you log in to your bank alt, every item Mailworthy sent shows what it's for, worked out again with <strong>today's auction prices</strong> on that character:</p>
 <ul>
-<li>a small tag on the bag slot: <strong>AH</strong> to list on the auction house, <strong>B</strong> to bank for a later phase, <strong>DE</strong> to disenchant, or <strong>V</strong> if it's now better sold to a vendor;</li>
+<li>a small tag on the bag slot: <strong>AH</strong> to list on the auction house, <strong>BH</strong> to bank for a later phase (<strong>BA</strong> on a main, where it is mailed to the bank alt to bank), <strong>DE</strong> to disenchant, or <strong>V</strong> if it's now better sold to a vendor;</li>
 <li>a tooltip line with today's price and why it was mailed in the first place, so you can see when the market has moved;</li>
 <li>a summary of what to list, what to disenchant and what to vendor: <strong>Summary...</strong> in the Mailworthy window, or <code>/mw summary</code>.</li>
 </ul>
@@ -82,12 +93,12 @@
 <h2>Mail ledger</h2>
 <p>Mailworthy keeps a log of every mail your characters send (its own and Blizzard's Send button) and everything you take out of the mailbox: date, who, subject, each item with its count and value. Open it with <code>/mw ledger</code> or <strong>Mail ledger...</strong> in the settings; <strong>Export log...</strong> copies all of it, so you can show where items went.</p>
 <ul>
-<li>When another player has mailed you more than you've sent back, you see it: a chat line when you take the mail, a line at the top of the Mailworthy window, and the ledger. Pay back by mail, materials or gold, or press <strong>Mark paid</strong> if you settled another way.</li>
+<li>When another player has mailed you more than you've sent back, you see it: a chat line when you take the mail, one line at the top of the Mailworthy window ("You owe Bob 1g 49s", with what this Send would pay back and a <strong>Ledger...</strong> button), and the ledger. Pay back by mail, materials or gold, or press <strong>Mark paid</strong> if you settled another way.</li>
 <li>Only your own side ever shows: nobody is listed as owing you. Your own characters, the auction house, system mail and COD mail don't count.</li>
 </ul>
 
 <h2>Tags in your bag addon and in Auctionator</h2>
-<p>The AH / B / DE / V tags and the blue lock glow show in <strong>Baganator</strong>, <strong>Bagnon</strong>, <strong>ArkInventory</strong> and <strong>BetterBags</strong> too, with the legend under their bag window, and on the item icons in <strong>Auctionator's Selling tab</strong>, so you can see what to post right there. Each one has its own off switch (<code>/mw feature</code> lists them).</p>
+<p>The AH / BA / BH / DE / V tags and the blue lock glow show in <strong>Baganator</strong>, <strong>Bagnon</strong>, <strong>ArkInventory</strong> and <strong>BetterBags</strong> too, with the legend under their bag window, and on the item icons in <strong>Auctionator's Selling tab</strong>, so you can see what to post right there. Each one has its own off switch (<code>/mw feature</code> lists them).</p>
 
 <h2>Lock the items you want to keep</h2>
 <ul>
@@ -107,12 +118,12 @@
 <li>Minimum gain over the vendor price (silver and percent)</li>
 <li>Auction listing length used for the deposit estimate</li>
 <li>Include disenchant value</li>
-<li>Keep my professions' materials (lists the character's crafting professions and their skill)</li>
+<li>A Here / Alt / Off switch for each of the character's crafting professions</li>
 <li>Sell what I gather</li>
 <li>Bank alt tags on every character, or only on the bank alt</li>
 <li>Locked-item glow: in the Mailworthy window only, or always</li>
 <li>Mail routing: your bindings, your guild's template and the bank alt, in the order Mailworthy uses them</li>
-<li>Mail ledger, bank alt summary and the minimap button</li>
+<li>Mail ledger, bank alt summary, quick setup and the minimap button</li>
 </ul>
 <p>Open them from the Mailworthy window, the minimap button, or type <code>/mw</code>.</p>
 

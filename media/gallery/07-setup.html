@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mailworthy gallery: quick setup</title>
+<!-- CurseForge gallery image 7 (tools/build-icons.sh -> 07-setup.png). Quick setup (SetupUI.lua,
+     2026-11-29) on its second step: a Here / Alt / Off switch per profession, the barely trained
+     one pointed out. Texts are SetupUI.lua's. -->
+<link rel="stylesheet" href="gallery.css">
+<style>
+  .setup { left: 690px; top: 150px; width: 520px; }
+  .steps { display: flex; gap: 4px; margin-bottom: 12px; }
+  .steps .btn { flex: 1; min-width: 0; padding: 0; }
+  .setup h4 { margin: 0 0 2px; font: bold 15px Georgia, serif; color: var(--gold); }
+  .setup .lead { margin: 0 0 10px; color: var(--text); opacity: .85; font-size: 12px; }
+  .prof { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .prof > b { color: var(--white); font-size: 14px; } .prof .rank { color: #aaa; }
+  .prof .seg { margin-left: auto; }
+  .note2 { font-size: 12px; color: var(--dim); margin: 2px 0 8px; }
+  .note2 em { color: var(--mint); font-style: normal; }
+  .foot2 { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .foot2 .hint { flex: 1; color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+  <div class="headline" style="width: 560px; top: 150px">
+    <div class="brand"><img src="../logo-512.png" alt="">MAILWORTHY</div>
+    <h1>Set up in four steps</h1>
+    <p>Setup walks you through your bank alt, what you are leveling, who gets your materials and the
+      handful of presses worth knowing. Buttons only, and every press saves at once.</p>
+    <ul class="points">
+      <li>Trained First Aid once and never leveled it? Switch it off and it stops holding your cloth</li>
+      <li>Bind your other characters' professions in one press</li>
+      <li>Mouse, keyboard or controller</li>
+    </ul>
+  </div>
+
+  <div class="frame setup">
+    <div class="title"><img src="../logo-512.png" alt=""><span>Mailworthy setup</span><span class="x">x</span></div>
+    <div class="content">
+      <div class="steps">
+        <span class="btn small grey">1 Bank alt</span>
+        <span class="btn small grey"><span class="on">2 Professions</span></span>
+        <span class="btn small grey">3 Friends</span>
+        <span class="btn small grey">4 Controls</span>
+      </div>
+      <h4>What are you leveling on this character?</h4>
+      <p class="lead">Mailworthy keeps a profession's materials until you outgrow them. Tell it which ones you mean.</p>
+
+      <div class="prof"><b>Tailoring</b><span class="rank">150</span><span class="seg"><b class="on">Here</b><b>Alt</b><b>Off</b></span></div>
+      <div class="note2">Its cloth: kept to bank on this character (BH).</div>
+      <div class="prof"><b>First Aid</b><span class="rank">5</span><span class="seg"><b class="on">Here</b><b>Alt</b><b>Off</b></span></div>
+      <div class="note2"><em>Skill 5: not leveling it here? Pick Alt or Off.</em> Its cloth, healing-potion herbs, venom sacs,
+        leather, poultice reagents: kept to bank on this character (BH).</div>
+      <span class="btn grey">Sell what I gather: off</span>
+
+      <div class="foot2">
+        <span class="btn grey">Back</span>
+        <span class="hint">Step 2 of 4. Every press saves at once.</span>
+        <span class="btn">Next</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

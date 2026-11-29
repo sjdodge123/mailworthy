@@ -56,6 +56,15 @@ body.dusk { background: radial-gradient(ellipse at 65% 35%, #36364a 0%, #1b1b26 
 .btn .val { color: var(--white); font-weight: normal; }
 .btn .meta { color: var(--dim); font-weight: normal; }
 .btn .on { color: var(--mint); }
+/* The Here | Alt switch on a row (and Here / Alt / Off per profession): one segment per place, the
+   current one lit the way every Mailworthy toggle is. */
+.seg { display: inline-flex; height: 20px; border: 1px solid var(--edge-hi); border-radius: 4px; overflow: hidden; vertical-align: middle; }
+.seg b { padding: 0 9px; font: bold 11px/18px "Trebuchet MS", Arial, sans-serif; color: var(--dim);
+  background: linear-gradient(#4a4036, #2b241c); border-left: 1px solid #6b5a3a; }
+.seg b:first-child { border-left: 0; }
+.seg b.on { color: var(--mint); background: linear-gradient(#2f5a3a, #1c3524); }
+.title .btn + .x { margin-left: 8px; }
+.title .btn { margin-left: auto; }
 .nav { outline: 2px solid var(--gold); outline-offset: 3px; box-shadow: 0 0 12px rgba(255,209,0,.55), inset 0 1px 0 rgba(255,255,255,.25); }
 h3 { margin: 12px 0 5px; font: bold 13px Georgia, serif; color: var(--gold); display: flex; align-items: baseline; gap: 8px; }
 h3 small { color: var(--dim); font: 12px "Trebuchet MS", Arial, sans-serif; }
