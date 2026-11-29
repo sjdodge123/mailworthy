@@ -15,10 +15,12 @@ describe("bank dock", function()
     end
     local function openBank()
         BankFrame:Show()
+        WowStub.state.bankOpen = true
         ns.Fire("BANKFRAME_OPENED")
     end
     local function closeBank()
         BankFrame:Hide()
+        WowStub.state.bankOpen = false
         ns.Fire("BANKFRAME_CLOSED")
     end
     local function run()
@@ -387,6 +389,17 @@ describe("bank dock", function()
             assert.equal("Deposit all (3 stacks)", _G.MailworthyBankDeposit:GetText())
         end)
 
+        it("the bank no longer usable mid-run stops it, its window still up (Codex review)", function()
+            openBaganator()
+            _G.MailworthyBankDeposit:Click()
+            WowStub.state.bankUsable = false -- the banker walked off; Baganator still shows its view
+            run()
+            assert.is_true(view:IsVisible())
+            assert.equal(1, #WowStub.state.banked, "the one sent while the bank was usable")
+            assert.truthy(ns.BankDock.StatusText():find("Stopped: the bank can't be used right now", 1, true),
+                ns.BankDock.StatusText())
+        end)
+
         it("its window closing mid-run stops it, before the bank's event", function()
             openBaganator()
             _G.MailworthyBankDeposit:Click()
@@ -431,6 +444,7 @@ describe("bank dock", function()
             BankFrame:SetParent(hidden)
             BankFrame:Show()
             view:Show()
+            WowStub.state.bankOpen = true
             ns.Fire("BANKFRAME_OPENED")
         end
         before_each(function()

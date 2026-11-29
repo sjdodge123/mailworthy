@@ -13,8 +13,8 @@
 -- same call eats the food or equips the gear. So, in the order a player would worry about it:
 --   * nothing moves without a press, and only what the window lists (the BH tags, valued as the bag tags
 --     are: BankAlt.Settings); a Mailworthy-locked item is never listed (a lock: "stays in my bags"; pick 5A);
---   * before EVERY stack: the bank's own event says it is open, a bank window is on screen (Dock.Host:
---     BankFrame, or the bank window of a bag addon that hides it), the game says the character bank can be
+--   * before EVERY stack: the bank's own event says it is open, a bank window is shown (Dock.Host:
+--     BankFrame, out of sight too, or the bank window of a bag addon that hides it), the game says the character bank can be
 --     used (C_Bank.CanUseBank) and takes this item (C_Bank.IsItemAllowedInBankType, where the client has
 --     it), and combat hasn't started; any of those missing or false and the run stops there, the bank type
 --     always passed explicitly. A client without those APIs never deposits;
