@@ -50,6 +50,7 @@ Paybacks.lua
 Trip.lua
 Suggest.lua
 Widgets.lua
+FlipLine.lua
 MailButton.lua
 Nav.lua
 PadKey.lua
@@ -74,6 +75,7 @@ MailSend.lua
 MailTabs.lua
 BankAlt.lua
 Vendor.lua
+BankDock.lua
 BagAddons.lua
 AuctionatorTags.lua
 Report.lua

@@ -89,6 +89,14 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   its own rule puts it; a saved **Here** keeps one material of a profession whose switch is on Alt. A
   binding picked on the row still lasts one visit.
 - Re-check each slot right before attaching it; skip anything that changed.
+- **Deposit all** at the bank (`BankDock.lua`; operator, 2026-11-29: "a deposit all BH items button") is not
+  mail, but its call is the one that uses an item (eats the food, equips the gear) when no bank is open.
+  It moves only what the dock lists (the bag items tagged BH; never a Mailworthy-locked item: "a locked
+  item stays in the bags", pick 5A), only on a press, and before every stack checks that the bank's own
+  event says it is open, `BankFrame` is shown, the game says the character bank can be used
+  (`C_Bank.CanUseBank`) and combat hasn't started, with the bank type passed explicitly; a client that
+  can't answer one of those never deposits. Each slot is re-read right before it moves, and a stack the
+  bank didn't take stops the run. `spec/bank_dock_spec.lua` fails if an item is ever used.
 - Without Auctionator (no price source), the only items mailed are unlocked, tradeable white
   (common) items and the staple trade goods (`Valuation.STAPLES`, whatever their quality)
   (operator, 2026-11-08: "Whites + staples + recipes"; recipes only to their profession's

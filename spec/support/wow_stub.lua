@@ -3,6 +3,7 @@
 -- globals) before calling the addon. Timers queue until `WowStub.runTimers()`.
 local WowStub = {}
 _G.WowStub = WowStub
+WowStub.BANK_TAB = 6 -- Enum.BagIndex.CharacterBankTab_1: the character bank's first tab
 
 local printed = {}
 WowStub.printed = printed
@@ -90,6 +91,15 @@ function WowStub.reset()
     _G.InboxFrame = WowStub.newWidget("Frame", "InboxFrame")
     _G.MailFrame = WowStub.newWidget("Frame", "MailFrame")
     _G.MerchantFrame = WowStub.newWidget("Frame", "MerchantFrame")
+    -- The bank (Forever: one BankFrame, tabs of slots; C_Bank says whether it can be used). Specs set
+    -- state.bankUsable (default true) and state.bankFree (free slots in its one tab; default 20).
+    _G.BankFrame = WowStub.newWidget("Frame", "BankFrame")
+    _G.Enum = type(_G.Enum) == "table" and _G.Enum or {}
+    _G.Enum.BankType = { Character = 0, Guild = 1, Account = 2 }
+    _G.C_Bank = {
+        CanUseBank = function() return WowStub.state.bankUsable ~= false end,
+        FetchPurchasedBankTabIDs = function() return { WowStub.BANK_TAB } end,
+    }
     -- Blizzard's Send Mail tab: Mailworthy's code must never click it (specs check tabClicks stays 0).
     _G.MailFrameTab2 = WowStub.newWidget("Button", "MailFrameTab2")
     _G.MailFrameTab2.shown = true
@@ -521,6 +531,7 @@ _G.C_Container = {
     GetContainerNumSlots = function(bag) return s().numSlots[bag] or 0 end,
     -- numFreeSlots, bagFamily (0 = any item; state.bagFamily[bag] for a profession bag)
     GetContainerNumFreeSlots = function(bag)
+        if bag == WowStub.BANK_TAB then return s().bankFree or 20, 0 end
         local used = 0
         for _ in pairs(s().bags[bag] or {}) do used = used + 1 end
         return math.max(0, (s().numSlots[bag] or 0) - used), (s().bagFamily or {})[bag] or 0
@@ -530,9 +541,18 @@ _G.C_Container = {
         local item = at(bag, slot)
         return { isQuestItem = item and item.quest or false }
     end,
-    UseContainerItem = function(bag, slot)
+    UseContainerItem = function(bag, slot, _, bankType)
         if SendMailFrame:IsShown() then
             attachItem(at(bag, slot))
+        elseif _G.BankFrame:IsShown() and bankType ~= nil and at(bag, slot) then -- a right-click at the bank
+            if (s().bankFree or 20) > 0 then -- a full bank takes nothing: the item stays where it is
+                local item = at(bag, slot)
+                s().banked = s().banked or {}
+                table.insert(s().banked, { bag = bag, slot = slot, itemID = item.itemID, count = item.stackCount or 1,
+                    bankType = bankType })
+                s().bags[bag][slot] = nil
+                s().bankFree = (s().bankFree or 20) - 1
+            end
         elseif _G.MerchantFrame:IsShown() and at(bag, slot) then -- a right-click at a merchant: sold
             local item = at(bag, slot)
             s().sold = s().sold or {}

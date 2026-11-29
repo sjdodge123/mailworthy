@@ -37,6 +37,8 @@ ns.Features = { DEFAULTS = {
     pinClick = true, padPin = true,
     padPick = true, -- Square on a mailbox row picks (PadKey.KEY_FEATURE); off: the pick button is a D-pad stop again
     vendorButton = true, padVendor = true,
+    -- BankDock.lua: the dock opening beside the bank, its button under the bank window, Triangle at the bank
+    bankDock = true, bankButton = true, padBank = true,
     minimapButton = true, bankAltTags = true, tooltipLines = true, comms = true, staleNudge = true, crafterOffer = true,
     tiers = true, tierCheck = true, guildTemplate = true, ledger = true, questNeeds = true, autoOpen = true,
     returnToSender = true, bankAltMail = true, peerMark = true, versionNotice = true, tripNudge = true,
@@ -152,8 +154,11 @@ local HELP = {
     "/mw summary - on your bank alt (or without one): what to list, disenchant or vendor",
     "At a vendor: the \"Mailworthy: sell V\" button under the merchant window ({PAD4} with a controller, or /mw vendor)"
         .. " lists the items tagged V and sells them, 12 stacks a press (the Buyback tab can undo a press).",
+    "At your bank: the Mailworthy window beside it lists what your bags hold that is tagged BH, with a Here | Alt"
+        .. " switch on each row and Deposit all (the \"Mailworthy: bank\" button under the bank, {PAD4} with a"
+        .. " controller, or /mw bank).",
     "/mw feature <mailButton|padTriangle|padNav|padLock|padPin|padPick|altClickLock|pinClick|slotBorder|vendorButton|padVendor"
-        .. "|minimapButton|bankAltTags"
+        .. "|bankDock|bankButton|padBank|minimapButton|bankAltTags"
         .. "|tooltipLines|comms|staleNudge|tiers|tierCheck|guildTemplate|ledger|questNeeds|autoOpen|returnToSender|bankAltMail"
         .. "|peerMark|versionNotice|tripNudge|crafterOffer|paybacks"
         .. "|baganatorTags|bagnonTags|arkInventoryTags|betterBagsTags|auctionatorTags|priceWatch|tsmAge> on|off"
@@ -194,6 +199,8 @@ function ns.HandleSlash(msg)
         ns.BankAlt.ShowWindow()
     elseif cmd == "vendor" then
         ns.Vendor.Toggle("/mw vendor")
+    elseif cmd == "bank" then
+        ns.BankDock.Toggle("/mw bank")
     elseif cmd == "" or cmd == "settings" then
         ns.SettingsUI.Show()
     else
