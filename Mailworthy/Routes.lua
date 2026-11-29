@@ -97,7 +97,10 @@ Routes.GEAR_QUALITIES = { [2] = true, [3] = true } -- uncommon (green), rare (bl
 -- enchanting binding"): `route.gear` = nil (every green and blue piece, as before) or GEAR_DE (a
 -- piece goes only when disenchanting it pays more than the auction house and a vendor would;
 -- Routes.GearBeaten). A piece without a disenchant value still goes (operator: "sent anyway as
--- today"). Dust, essences, shards and recipes aren't touched by it.
+-- today"). Dust, essences, shards and recipes aren't touched by it. A new Enchanting binding, short-lived
+-- binding or guild rule starts with the switch on (Routes.NewGear; operator, 2026-11-29: "Change the
+-- default", after a 25s green that disenchants for 3s went to a guild enchanter); one saved before keeps
+-- what it has (nil: every piece).
 Routes.GEAR_DE = "de"
 -- What a binding takes, when it differs from the profession's own list (primary materials only).
 Routes.BINDING_MATS = { [333] = "dust, essences, shards, green and blue gear", [129] = "cloth" }
@@ -125,6 +128,11 @@ end
 --- Pure: a green or blue weapon or armor piece (what an Enchanting binding takes to disenchant).
 function Routes.IsGear(item)
     return Routes.GEAR_QUALITIES[tonumber(item.quality) or -1] == true and ns.Valuation.CanDisenchant(item)
+end
+
+--- Pure: a new binding's or guild rule's Gear switch: on (GEAR_DE) for Enchanting, nil for anything else.
+function Routes.NewGear(profession)
+    return tonumber(profession) == Routes.ENCHANTING and Routes.GEAR_DE or nil
 end
 
 --- Pure: "Gear: all green and blue" / "Gear: only when disenchanting pays more" (the switch's
@@ -683,7 +691,8 @@ function Routes.Get(key)
 end
 
 --- Add a binding. `what`: a crafting profession's skill line ID, or a class token ("MAGE") for
---- a class binding. opts: scope ("account" default / "character"), cap (copper; false = none).
+--- a class binding. opts: scope ("account" default / "character"), cap (copper; false = none), gear (an
+--- Enchanting binding's Gear switch: nil = on, Routes.NewGear; false = every piece).
 --- Returns the binding, or nil and why.
 function Routes.Add(name, what, opts)
     opts = opts or {}
@@ -704,6 +713,7 @@ function Routes.Add(name, what, opts)
     end
     local route = { to = name, profession = profession, class = class,
         cap = opts.cap == nil and Routes.DEFAULT_CAP or (opts.cap or nil), at = Util.Now() }
+    if opts.gear ~= false then route.gear = Routes.NewGear(profession) end
     local key = Routes.KeyOf(route)
     if find(key) then return nil, "already bound" end
     local scope = opts.scope == "character" and "character" or "account"
@@ -747,7 +757,8 @@ function Routes.AddTemp(name, profession, scope)
     if not (profession and Routes.ProfessionName(profession)) then return nil, "not a crafting profession" end
     if Routes.IsMe(name) then return nil, "that's this character" end
     if scope == "group" and not Routes.InGroup(name) then return nil, "not in your group" end
-    local route = { to = name, profession = profession, cap = Routes.DEFAULT_CAP, at = Util.Now(), scope = scope }
+    local route = { to = name, profession = profession, cap = Routes.DEFAULT_CAP, gear = Routes.NewGear(profession),
+        at = Util.Now(), scope = scope }
     route.key = Routes.KeyOf(route)
     if find(route.key) or tempIndex(route.key) then return nil, "already bound" end
     temp[#temp + 1] = route
@@ -850,8 +861,16 @@ function Routes.NextCap(cap, dir)
     return steps[math.max(1, i - 1)]
 end
 
-function Routes.StepCap(key, dir)
+--- A binding to change in place: a saved one, or a short-lived one (its cap and Gear switch hold for its life).
+local function editable(key)
     local _, _, r = find(key)
+    if r then return r end
+    local i = tempIndex(key)
+    return i and temp[i] or nil
+end
+
+function Routes.StepCap(key, dir)
+    local r = editable(key)
     if not r then return end
     r.cap = Routes.NextCap(r.cap, dir)
     ns.Log.Add("routes", "%s to %s: cap %s", Routes.What(r), r.to, r.cap and ns.Valuation.Money(r.cap) or "none")
@@ -861,7 +880,7 @@ end
 --- Flip an Enchanting binding's Gear switch (Routes.GEAR_DE / every piece). Returns true when
 --- the binding has one.
 function Routes.ToggleGear(key)
-    local _, _, r = find(key)
+    local r = editable(key)
     if not Routes.TakesGear(r) then return false end
     r.gear = r.gear ~= Routes.GEAR_DE and Routes.GEAR_DE or nil
     ns.Log.Add("routes", "%s to %s: %s", Routes.What(r), r.to, Routes.GearText(r))
@@ -1121,7 +1140,8 @@ function Routes.Suggestions(scan, bankAlt)
             for _, id in ipairs(c.professions or {}) do
                 id = tonumber(id)
                 if id and Routes.ProfessionName(id) and not taken[id] and not Routes.OfferDismissed(name, id) then
-                    local route = { to = name, profession = id, cap = Routes.DEFAULT_CAP, scope = party and "group" or "visit" }
+                    local route = { to = name, profession = id, cap = Routes.DEFAULT_CAP, gear = Routes.NewGear(id),
+                        scope = party and "group" or "visit" }
                     route.key = Routes.KeyOf(route)
                     route.skill = Routes.Skill(route, cache)
                     local to = Routes.Recipient(route)

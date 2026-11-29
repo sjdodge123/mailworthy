@@ -510,7 +510,7 @@ function Guild.DraftAdd(name, profession)
         end
     end
     if #rules >= Guild.MAX_RULES then return nil, "too many rules" end
-    local rule = { profession = profession, to = name, cap = ns.Routes.DEFAULT_CAP }
+    local rule = { profession = profession, to = name, cap = ns.Routes.DEFAULT_CAP, gear = ns.Routes.NewGear(profession) }
     rules[#rules + 1] = rule
     sorted(rules)
     return rule
