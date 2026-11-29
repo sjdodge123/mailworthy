@@ -544,7 +544,9 @@ _G.C_Container = {
     UseContainerItem = function(bag, slot, _, bankType)
         if SendMailFrame:IsShown() then
             attachItem(at(bag, slot))
-        elseif _G.BankFrame:IsShown() and bankType ~= nil and at(bag, slot) then -- a right-click at the bank
+        -- A right-click at the bank. The GAME's bank decides, not a window: state.bankOpen is the bank open
+        -- with BankFrame hidden (a bag addon shows its own bank window).
+        elseif (_G.BankFrame:IsShown() or s().bankOpen) and bankType ~= nil and at(bag, slot) then
             -- A full bank takes nothing (the item stays where it is), except a stack that merges into one it
             -- already holds (state.bankMerges[itemID]). state.bankRefuses: the call does nothing at all.
             local item = at(bag, slot)

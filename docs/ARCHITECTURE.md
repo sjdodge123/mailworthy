@@ -133,8 +133,8 @@ function. Specs: the module's own spec first; `critical_path` = `spec/critical_p
 | `MailTabs.lua` | The tab watcher (`MailworthyTabWatcher`): follows the Send Mail tab, auto-open, empty-list recheck | `MailWindow.OnInbox`, `CheckTab`, `AutoOpen` | mail_window |
 | `BankAlt.lua` | Bag tag verdicts and their decorator, tooltip lines, legend, summary window; its cache listens to `Bags.OnInputsChanged` | `BankAlt.Verdict` (alias of `Valuation.Verdict`), `Tag`, `Decorate`, `Refresh/Redraw/Invalidate`, `Waiting`, `TooltipLines(item, record, settings, mode)`, `ReportLines`, `LegendText`, `TagShown`, `AnchorTag`, `ShowWindow` | bank_alt |
 | `Vendor.lua` | Merchant-side seller for items tagged V (12 a press, re-checked) | `Vendor.Toggle`, `Stacks`, `StillThere` (`Bags.StillThere` with the vendor's words: never the ranged weapon's ammo, a conjured item or one another player mailed here), `Sell` | vendor, recheck |
-| `BankDock.lua` | **The bank dock**: a window beside the bank listing the bag items tagged BH (rows with a Here / Alt switch: `Routes.Choose`), what was flipped to the bank alt, the flip line (`Widgets.FlipLine`) and **Deposit all** (one stack every `INTERVAL`, each through `Blocker`, `Bags.StillThere` and the game's own allow check; a stack still in its slot afterwards stops the run); opens with the bank when there is something to list; a button under `BankFrame`; **Setup** in its title bar (`MailworthyBankSetup`) | `BankDock.Toggle`, `Items`, `Stacks`, `Kind`, `Deposit`, `Blocker`, `AtBank`, `FreeSlots`, `StillThere`, `CanSwitch`, `RowFor`, `Listed`, `Refresh`, `ReportLines`, pure texts (`ButtonText`, `DepositText`, `RunText`, `WhyText`) | bank_dock, dpad_reach, padkey |
-| `BagAddons.lua` | Tags + glow in Baganator, Bagnon, ArkInventory, BetterBags | `BagAddons.Install*`, `On`, `RefreshAll`, `ReportLines` | bag_addons |
+| `BankDock.lua` | **The bank dock**: a window beside the bank listing the bag items tagged BH (rows with a Here / Alt switch: `Routes.Choose`), what was flipped to the bank alt, the flip line (`Widgets.FlipLine`) and **Deposit all** (one stack every `INTERVAL`, each through `Blocker`, `Bags.StillThere` and the game's own allow check; a stack still in its slot afterwards stops the run); opens with the bank when there is something to list; a button under `BankFrame`; **Setup** in its title bar (`MailworthyBankSetup`). The bank window it sits beside and that `Blocker` needs on screen is `Host`: `BankFrame` when visible, else a bag addon's own bank window (`BagAddons.BankView`, switch `bagAddonBank`), else `BankFrame` shown out of sight; the dock and the button follow it at every refresh and twice after `BANKFRAME_OPENED` (the button only anchored under an addon's window, on `UIParent`, back under `BankFrame` at close) | `BankDock.Toggle`, `Host`, `Items`, `Stacks`, `Kind`, `Deposit`, `Blocker`, `AtBank`, `FreeSlots`, `StillThere`, `CanSwitch`, `RowFor`, `Listed`, `Refresh`, `ReportLines`, pure texts (`ButtonText`, `DepositText`, `RunText`, `WhyText`) | bank_dock, dpad_reach, padkey |
+| `BagAddons.lua` | Tags + glow in Baganator, Bagnon, ArkInventory, BetterBags; the bank window each shows in place of `BankFrame` (read only; not proof of a bank) | `BagAddons.Install*`, `On`, `RefreshAll`, `BankView`, `ReportLines` | bag_addons, bank_dock |
 | `AuctionatorTags.lua` | Tags on Auctionator's Selling tab item buttons | `AuctionatorTags.Install`, `OnSetItemInfo`, `RefreshAll` | auctionator_tags |
 | `Report.lua` | `/mw report`; the shared copy box (`/mw scan`, ledger export); AH invoice cut | `Report.Open`, `Build`, `Show(text, heading)` | report |
 
@@ -375,6 +375,7 @@ FOREVER-UI-NOTES.md; `spec/no_gamepad_taint_spec.lua` guards them.
 | `Bagnon.ContainerItem:Update` | `hooksecurefunc` | BagAddons (`bagnonTags`) |
 | `ArkInventory.API.ItemFrameUpdated` | `hooksecurefunc` | BagAddons (`arkInventoryTags`) |
 | BetterBags `Events:RegisterMessage` ("item/Updated", "item/Clearing", "bags/Draw/*/Done", "bags/DesignChanged") | addon messages | BagAddons (`betterBagsTags`) |
+| Bag addons' bank windows: Baganator's `Baganator_*ViewBankViewFrame*` names in `UISpecialFrames`, `Bagnon.Frames:Get("bank")`, `ARKINV_Frame<ArkInventory.Const.Location.Bank>`, BetterBags `addon.Bags.Bank.frame` | read only (`IsVisible`; our button anchored under it) | BagAddons.BankView → BankDock (`bagAddonBank`) |
 | `SetOverrideBindingClick` / `ClearOverrideBindings` on `MailworthyPadWatcher` | override bindings | PadKey (`padNav`, `padTriangle`, `padLock`, `padPin`, `padVendor`) |
 | `OnUpdate` watchers | own frames | PadKey (0.1 s), MailWindow tab watcher (0.2 s), MinimapButton (drag only) |
 | `HookScript` | own frames only | MailWindow (and its `Mail*.lua` files), Nav, BankAlt, Widgets (`Tip`, `ConfirmButton`) |
@@ -464,7 +465,8 @@ All default on (`ns.Features.DEFAULTS` in `Core.lua`; the help line there lists 
 | `vendorButton` | Vendor, PadKey |
 | `bankDock` | BankDock (opening beside the bank by itself) |
 | `bankButton` | BankDock (the button under `BankFrame`), PadKey |
-| `padBank` | PadKey (Triangle at the bank) |
+| `padBank` | PadKey (Triangle at the bank; Blizzard's bank window only) |
+| `bagAddonBank` | BankDock, BagAddons (a bag addon's bank window counts as the bank window: the dock beside it, the button under it, Deposit all with Baganator) |
 | `minimapButton` | MinimapButton |
 | `comms`, `peerMark` | Comms |
 | `staleNudge` | Stale |
@@ -524,6 +526,7 @@ against them.
 | A class binding takes its class skill's items (locked lockboxes, Comprehension scrolls) whatever the price, under its cap; a rogue or a mage keeps its own | `ClassSkills.Of` / `Count` → `Bags` (`gatherFacts`: `item.classSkill`, `item.ownSkill`); `Routes.SkillItem` in `Routes.Matches` / `Routes.Takers` (no `ClassPriced`); `Valuation.Evaluate` (`ownSkill` keep, `neededBy`; item data first: `notLoaded`); `Routes.Choices` (no pick when a binding names this character for it) |
 | A binding naming this character keeps the item here (not a recipe it already knows: regular rules) | `Routes.Force` (`forMe`), `Routes.Divertible`, `Mailer.Blocker`; `Routes.Divert` + `Recipes.Known` |
 | The list can't change during a send | `Mailer.Busy` checks in `Pins`, `LocksUI`, `PinWarning`, `MailWindow` |
+| Deposit all never uses an item: only on a press, only what the dock lists, the bank open and usable before every stack | `BankDock.Blocker` (the `BANKFRAME_OPENED` flag, `BankDock.Host`: a bank window on screen, `BankFrame` or a bag addon's through `BagAddons.BankView`, never enough by itself; `C_Bank.CanUseBank`), the run token and combat check in `BankDock.Deposit`, `BankDock.StillThere` (`Bags.StillThere`), `BankDock.Kind` (no locked item); `spec/bank_dock_spec.lua` fails if an item is used |
 
 ## 10. Tests
 

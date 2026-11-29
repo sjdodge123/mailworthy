@@ -39,6 +39,8 @@ ns.Features = { DEFAULTS = {
     vendorButton = true, padVendor = true,
     -- BankDock.lua: the dock opening beside the bank, its button under the bank window, Triangle at the bank
     bankDock = true, bankButton = true, padBank = true,
+    -- BankDock.lua + BagAddons.BankView: a bag addon's own bank window counts as the bank window on screen
+    bagAddonBank = true,
     minimapButton = true, bankAltTags = true, tooltipLines = true, comms = true, staleNudge = true, crafterOffer = true,
     tiers = true, tierCheck = true, guildTemplate = true, ledger = true, questNeeds = true, autoOpen = true,
     returnToSender = true, bankAltMail = true, peerMark = true, versionNotice = true, tripNudge = true,
@@ -159,7 +161,7 @@ local HELP = {
         .. " switch on each row and Deposit all (the \"Mailworthy: bank\" button under the bank, {PAD4} with a"
         .. " controller, or /mw bank).",
     "/mw feature <mailButton|padTriangle|padNav|padLock|padPin|padPick|altClickLock|pinClick|slotBorder|vendorButton|padVendor"
-        .. "|bankDock|bankButton|padBank|minimapButton|bankAltTags"
+        .. "|bankDock|bankButton|padBank|bagAddonBank|minimapButton|bankAltTags"
         .. "|tooltipLines|comms|staleNudge|tiers|tierCheck|guildTemplate|ledger|questNeeds|autoOpen|returnToSender|bankAltMail"
         .. "|peerMark|versionNotice|tripNudge|crafterOffer|paybacks"
         .. "|baganatorTags|bagnonTags|arkInventoryTags|betterBagsTags|auctionatorTags|priceWatch|tsmAge> on|off"

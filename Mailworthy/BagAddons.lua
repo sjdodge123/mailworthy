@@ -542,6 +542,87 @@ end
 
 local PRESENT = { baganator = baganatorAPI, bagnon = bagnonClass, arkInventory = arkAPI, betterBags = betterBagsEvents }
 
+-- Bank windows ---------------------------------------------------------------------------------------
+-- A bag addon that replaces the bags replaces the bank too, so the bank dock (BankDock.lua) had no window
+-- to sit beside (operator, 2026-11-29: "is the new bank dock not compatible with bagonator's bank view?").
+-- What each does to the game's BankFrame, read in its source the same day:
+--   * Baganator (870) hides it for good (ViewManagement/Initialize.lua, HideDefaultBank: Hide, then
+--     SetParent to a hidden frame): BankFrame:IsShown() is false, and the dock's check never passed;
+--   * Bagnon (12.1.14, BagBrother core/features/uiOverrides.lua), BetterBags (core/init.lua) and
+--     ArkInventory (Core/ArkInventory.lua, BlizzardAPIHook; a 3.12.16 alpha snapshot, not its Forever
+--     release) leave it shown and put it under a hidden parent: IsShown() true, IsVisible() false.
+-- Here: the window such an addon shows as the bank, read only (a lookup and IsVisible, both pcall'd). It
+-- is NOT proof that a bank is open: Baganator's, Bagnon's and ArkInventory's also open away from a banker,
+-- on a bank the addon remembers. BankDock asks the game for that (its own event and C_Bank.CanUseBank).
+
+local function visible(f)
+    if type(f) ~= "table" or type(f.IsVisible) ~= "function" then return false end
+    local ok, yes = pcall(f.IsVisible, f)
+    return ok and yes == true
+end
+
+-- Baganator: "Baganator_SingleViewBankViewFrame<skin>" / "Baganator_CategoryViewBankViewFrame<skin>",
+-- one pair per skin it has shown (SetupBankView), each name put in UISpecialFrames: found there, so the
+-- skin's key and the view type (its settings) needn't be known. Hiding the view closes the bank
+-- (BankView.lua, OnHide: C_Bank.CloseBankFrame).
+local function baganatorBankView()
+    if baganatorAPI() == nil and loaded("Baganator") ~= true then return nil end
+    local special = rawget(_G, "UISpecialFrames")
+    if type(special) ~= "table" then return nil end
+    for _, name in ipairs(special) do
+        if type(name) == "string" and name:find("^Baganator_%a+ViewBankViewFrame") then
+            local f = rawget(_G, name)
+            if visible(f) then return f end
+        end
+    end
+    return nil
+end
+
+-- Bagnon: its frame registry, `Bagnon.Frames:Get("bank")` (core/api/frames.lua): a plain table until the
+-- bank frame is built at the first bank visit, a frame (`[0]`) after.
+local function bagnonBankView()
+    local b = rawget(_G, "Bagnon")
+    if type(b) ~= "table" then return nil end
+    local frames = b.Frames
+    if type(frames) ~= "table" or type(frames.Get) ~= "function" then return nil end
+    local f = frames:Get("bank")
+    return type(f) == "table" and f[0] ~= nil and visible(f) and f or nil
+end
+
+-- ArkInventory: "ARKINV_Frame<location>", the bank's location from its Const (3), as its bags' is for the legend.
+local function arkBankView()
+    local a = rawget(_G, "ArkInventory")
+    if type(a) ~= "table" then return nil end
+    local ids = type(a.Const) == "table" and type(a.Const.Location) == "table" and a.Const.Location or {}
+    local f = rawget(_G, "ARKINV_Frame" .. tostring(tonumber(ids.Bank) or 3))
+    return visible(f) and f or nil
+end
+
+-- BetterBags: `addon.Bags.Bank.frame` (core/bagsystem.lua; nil with its Enable Bank Bags off), as
+-- `addon.Bags.Backpack.frame` is for the legend.
+local function betterBagsBankView()
+    local addon = betterBagsAddon()
+    if not addon then return nil end
+    local f = addon.Bags.Bank.frame
+    return visible(f) and f or nil
+end
+
+local BANK_VIEW = { baganator = baganatorBankView, bagnon = bagnonBankView, arkInventory = arkBankView,
+    betterBags = betterBagsBankView }
+
+--- The bank window a bag addon shows right now: the frame and the addon's name, or nil (none of them
+--- loaded, none of their bank windows on screen, or an addon whose bank window isn't known here).
+function BagAddons.BankView()
+    for _, key in ipairs(BagAddons.LIST) do
+        local find = BANK_VIEW[key]
+        if find then
+            local ok, f = pcall(find) -- an error: that addon has no bank window to find (its bank is off)
+            if ok and f then return f, BagAddons.NAME[key] end
+        end
+    end
+    return nil
+end
+
 --- /mw report: one line per bag addon.
 function BagAddons.ReportLines()
     local lines = {}
