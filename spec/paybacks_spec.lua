@@ -350,19 +350,40 @@ describe("payback ideas", function()
             put(11, THREAD, 6)
         end)
 
-        it("the ideas show under the owed notice; Not for <name> hides one; Fold folds them", function()
+        -- Codex review, 2026-11-29: the owed line names the player owed most; ideas for another player say whose.
+        it("ideas for a player other than the one the owed line names carry that player's name, folded too", function()
+            local ALICE = "Alice Other"
+            ns.Ledger.Store().players["alice other"] = { name = ALICE, received = 90000, sent = 0, inItems = {}, outItems = {}, at = 2 }
+            _G.MailworthyMailButton:Click()
+            assert.truthy(ns.MailWindow.OwedText(ns.Ledger.Debts()):find("You owe Alice", 1, true), "Alice is owed most")
+            local list, who = ns.MailWindow.Ideas()
+            assert.equal(BOB, who, "but only Bob left a needs note")
+            assert.equal("Bob (" .. #list .. ")", _G.MailworthyMailIdeas:GetText(), "the button says whose ideas they are")
+            ns.Ledger.Store().players["alice other"] = nil
+            ns.MailWindow.Refresh()
+            assert.equal("Ideas (" .. #list .. ")", _G.MailworthyMailIdeas:GetText(), "the line's own player: no name needed")
+        end)
+
+        -- 2026-11-29: the ideas fold into an Ideas (N) button on the owed notice's line, folded until pressed.
+        it("Ideas (N) on the owed notice's line opens them; Not for <name> hides one; pressed again it folds them", function()
             _G.MailworthyMailButton:Click()
             local list, who = ns.MailWindow.Ideas()
             assert.equal(BOB, who)
             assert.equal(BAG, list[1].itemID)
+            assert.equal("Ideas (" .. #list .. ")", _G.MailworthyMailIdeas:GetText())
+            assert.is_false(_G.MailworthyMailIdeaNot1:IsShown(), "folded until pressed")
+            assert.is_false(ns.Widgets.IsToggled(_G.MailworthyMailIdeas))
+            _G.MailworthyMailIdeas:Click()
+            assert.is_true(ns.Widgets.IsToggled(_G.MailworthyMailIdeas), "lit while open")
+            assert.is_true(MailworthyDB.ideasOpen, "remembered")
             assert.is_true(_G.MailworthyMailIdeaNot1:IsShown())
             assert.equal("Not for Bob", _G.MailworthyMailIdeaNot1:GetText())
             assert.equal("|cffffd100Woolen Bag|r: Bob's smallest bag holds 6; this one holds 8 (up to 4). Each: 1 Coarse Thread,"
                 .. " 3 Bolt of Woolen Cloth; you have enough for 4.",
                 ns.MailWindow.IdeaText(list[1], function(id) return info[id].name end))
-            _G.MailworthyMailIdeasFold:Click()
+            _G.MailworthyMailIdeas:Click()
             assert.is_false(_G.MailworthyMailIdeaNot1:IsShown())
-            _G.MailworthyMailIdeasFold:Click()
+            _G.MailworthyMailIdeas:Click()
             _G.MailworthyMailIdeaNot1:Click()
             assert.is_true(ns.Paybacks.Declined(BOB, BAG))
             assert.equal(SHOT, (ns.MailWindow.Ideas())[1].itemID, "next: the bullets his gun fires")

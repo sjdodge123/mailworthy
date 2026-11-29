@@ -324,6 +324,9 @@ ns.On("PLAYER_LOGIN", function()
 end)
 -- A new Mailworthy user can be a name on screen (Comms.Mark).
 ns.Comms.OnMarksChanged(redrawIfShown)
+-- What is owed changed (Mark paid or Part paid in the ledger window, which is where they live now): the
+-- owed line follows at once (Codex review, 2026-11-29: it kept the old debt until the next bag update).
+ns.Ledger.OnChanged(redrawIfShown)
 -- A newer Mailworthy heard of: its line in the footer.
 ns.Version.OnChanged(redrawIfShown)
 ns.On("BAG_UPDATE_DELAYED", function()

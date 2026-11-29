@@ -389,12 +389,13 @@ describe("D-pad reach in every view", function()
         ns.MailWindow.Show("send")
         tick()
         assert.is_true(_G.MailworthyMailLedger:IsVisible())
-        assert.is_true(_G.MailworthyMailPartPaid:IsVisible())
-        assertNavigable("mailbox window, something to pay back", 7)
+        assert.is_nil(_G.MailworthyMailPartPaid, "one line since 2026-11-29: Mark part paid is in the ledger window")
+        assertNavigable("mailbox window, something to pay back", 4)
     end)
 
-    -- Payback ideas (2026-11-22): under the owed notice, a heading with Fold and a row each with Not for <name>.
-    it("the mailbox window with payback ideas: open and folded", function()
+    -- Payback ideas (2026-11-22): a row each with Not for <name>, behind the Ideas button on the owed
+    -- notice's line (2026-11-29: folded until pressed).
+    it("the mailbox window with payback ideas: folded and open", function()
         ns.Ledger.Store().players["bob surname"] = { name = BOB, received = 10000, sent = 0, inItems = {}, outItems = {}, at = 1 }
         MailworthyDB.tierCheck = { [ns.Characters.Key(ns.Characters.Current())] = { [186] = { rank = 100,
             crafts = { [5763] = { recipe = "Woolen Bag", reagents = { [2589] = 3 } } } } } }
@@ -407,12 +408,13 @@ describe("D-pad reach in every view", function()
         WowStub.state.activeFrame = MailFrame
         ns.MailWindow.Show("send")
         tick()
-        assert.is_true(_G.MailworthyMailIdeaNot1:IsVisible())
-        assertNavigable("mailbox window, payback ideas", 8)
-        _G.MailworthyMailIdeasFold:Click()
+        assert.is_true(_G.MailworthyMailIdeas:IsVisible(), "Ideas (1), beside Ledger...")
+        assert.is_false(_G.MailworthyMailIdeaNot1:IsVisible(), "folded until pressed")
+        assertNavigable("mailbox window, payback ideas folded", 5)
+        _G.MailworthyMailIdeas:Click()
         tick()
-        assert.is_false(_G.MailworthyMailIdeaNot1:IsVisible())
-        assertNavigable("mailbox window, payback ideas folded", 7)
+        assert.is_true(_G.MailworthyMailIdeaNot1:IsVisible())
+        assertNavigable("mailbox window, payback ideas open", 6)
     end)
 
     it("the ledger and the bank alt summary", function()

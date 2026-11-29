@@ -2,8 +2,11 @@
 -- view 2; operator, 2026-11-22): under the owed notice, for a player this account owes who left a needs note,
 -- what this character's own professions make that they could use ("Woolen Bag: Aldric's smallest bag holds 6;
 -- this one holds 8"), each with its materials and how many the bags have enough for, and "Not for <name>".
--- A heading with Fold (remembered) and up to three rows. Mailworthy never crafts: once the item is in the
--- bags, its row's pick button offers the player after Me (a payback for this visit).
+-- They fold into an **Ideas (N)** button on the owed notice's line (operator, 2026-11-29: the ledger section
+-- on one line, media/bank-dock-prototype.html pick 4A; before, a heading row with Fold, open by default): a
+-- press opens a line saying whose they are and up to three rows, remembered (MailworthyDB.ideasOpen).
+-- Mailworthy never crafts: once the item is in the bags, its row's pick button offers the player after Me
+-- (a payback for this visit).
 local _, ns = ...
 
 local UI = ns.MailWindow
@@ -11,10 +14,10 @@ local S = UI.shared
 local W = ns.Widgets
 
 UI.IDEA_ROWS = 3
-S.IDEA_HEAD, S.IDEA_ROW = 24, 34
+S.IDEA_HEAD, S.IDEA_ROW = 20, 34
 local NOT_WIDTH = 124
 
-local head = {}  -- fold, label
+local head = {}  -- fold (the Ideas button on the owed line), label (whose they are, while open)
 local rows = {}  -- { label, notFor, idea }
 local shownFor   -- the player the ideas on screen are for
 local shownList = {}
@@ -50,11 +53,16 @@ end
 
 function S.CreateIdeas()
     local frame = S.frame
-    head.fold = W.Button(frame, "-", 24, function()
-        MailworthyDB.ideasFolded = not MailworthyDB.ideasFolded or nil
+    head.fold = W.Button(frame, "Ideas", S.IDEAS_WIDTH, function()
+        MailworthyDB.ideasOpen = not MailworthyDB.ideasOpen or nil
         UI.Refresh(true)
-    end, "MailworthyMailIdeasFold")
-    W.Tip(head.fold, "Fold", "Fold the payback ideas to one line, or open them.")
+    end, "MailworthyMailIdeas")
+    W.Tip(head.fold, "Payback ideas", function()
+        local names = {}
+        for _, idea in ipairs(shownList) do names[#names + 1] = idea.name end
+        return string.format("What you make that %s could use: %s. Press to open or fold them.",
+            tostring(shownFor and (shownFor:match("^(%S+)") or shownFor) or "they"), ns.Util.ListText(names, "nothing right now"))
+    end)
     head.label = W.Label(frame, "GameFontHighlightSmall")
     head.label:SetJustifyH("LEFT")
     for _, w in pairs(head) do w:Hide() end
@@ -98,17 +106,18 @@ function S.FillIdeas(_, _, shown)
     if not d then return end
     shownFor, shownList = d.name, d.ideas
     local first = d.name:match("^(%S+)") or d.name
-    local folded = MailworthyDB.ideasFolded == true
-    head.fold:SetText(folded and "+" or "-")
-    if folded then
-        local names = {}
-        for _, idea in ipairs(d.ideas) do names[#names + 1] = idea.name end
-        head.label:SetText(string.format("|cffd99bf0Payback ideas for %s|r (%d): %s", first, #d.ideas, ns.Util.ListText(names, "")))
-    else
-        head.label:SetText(string.format("|cffd99bf0Payback ideas for %s|r: what you make that they could use", first))
-    end
+    local folded = MailworthyDB.ideasOpen ~= true
+    -- On the owed line, which names the player owed most: ideas for another player carry that player's
+    -- name, folded too (Codex review, 2026-11-29: "You owe Bob ... Ideas (1)" opened Alice's).
+    local owed = S.owedMeter and S.owedMeter.name
+    local same = owed ~= nil and tostring(owed):lower() == d.name:lower()
+    head.fold:SetText(same and string.format("Ideas (%d)", #d.ideas) or string.format("%s (%d)", first, #d.ideas))
+    W.SetToggled(head.fold, not folded)
     head.fold:Show()
-    head.label:Show()
+    if not folded then
+        head.label:SetText(string.format("|cffd99bf0Payback ideas for %s|r: what you make that they could use", first))
+        head.label:Show()
+    end
     local n = 0
     if not folded then
         for i, row in ipairs(rows) do
@@ -130,9 +139,15 @@ end
 function S.LayoutIdeas(y, n)
     local b = n.ideas
     if not b then return y end
-    S.at(head.fold, 22, y + 2)
-    S.at(head.label, 52, y - 2)
-    head.label:SetWidth(S.WIDTH - 52 - 24)
+    if n.owedY then -- on the owed notice's line, left of Ledger...
+        S.at(head.fold, -24 - S.LEDGER_WIDTH - 4, n.owedY, "TOPRIGHT")
+    else -- no owed line (the ledger switched off since): a line of its own
+        S.at(head.fold, -24, y, "TOPRIGHT")
+        y = y - 26
+    end
+    if b.folded then return y end
+    S.at(head.label, 28, y - 2)
+    head.label:SetWidth(S.WIDTH - 52)
     y = y - S.IDEA_HEAD
     for i = 1, b.rows do
         S.at(rows[i].label, 28, y)
