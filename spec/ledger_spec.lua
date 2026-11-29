@@ -438,10 +438,11 @@ describe("mail ledger", function()
         ns.Routes.Add(BOB, 333)
         inboxMail(LINEN, 20)
         take(LINEN.id)
-        assert.equal("You've received 10s more from Bob Surname than you've sent back.",
-            ns.MailWindow.OwedText(ns.Ledger.Debts()))
+        assert.equal("You owe Bob 10s", ns.MailWindow.OwedText(ns.Ledger.Debts()), "one short line (2026-11-29)")
         ns.MailWindow.Show()
         assert.is_true(_G.MailworthyMailLedger:IsShown())
+        assert.truthy(ns.MailWindow.OwedTip():find("You've received 10s more from Bob Surname than you've sent back.", 1, true),
+            "the whole sentence is the Ledger... button's tooltip: " .. ns.MailWindow.OwedTip())
         assert.truthy(ns.RoutesUI.OwedText(BOB):find("10s more from them", 1, true))
         _G.MailworthyMailLedger:Click()
         assert.is_true(ns.LedgerUI.Frame():IsShown())

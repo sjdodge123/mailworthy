@@ -256,15 +256,18 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   guild or group), so both see the same number. The export shows each value's scan age. Your own
   characters, the auction house, system mail and COD mail don't count; a returned mail takes
   back what you sent. `/mw feature ledger off` stops all of it.
-- **Paying back** (2026-11-22): under the "you've received more" line, a meter shows what you've
-  paid back so far and what this Send would pay; **Part paid** (an amount, two presses) logs part of it
-  paid another way (an enchant in person, a trade). When the player who mailed you runs Mailworthy, it
+- **Paying back** (2026-11-22): one line in the Mailworthy window says what you owe ("You owe Bob
+  1g 49s"), with a small meter of what you've paid back so far and what this Send would pay, and
+  **Ledger...**; in the ledger window, **Part paid** on a player's row (an amount, two presses) logs
+  part of it paid another way (an enchant in person, a trade). When the player who mailed you runs
+  Mailworthy, it
   also sent a short **needs note** with the mail (their level, class, bag sizes and the ammo their
   ranged weapon fires; nothing else, whispered to you only), and your Mailworthy suggests what your own
   professions make that they could use: **payback ideas** ("Woolen Bag: Bob's smallest bag holds 6; this
   one holds 8"; a quiver for a hunter, armor of the type they wear or a cloak for an empty slot, a wand, a
   scope, a sharpening stone or weightstone for their weapon, ammo, potions, food or bandages for their
-  level), with the materials you have, at the mailbox and when you open that profession's window. Their
+  level), with the materials you have, at the mailbox (behind the **Ideas (N)** button on that line) and
+  when you open that profession's window. Their
   Mailworthy also says what their weapons are, the size of their quiver and which gear slots are empty
   (the gear note, sent with the needs note). A gatherer pays back in kind: a player you owe whose
   profession uses something in your bags is suggested at the mailbox for this visit.

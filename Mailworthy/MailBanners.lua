@@ -2,11 +2,13 @@
 -- buttons on its right, shown only when it has something to say (UX review A5: one helper for all).
 --   setup  nothing is set up yet (no bank alt, no binding): Setup and Not now (SetupUI.lua)
 --   stale  prices are old: rescan Auctionator (Stale.lua)
---   owed   pay back: what another player mailed this account beyond what it mailed back (Ledger.lua),
---          with Mail ledger...; only this side ever shows. Under it (2026-11-22, phase 2 of
---          docs/RECOMMENDATIONS.md): a meter of what's been paid back so far, a lighter part for what this
---          Send would pay them (the list's mail to that player, at this character's values), and
---          Mark part paid (an amount, - / +, two presses) for paying another way
+--   owed   pay back: what another player mailed this account beyond what it mailed back (Ledger.lua);
+--          only this side ever shows. One line (operator, 2026-11-29: "reduce the real estate the ledger
+--          section on the mail window takes up"; media/bank-dock-prototype.html, pick 4A; it was three rows,
+--          about 68 px): "You owe Bob 1g 49s", a small meter of what's been paid back so far with a lighter
+--          part for what this Send would pay them (the list's mail to that player, at this character's
+--          values; 2026-11-22, phase 2 of docs/RECOMMENDATIONS.md), "Send pays 70s", then Ideas (MailIdeas)
+--          and Ledger.... Mark part paid is in the ledger window, on each player's row (LedgerUI.lua)
 -- Under them, the payback ideas (MailIdeas.lua) and the suggested bindings (MailSuggestions.lua: crafters in
 -- the group and your own characters).
 local _, ns = ...
@@ -58,17 +60,21 @@ local function placeBanner(b, y)
 end
 
 local stale, owed, setup
-local meter = {}  -- bg, paid, next (textures), sub (label), less, part, more (buttons)
-local METER_HEIGHT = 8
-local owedName, partAmount -- the player the notice is about, and the part-paid amount on it
+local meter = {}  -- bg, paid, next (textures), pays (label)
+local METER_WIDTH, METER_HEIGHT = 56, 8
+local OWED_WIDTH = 140 -- the notice's text; the meter starts after it
+S.LEDGER_WIDTH, S.IDEAS_WIDTH = 70, 70 -- the line's two buttons (MailIdeas places its own)
 
 function S.CreateBanners()
     setup = banner({ height = 32, labelY = 0, buttonY = 2, buttons = {
         { "Setup", 70, function() ns.SetupUI.Show(S.frame) end, "MailworthyMailSetupStart" },
         { "Not now", 76, function() ns.SetupUI.Dismiss() end, "MailworthyMailSetupNot" } } })
     stale = banner({ height = 32, labelY = 0, buttonY = 0 })
-    owed = banner({ height = 30, labelY = -2, buttonY = 4, buttons = {
-        { "Mail ledger...", 110, function() ns.LedgerUI.Show(S.frame) end, "MailworthyMailLedger" } } })
+    owed = banner({ height = 28, labelY = -5, buttonY = 0, buttons = {
+        { "Ledger...", S.LEDGER_WIDTH, function() ns.LedgerUI.Show(S.frame) end, "MailworthyMailLedger" } } })
+    owed.label:SetWidth(OWED_WIDTH)
+    if owed.label.SetWordWrap then owed.label:SetWordWrap(false) end
+    W.Tip(owed.buttons[1], "Mail ledger", function() return UI.OwedTip() end)
     local frame = S.frame
     meter.bg = frame:CreateTexture(nil, "ARTWORK")
     meter.bg:SetColorTexture(0.07, 0.05, 0.08, 0.9)
@@ -77,17 +83,9 @@ function S.CreateBanners()
     meter.next = frame:CreateTexture(nil, "ARTWORK", nil, 2)
     meter.next:SetColorTexture(0.56, 0.9, 0.69, 0.85)
     for _, t in ipairs({ meter.bg, meter.paid, meter.next }) do t:SetHeight(METER_HEIGHT) end
-    meter.sub = W.Label(frame, "GameFontHighlightSmall")
-    meter.sub:SetJustifyH("LEFT")
-    meter.less = W.Button(frame, "-", 24, function() UI.StepPart(-1) end, "MailworthyMailPartLess")
-    meter.part = W.ConfirmButton(frame, "Part paid", "Sure?", 120, function() UI.MarkPartPaid() end, "MailworthyMailPartPaid")
-    meter.more = W.Button(frame, "+", 24, function() UI.StepPart(1) end, "MailworthyMailPartMore")
-    W.Tip(meter.part, "Mark part paid", function()
-        return string.format("Paid %s back another way (an enchant in person, a trade, gold)? Press twice: what you owe goes down by %s.",
-            tostring(owedName), ns.Valuation.Money(partAmount or 0))
-    end)
-    W.Tip(meter.less, "Less", "5s less to mark as paid.")
-    W.Tip(meter.more, "More", "5s more to mark as paid (never more than you owe).")
+    meter.pays = W.Label(frame, "GameFontHighlightSmall")
+    meter.pays:SetJustifyH("LEFT")
+    if meter.pays.SetWordWrap then meter.pays:SetWordWrap(false) end
     for _, w in pairs(meter) do w:Hide() end
     S.CreateIdeas()
     S.CreateSuggestions()
@@ -120,37 +118,35 @@ function UI.MeterText(paid, total, share, net)
     return text
 end
 
---- - / + on the notice: the part-paid amount, 5s a step, never more than what's owed.
-function UI.StepPart(dir)
-    if not owedName then return end
-    local net = ns.Ledger.Net(owedName)
-    partAmount = ns.Ledger.StepPart(partAmount, dir, net)
-    W.Disarm(meter.part) -- a new amount: the first press again
-    UI.Refresh(true)
+--- Pure: beside the meter: "Send pays 70s" while the list mails that player something, else what has
+--- been paid back so far ("25s of 1g paid back"), else nothing.
+function UI.PaysText(paid, total, share, net)
+    local m = ns.Valuation.Money
+    if share and share > 0 then return "|cff8ee6b0Send pays " .. m(math.min(share, net)) .. "|r" end
+    if paid and paid > 0 then return string.format("|cffaaaaaa%s of %s paid back|r", m(paid), m(total)) end
+    return ""
 end
 
---- The second press on Part paid: what's owed goes down by the amount (Ledger.MarkPaid).
-function UI.MarkPartPaid()
-    if not owedName or not partAmount then return end
-    local name, amount = owedName, partAmount
-    if ns.Ledger.MarkPaid(name, amount) then
-        ns.Print(string.format("Marked part paid: %s to %s (in the mail ledger's log).", ns.Valuation.Money(amount), name))
-    end
-    partAmount = nil
-    UI.Refresh(true)
+--- The text beside the meter, for specs.
+function UI.MeterLine() return meter.pays and meter.pays:GetText() or "" end
+
+--- The Ledger... button's tooltip: the whole sentence the line shortens, the meter in words, and where
+--- Mark paid went.
+function UI.OwedTip()
+    local m = S.owedMeter
+    if not m then return "What other players mailed you beyond what you sent back." end
+    return string.format("%s %s. Mark paid and Mark part paid are in the ledger, on each player's row.",
+        ns.Ledger.DebtText(m.name, m.net) or "", UI.MeterText(m.paid, m.total, m.share, m.net))
 end
 
---- The notice's player and part-paid amount, and the meter's line, for specs.
-function UI.OwedState() return owedName, partAmount end
-function UI.MeterLine() return meter.sub and meter.sub:GetText() or "" end
-
---- The pay-back line for the ledger's debts (Ledger.Debts: most first), or nil; the name carries
---- the Mailworthy mark (Comms.Mark).
+--- The pay-back line for the ledger's debts (Ledger.Debts: most first), or nil: "You owe Bob 1g 49s",
+--- with "(+1)" when more players are owed; the first name carries the Mailworthy mark (Comms.Mark). The
+--- whole sentence is the Ledger... button's tooltip (UI.OwedTip).
 function UI.OwedText(debts)
     local d = debts and debts[1]
     if not d then return nil end
-    local text = ns.Ledger.DebtText(S.withMark(d.name), d.net)
-    if #debts > 1 then text = text .. string.format(" |cffaaaaaa(and %d more)|r", #debts - 1) end
+    local text = string.format("You owe %s %s", S.withMark(d.name, S.firstName(d.name)), S.money(d.net))
+    if #debts > 1 then text = text .. string.format(" |cffaaaaaa(+%d)|r", #debts - 1) end
     return text
 end
 
@@ -165,26 +161,16 @@ function S.FillBanners(result, ctx, shown)
     for _, w in pairs(meter) do w:Hide() end
     local d = debts[1]
     if d then
-        if not owedName or owedName:lower() ~= d.name:lower() then
-            owedName, partAmount = d.name, nil
-            W.Disarm(meter.part)
-        end
-        local before = partAmount
-        partAmount = ns.Ledger.StepPart(partAmount, nil, d.net)
-        -- A changed amount (what's owed moved) cancels a first press: the second pays only what was shown
-        -- (Codex review, 2026-11-22).
-        if before and before ~= partAmount then W.Disarm(meter.part) end
         local paid, total = ns.Ledger.PaidBack(d.name)
         -- While a send runs the list on screen stays as it was but the ledger counts each mail as it
         -- goes: no "this Send pays" then, or it would count what was already sent again (Codex review).
         local share = ctx.busy and 0
             or UI.SendShare(result and result.mail, d.name, ns.Ledger.Owner, ns.Ledger.UnitValue)
-        S.owedMeter = { paid = paid, total = total, share = math.min(share, d.net), net = d.net }
-        meter.sub:SetText(UI.MeterText(paid, total, share, d.net))
-        W.SetConfirmText(meter.part, "Part paid: " .. ns.Valuation.Money(partAmount))
+        S.owedMeter = { name = d.name, paid = paid, total = total, share = math.min(share, d.net), net = d.net }
+        meter.pays:SetText(UI.PaysText(paid, total, share, d.net))
         for _, w in pairs(meter) do w:Show() end
     else
-        owedName, partAmount, S.owedMeter = nil, nil, nil
+        S.owedMeter = nil
     end
     S.FillIdeas(result, ctx, shown) -- payback ideas (MailIdeas.lua), under the owed notice
     -- The suggested bindings: not while a send runs, nor with the switch or the setting off.
@@ -196,28 +182,27 @@ function S.LayoutBanners(y, n)
     if n.setup then y = placeBanner(setup, y) end
     if n.stale then y = placeBanner(stale, y) end
     if n.owed then
-        y = placeBanner(owed, y)
+        -- One line: the text, the meter, what this Send pays, then Ideas (MailIdeas, when there are any)
+        -- and Ledger... on the right.
         local m = S.owedMeter
         if m then
-            local width = S.WIDTH - 48
-            S.at(meter.bg, 24, y + 4)
-            meter.bg:SetWidth(width)
-            local paidW = m.total > 0 and math.floor(width * m.paid / m.total) or 0
-            local nextW = m.total > 0 and math.floor(width * m.share / m.total) or 0
-            S.at(meter.paid, 24, y + 4)
+            local x = 24 + OWED_WIDTH + 6
+            S.at(meter.bg, x, y - 8)
+            meter.bg:SetWidth(METER_WIDTH)
+            local paidW = m.total > 0 and math.floor(METER_WIDTH * m.paid / m.total) or 0
+            local nextW = m.total > 0 and math.min(METER_WIDTH - paidW, math.floor(METER_WIDTH * m.share / m.total)) or 0
+            S.at(meter.paid, x, y - 8)
             meter.paid:SetWidth(math.max(1, paidW))
             if paidW <= 0 then meter.paid:Hide() end
-            S.at(meter.next, 24 + paidW, y + 4)
+            S.at(meter.next, x + paidW, y - 8)
             meter.next:SetWidth(math.max(1, nextW))
             if nextW <= 0 then meter.next:Hide() end
-            y = y - METER_HEIGHT - 2
-            S.at(meter.more, -24, y, "TOPRIGHT")
-            S.at(meter.part, -24 - 24 - GAP, y, "TOPRIGHT")
-            S.at(meter.less, -24 - 24 - GAP - 120 - GAP, y, "TOPRIGHT")
-            S.at(meter.sub, 24, y - 4)
-            meter.sub:SetWidth(width - 24 - 120 - 24 - 3 * GAP - 8)
-            y = y - 28
+            S.at(meter.pays, x + METER_WIDTH + 6, y - 5)
+            meter.pays:SetWidth(S.WIDTH - 24 - (x + METER_WIDTH + 6) - 6 - S.LEDGER_WIDTH
+                - (n.ideas and (S.IDEAS_WIDTH + GAP) or 0))
         end
+        n.owedY = y -- MailIdeas puts its Ideas button on this line
+        y = placeBanner(owed, y)
     end
     y = S.LayoutIdeas(y, n)
     return S.LayoutSuggestions(y, n)
