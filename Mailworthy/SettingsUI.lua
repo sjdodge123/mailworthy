@@ -1,7 +1,7 @@
 -- The settings window (media/simplify-prototype.png, panels 3-5), one task at a time, in views
 -- (Widgets.Views; UX review U2, 2026-11-15):
 --   "Mailing" (tab): the bank alt on one row with Change..., then what gets mailed: minimum gain,
---     listing length, disenchant value, profession materials, sell what I gather, send by tag
+--     listing length, disenchant value, a Here / Alt / Off switch per profession, sell what I gather, send by tag
 --     (AH / DE / BA / V);
 --   "Bags and more" (tab): in your bags (tags, lock glow, pins, item tooltips, pin warning, minimap
 --     button) and the windows (locked items, pinned items, bank alt summary, report);
@@ -32,6 +32,7 @@ local UI = {}
 ns.SettingsUI = UI
 
 UI.MAX_CHOICES = 6
+UI.MAX_PROFESSIONS = 5 -- two primary professions, Cooking, First Aid, a class's own skill
 UI.TABS = { "mailing", "more" }
 local WIDTH, ROW, VERSION_ROW, TOP = 420, 26, 20, -74
 local LEFT, RIGHT, HALF = 24, 214, 182 -- the two columns of half-width buttons
@@ -40,7 +41,8 @@ local THIRD = 120 -- the tabs' row: Mailing, Bags and more, Mail routing...
 local win, frame, views, nameBox, nameHint, current, emptyHint, pricesLine, versionLine, changeButton
 local choiceRows = {}
 local sendButtons = {} -- verdict tag ("ah", "de", "b", "v") -> its Send switch
-local amountLabel, pctLabel, disenchantButton, minimapButton, tagsButton, glowButton, matsButton, hereButton
+local amountLabel, pctLabel, disenchantButton, minimapButton, tagsButton, glowButton, hereButton
+local professionRows, professionNone = {}, nil -- a row per profession: { label, buttons = { here, alt, off } }
 local gatherButton, locksButton, pinButton, tooltipButton, pinWarningButton, pinnedButton, suggestButton, needsButton
 local summaryButton, reportButton, routingButton
 local tabButtons = {}
@@ -252,21 +254,28 @@ local function createMailing()
     disenchantButton = toggle("mailing", HALF, "Disenchant", function()
         ns.Config.Set("disenchant", not ns.Config.Get("disenchant"))
     end, function() return UI.DisenchantTip(ns.Config.Get("disenchant"), ns.Prices.DisenchantAddon()) end)
-    -- Full width: "on my bank alt (BA)" is the state's name (the critical path reads it).
-    matsButton = toggle("mailing", 372, "Mats", function()
-        -- Three states: on (kept here) -> off (valued like anything else) -> on my bank alt -> on.
-        local keepHere, toAlt = ns.Config.Get("keepProfessionMats"), ns.Config.Get("matsToBankAlt")
-        if keepHere and not toAlt then
-            ns.Config.Set("keepProfessionMats", false)
-        elseif not keepHere then
-            ns.Config.Set("keepProfessionMats", true)
-            ns.Config.Set("matsToBankAlt", true)
-        else
-            ns.Config.Set("matsToBankAlt", false)
+    -- A switch per profession this character has (Config.ProfessionSwitches; operator, 2026-11-29,
+    -- media/bank-dock-prototype.html: it replaces the one "Profession materials" button, which switched them
+    -- all at once): Here (BH), Alt (BA) or Off. A class's own skill (a rogue's lockboxes) is used from the
+    -- bags: Here or Off.
+    local head = views.Add("mailing", W.Label(frame, "GameFontHighlight"))
+    head:SetText("Profession materials")
+    professionNone = views.Add("mailing", W.Label(frame, "GameFontDisableSmall"))
+    professionNone:SetText("no crafting profession here")
+    row("mailing", 22, { { head, 28, -4 }, { professionNone, 196, -6 } })
+    for i = 1, UI.MAX_PROFESSIONS do
+        local r = { buttons = {} }
+        r.label = views.Add("mailing", W.Label(frame, "GameFontHighlightSmall"))
+        local switches = { { r.label, 40, -5 } }
+        for j, mode in ipairs(ns.Valuation.MODES) do
+            r.buttons[mode] = toggle("mailing", 56, "Prof" .. i .. UI.MODE_TEXT[mode], function()
+                UI.SetProfession(i, mode)
+            end, function() return UI.ProfessionTip(UI.Professions()[i], mode) end)
+            switches[#switches + 1] = { r.buttons[mode], 196 + (j - 1) * 60, 0 }
         end
-        if ns.BankAlt then ns.BankAlt.Redraw() end
-    end, function() return UI.MatsTip(ns.Config.Values(), ns.Bags.CraftingText(ns.Characters.Professions())) end)
-    row("mailing", ROW, { { matsButton, LEFT, 0 } })
+        row("mailing", ROW, switches, function() return UI.Professions()[i] ~= nil end)
+        professionRows[i] = r
+    end
     gatherButton = toggle("mailing", HALF, "Gather", function()
         ns.Config.Set("sellGathered", not ns.Config.Get("sellGathered"))
         if ns.BankAlt then ns.BankAlt.Redraw() end
@@ -508,20 +517,58 @@ local function fillPicker(bankAlt, here, choices)
     return shown, marked
 end
 
---- Pure: the Profession materials button's label for Config.Values `v` (U8: short; the tooltip says
---- the rest): "Profession materials: on (BH)" / "on my bank alt (BA)" / "off".
-function UI.MatsText(v)
-    return "Profession materials: " .. (not v.keepProfessionMats and "off" or v.matsToBankAlt and "on my bank alt (BA)"
-        or "on (BH)")
+UI.MODE_TEXT = { here = "Here", alt = "Alt", off = "Off" }
+
+--- The switches the Mailing tab shows, a row each (Config.ProfessionSwitches, the first UI.MAX_PROFESSIONS).
+function UI.Professions()
+    local list = ns.Config.ProfessionSwitches()
+    for i = #list, UI.MAX_PROFESSIONS + 1, -1 do list[i] = nil end
+    return list
 end
 
---- Pure: its explanation. `crafting`: "First Aid 80, Tailoring 130" (Bags.CraftingText), or "".
-function UI.MatsTip(v, crafting)
-    return string.format("This character keeps its profession materials: %s (%s). Press: %s.",
-        not v.keepProfessionMats and "off" or v.matsToBankAlt and "on my bank alt (BA)" or "on (BH)",
-        crafting ~= "" and crafting or "no crafting profession here",
-        not v.keepProfessionMats and "kept on your bank alt (BA)" or v.matsToBankAlt and "kept here (BH)"
-            or "off: valued like anything else")
+--- Pure: a profession row's label: "Tailoring 150", "Lockpicking".
+function UI.ProfessionText(p)
+    return tostring(p.name) .. (p.rank and (" |cffaaaaaa" .. p.rank .. "|r") or "")
+end
+
+--- Pure: what a switch's state does, for its tooltip. `p`: a Config.ProfessionSwitches entry.
+function UI.ProfessionTip(p, mode)
+    if not p then return "" end
+    local what = string.format("%s (%s)", tostring(p.name), tostring(p.mats))
+    if mode == "here" then
+        return what .. ": Here. Its materials stay in your bags" .. (p.classSkill and ", to use here."
+            or ", to bank on this character (BH), until you outgrow them.")
+    elseif mode == "alt" then
+        return what .. ": Alt. Its materials are mailed to your bank alt to hold (BA), until you outgrow them."
+    end
+    return what .. ": Off. You aren't leveling it here: its materials are valued like anything else, "
+        .. "sold if it pays, else left for the vendor."
+end
+
+--- A profession row's switch pressed: the i-th profession to `mode`.
+function UI.SetProfession(i, mode)
+    local p = UI.Professions()[i]
+    if not p or (p.classSkill and mode == "alt") then return false end
+    if not ns.Config.SetProfessionMode(p.key, mode, "settings") then return false end
+    if ns.BankAlt then ns.BankAlt.Redraw() end
+    return true
+end
+
+-- The profession rows: each one's label and its lit state; a class skill has no Alt.
+local function fillProfessions()
+    local list = UI.Professions()
+    if #list == 0 then professionNone:Show() else professionNone:Hide() end
+    for i, r in ipairs(professionRows) do
+        local p = list[i]
+        if p then
+            r.label:SetText(UI.ProfessionText(p))
+            for mode, b in pairs(r.buttons) do
+                b:SetText(UI.MODE_TEXT[mode])
+                W.SetToggled(b, p.mode == mode)
+            end
+            if p.classSkill then r.buttons.alt:Hide() end
+        end
+    end
 end
 
 --- Pure: the Disenchant value button's explanation; `addon` is the disenchant addon in use, or nil.
@@ -545,9 +592,7 @@ local function fillMain(bankAlt, here, choices)
     end
     disenchantButton:SetText("Disenchant value: " .. (v.disenchant and "on" or "off"))
     W.SetToggled(disenchantButton, v.disenchant == true)
-    -- Per character (Config.CHARACTER): kept here, mailed to the bank alt (BA), or valued like the rest.
-    matsButton:SetText(UI.MatsText(v))
-    W.SetToggled(matsButton, v.keepProfessionMats == true)
+    fillProfessions() -- per character: kept here (BH), mailed to the bank alt (BA), or valued like the rest
     gatherButton:SetText("Sell what I gather: " .. (v.sellGathered and "on" or "off"))
     W.SetToggled(gatherButton, v.sellGathered == true)
     for tag, b in pairs(sendButtons) do

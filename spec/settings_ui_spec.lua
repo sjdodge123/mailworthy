@@ -185,27 +185,33 @@ describe("settings window", function()
         assert.equal("Item tooltips: off", _G.MailworthySettingsTooltips:GetText())
         _G.MailworthySettingsTooltips:Click()
         assert.equal("full", ns.Config.Tooltips(), "and round again")
-        assert.equal("Profession materials: on (BH)", _G.MailworthySettingsMats:GetText())
-        assert.truthy(tip("Mats"):find("This character keeps its profession materials: on (BH) (no crafting profession here)",
-            1, true))
+        -- A switch per profession (operator, 2026-11-29: it replaces the one "Profession materials" button).
+        assert.is_nil(_G.MailworthySettingsMats, "the all-or-nothing button is gone")
+        assert.same({}, ns.SettingsUI.Professions(), "no crafting profession here: no switch")
+        assert.is_false(_G.MailworthySettingsProf1Here:IsShown())
         WowStub.state.professions[2] = { index = 9, name = "Enchanting", rank = 1, maxRank = 75, skillLine = 333 }
-        _G.MailworthySettingsMats:Click()
-        assert.is_false(ns.Config.Get("keepProfessionMats"))
-        assert.equal("Profession materials: off", _G.MailworthySettingsMats:GetText())
-        assert.truthy(tip("Mats"):find("This character keeps its profession materials: off (Enchanting 1)", 1, true))
-        _G.MailworthySettingsMats:Click() -- the third state: kept, on the bank alt
-        assert.is_true(ns.Config.Get("keepProfessionMats"))
-        assert.is_true(ns.Config.Get("matsToBankAlt"))
-        assert.equal("Profession materials: on my bank alt (BA)", _G.MailworthySettingsMats:GetText())
-        assert.truthy(tip("Mats"):find("profession materials: on my bank alt (BA) (Enchanting 1)", 1, true))
-        _G.MailworthySettingsMats:Click() -- and round to on (kept here)
-        assert.is_true(ns.Config.Get("keepProfessionMats"))
-        assert.is_false(ns.Config.Get("matsToBankAlt"))
-        assert.equal("Profession materials: on (BH)", _G.MailworthySettingsMats:GetText())
-        assert.truthy(tip("Mats"):find("profession materials: on (BH) (Enchanting 1)", 1, true))
-        _G.MailworthySettingsMats:Click() -- off again, as the lines below expect
-        -- Per character (operator, 2026-11-13: an enchanter bank alt sells its dust, the mains keep theirs).
-        assert.is_false(MailworthyCharDB.settings.keepProfessionMats)
+        ns.SettingsUI.Refresh()
+        local here, alt, off = _G.MailworthySettingsProf1Here, _G.MailworthySettingsProf1Alt, _G.MailworthySettingsProf1Off
+        assert.is_true(here:IsShown())
+        assert.equal("Enchanting |cffaaaaaa1|r", ns.SettingsUI.ProfessionText(ns.SettingsUI.Professions()[1]))
+        assert.is_true(ns.Widgets.IsToggled(here), "kept here by default")
+        assert.truthy(tip("Prof1Here"):find("Enchanting (dust, essences and shards): Here.", 1, true), tip("Prof1Here"))
+        assert.is_false(_G.MailworthySettingsProf2Here:IsShown(), "one profession, one row")
+        off:Click()
+        assert.equal("off", ns.Config.ProfessionMode(333))
+        assert.is_true(ns.Widgets.IsToggled(off))
+        assert.is_false(ns.Widgets.IsToggled(here))
+        assert.truthy(tip("Prof1Off"):find("You aren't leveling it here", 1, true))
+        alt:Click() -- kept, on the bank alt
+        assert.equal("alt", ns.Config.ProfessionMode(333))
+        assert.truthy(tip("Prof1Alt"):find("mailed to your bank alt to hold (BA)", 1, true))
+        here:Click()
+        assert.equal("here", ns.Config.ProfessionMode(333))
+        off:Click()
+        -- Per character (operator, 2026-11-13: an enchanter bank alt sells its dust, the mains keep theirs),
+        -- and the old button's values are left as they were saved.
+        assert.equal("off", MailworthyCharDB.professionModes[333])
+        assert.is_nil(MailworthyCharDB.settings and MailworthyCharDB.settings.keepProfessionMats)
         assert.is_nil(MailworthyDB.settings.keepProfessionMats, "the account's value is left alone")
         assert.is_nil(MailworthyDB.settings.matsToBankAlt)
         assert.equal("Sell what I gather: off", _G.MailworthySettingsGather:GetText())
@@ -312,11 +318,11 @@ describe("settings window", function()
 
     it("short labels; the explanation in the tooltip, for the mouse and the controller's highlight (U8)", function()
         WowStub.state.gamepadUI = true
-        local mats = _G.MailworthySettingsMats
-        assert.equal("Profession materials: on (BH)", mats:GetText())
-        for _, fn in ipairs(mats.hooks.OnEnter or {}) do fn(mats) end
-        assert.equal(mats, GameTooltip:GetOwner(), "mouse-over")
-        for _, fn in ipairs(mats.hooks.OnLeave or {}) do fn(mats) end
+        local gather = _G.MailworthySettingsGather
+        assert.equal("Sell what I gather: off", gather:GetText())
+        for _, fn in ipairs(gather.hooks.OnEnter or {}) do fn(gather) end
+        assert.equal(gather, GameTooltip:GetOwner(), "mouse-over")
+        for _, fn in ipairs(gather.hooks.OnLeave or {}) do fn(gather) end
         ns.Nav.Select(_G.MailworthySettingsDisenchant)
         assert.equal(_G.MailworthySettingsDisenchant, GameTooltip:GetOwner(), "the highlight on it")
         assert.truthy(GameTooltip.shown)

@@ -66,18 +66,28 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   or while converting it up pays (leathers); a profession that doesn't use it never keeps it, and with
   two that do, it stays until both are done with it. The keep names that profession, the skill it is
   done at and this character's skill now ("your Blacksmithing needs it (until skill 210, you're at
-  150)"). The row's pick button (`Routes.Pick`, one mailbox visit, cleared at MAIL_CLOSED) sends an
+  150)"). Each profession has a switch on each character (`Valuation.ProfessionMode`, Settings; operator,
+  2026-11-29: "i'll have first aid level 5 with no intention of actually leveling first aid on that
+  character but it keeps telling me to bank here", "Yes, all A" on `media/bank-dock-prototype.html`; it
+  replaces the one Profession materials button, whose saved value a profession nobody set still follows):
+  **Here** (the keep above), **Alt** (its materials are mailed to the bank alt to hold, BA) or **Off** (not
+  leveled here: it keeps nothing, and its materials follow the normal rule like any item, a binding
+  included). The row's switch (`Routes.Pick`, one mailbox visit, cleared at MAIL_CLOSED) sends an
   item to any binding whose profession or class takes it, past the profession keep, the cap, the Gear
   switch and the tier table ("my click wins"), and the row shows where it goes; never past a hard keep,
   a pin, a failed price call, a class binding's price rule, Return to sender or a binding naming this
   character. On a bank-here row (BH: what this character's own professions still use, or a bank-here pin;
-  `Routes.BankHere`) the same button names the item's own rule **Here** and, next, **Alt** mails it to the
-  bank alt for the visit like a bank pin (operator, 2026-11-21: "i want to be able to click a toggle between
-  Here/Alt"; "use the same ui interaction that the other toggle does"; `Routes.AltOffered`): past the
-  bank-here pin and the price rules, never past a hard keep, item data not loaded yet, a failed price call
-  or a binding naming this character, and only while the bank alt takes this visit's mail (none while it
-  is skipped, unset, or this character); the send switches don't hold it, and it never sends a bank-here
-  pin to a binding.
+  `Routes.BankHere`) the same switch names the item's own rule **Here** and, beside it, **Alt** mails it to
+  the bank alt like a bank pin (operator, 2026-11-21: "i want to be able to click a toggle between
+  Here/Alt"; `Routes.AltOffered`): past the bank-here pin and the price rules, never past a hard keep, item
+  data not loaded yet, a failed price call or a binding naming this character, and only while the bank alt
+  takes this visit's mail (none while it is skipped, unset, or this character); the send switches don't
+  hold it, and it never sends a bank-here pin to a binding. Here and Alt are **remembered for that item on
+  that character** until the player flips them back (`BankWhere.lua`, `Routes.Choose`; operator,
+  2026-11-29: "Yes, all A", pick 2A; replaces "for the visit"): the saved Alt is applied at every scan
+  through those same checks, after the visit's pick, so one that can't be honoured leaves the item where
+  its own rule puts it; a saved **Here** keeps one material of a profession whose switch is on Alt. A
+  binding picked on the row still lasts one visit.
 - Re-check each slot right before attaching it; skip anything that changed.
 - Without Auctionator (no price source), the only items mailed are unlocked, tradeable white
   (common) items and the staple trade goods (`Valuation.STAPLES`, whatever their quality)
@@ -153,12 +163,12 @@ textures / font strings on Blizzard frames kept in our own tables, read-only
 `spec/critical_path_spec.lua` is the shipping gate: a mailbox visit with a realistic
 bag, by mouse and by controller, with and without Auctionator, with a binding, with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
-left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a bank-here row's Alt, with vendor trash, with a hunter's
+left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a hunter's
 ammo, with a guild
 template (on and off), with Return to sender (on a main and on the bank alt), with the 5s
 money reserve (before Send and mid-run), with no realm name from the game (`Characters.Realm`: the
 saved bank alt still found, unnamed realms never sharing one), and on
-an older build's SavedVariables; every mail checked against the Safety rules above, and
+an older build's SavedVariables (the old Profession materials value included); every mail checked against the Safety rules above, and
 what was previewed must be exactly what was sent. CI runs it as its own job,
 `critical-path`, which main's branch protection requires (operator, 2026-11-07); `release.yml`
 publishes a tag only after all of CI passes.

@@ -72,6 +72,16 @@ end
 function Report.Text() return reportText end
 function Report.Frame() return reportFrame end
 
+--- Pure: this character's profession switches in words (Config.ProfessionSwitches): "Tailoring 150 here,
+--- First Aid 5 off", or "no crafting profession".
+function Report.ProfessionsText(switches)
+    local parts = {}
+    for _, p in ipairs(switches or {}) do
+        parts[#parts + 1] = string.format("%s%s %s", tostring(p.name), p.rank and (" " .. p.rank) or "", tostring(p.mode))
+    end
+    return #parts > 0 and table.concat(parts, ", ") or "no crafting profession"
+end
+
 function Report.Build()
     local name, realm, faction = ns.Characters.Current()
     local v = ns.Bags.PrepareSettings(ns.Bags.Settings())
@@ -100,10 +110,8 @@ function Report.Build()
         "locked items (this character): " .. ns.Locks.Describe(),
         "pinned items (account): " .. ns.Pins.Describe(),
         string.format("pins here: %s; pin warning %s; profession materials here: %s", ns.Pins.ModeText(),
-            ns.Config.Flag("hidePinWarning") and "off" or "on",
-            type(MailworthyCharDB.settings) == "table" and MailworthyCharDB.settings.keepProfessionMats ~= nil
-                and (MailworthyCharDB.settings.keepProfessionMats and "kept (this character)" or "sold (this character)")
-                or "account setting"),
+            ns.Config.Flag("hidePinWarning") and "off" or "on", Report.ProfessionsText(ns.Config.ProfessionSwitches())),
+        "bank here / alt saved on rows (this character): " .. ns.BankWhere.Describe(),
         "last send: " .. tostring(ns.Mailer.Status() or "none this session"),
     }
     for _, entry in pairs(MailworthyDB.characters) do lines[#lines + 1] = "known character: " .. ns.Characters.Describe(entry) end

@@ -89,9 +89,10 @@ function BankAlt.Active()
 end
 
 --- Is there anything to draw at all? Every mode tags; a main that never sent tags its pinned items
---- (a pin always shows its BA / BH tag).
+--- (a pin always shows its BA / BH tag) and the items whose Here | Alt it saved (BankWhere.lua: the
+--- player's own choice, like a pin).
 function BankAlt.Wanted()
-    return ns.Features.On("bankAltTags") and (BankAlt.Active() or ns.Pins.Any())
+    return ns.Features.On("bankAltTags") and (BankAlt.Active() or ns.Pins.Any() or ns.BankWhere.Any())
 end
 
 --- Mailer: a send finished. Tag this main's bags from now on.
@@ -132,7 +133,9 @@ function BankAlt.Refresh()
             item.verdict = item.advice -- the bag tag's
             -- A main that never sent: its pinned items only (a pin always shows its tag).
             -- An Alt picked at the mailbox (Routes.ToBankAlt) keeps its tag too: the player chose it (Codex review).
-            if mode == nil and not (item.result and (item.result.pinned or item.result.altPick)) then
+            -- So does a side saved on its row (BankWhere.lua): Alt, or Here on a material its profession mails.
+            if mode == nil and not (item.result and (item.result.pinned or item.result.altPick
+                    or item.result.remembered)) then
                 item.advice, item.verdict = nil, nil
             end
             local tag = item.verdict and BankAlt.Tag(item.verdict)
@@ -308,6 +311,9 @@ local function tagText(verdict, item, settings)
             .. unpin
     elseif verdict == "b" and r.pinned then
         return "Bank it on your bank alt: you pinned it, so Send mails it there (Settings > Pinned items lists them)." .. unpin
+    elseif verdict == "b" and r.altPick and r.remembered then
+        return "Bank it on your bank alt: you set it to Alt on this character, so Send mails it there. "
+            .. "Its row at the mailbox or the bank switches it back to Here."
     elseif verdict == "b" and r.altPick then
         return "Bank it on your bank alt: you picked Alt at the mailbox, so Send mails it there this visit."
     elseif verdict == "b" then

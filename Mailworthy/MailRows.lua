@@ -1,12 +1,15 @@
 -- The mail window's two lists (MailWindow.lua): Mailing (icon, item, chip, gain) and Staying in your
--- bags (item, why), a pager each, and on a row a binding could take, its pick button.
+-- bags (item, why), a pager each, and on a row with somewhere else to go, its switch.
 --
--- A row is one button: a press locks the item (it stays in the bags) or unlocks it. The pick button
--- (Routes.Pick; operator, 2026-11-14) says where the item goes this mailbox visit, cycling Me (its
--- own verdict; "Here" on a bank-here row) -> Alt (a bank-here row: the bank alt; operator, 2026-11-21)
--- -> each friend binding that takes it -> each guild rule that takes it. Mouse: click
--- it. Controller: one D-pad stop per row (UX review U4): Square on the highlighted row moves its pick
--- on (UI.PadPick, PadKey "window" set); the pick button is not a D-pad stop of its own (Nav.Skip).
+-- A row is one button: a press locks the item (it stays in the bags) or unlocks it. The switch
+-- (operator, 2026-11-29, media/bank-dock-prototype.html: "a quick toggle ... to flip each item on Bank here
+-- or bank alt"; before, one button that cycled, 2026-11-14 and 2026-11-21) shows every place the item can
+-- go as a segment, the one it goes to now lit: Me (its own verdict; "Here" on a banked row), Alt (a banked
+-- row: the bank alt), each friend binding that takes it, each guild rule that takes it. Here and Alt are
+-- saved for this character (Routes.Choose, BankWhere.lua); a binding is picked for this visit (Routes.Pick).
+-- Mouse: click a segment. Controller: one D-pad stop per row (UX review U4): Square on the highlighted
+-- row moves the switch to the next segment (UI.PadPick, PadKey "window" set); the segments are not D-pad
+-- stops of their own (Nav.Skip).
 local _, ns = ...
 
 local UI = ns.MailWindow
@@ -178,24 +181,122 @@ function UI.RowLit(itemID)
     return false
 end
 
--- A row's pick moves on (its button by mouse, Square on the row by controller). Never during a send.
-local function cyclePick(row)
-    local item = row.item
-    if not item or ns.Mailer.Busy() or not UI.HasPick(item) then return false end
-    local nextState = ns.Routes.NextPick(item.pickState or ns.Routes.MINE, item.choices, item.alt)
+-- The switch: one segment per state, at most UI.SEGMENTS; with more states the last segment stands for
+-- the rest (the lit one of them, else the first), and pressing it while lit moves on among them.
+UI.SEGMENTS = 4
+local SEG_WIDTH = { Here = 38, Alt = 30, Me = 30, Friend = 46, Guild = 42 }
+local SEG_OTHER = 46 -- a payback's first name
+local PICK_WIDTH = 56 -- the room the single pick button took: a wider switch takes it from the row's text
+
+--- Pure: the states a row's switch shows, a segment each (none: no switch), and whether the last one
+--- stands for more than one state.
+function UI.SegmentStates(item)
+    local states = ns.Routes.PickStates(item.choices, item.alt)
+    if #states < 2 then return {}, false end
+    if #states <= UI.SEGMENTS then return states, false end
+    local shown = {}
+    for i = 1, UI.SEGMENTS - 1 do shown[i] = states[i] end
+    shown[UI.SEGMENTS] = states[UI.SEGMENTS]
+    for i = UI.SEGMENTS, #states do
+        if states[i] == item.pickState then shown[UI.SEGMENTS] = states[i] end
+    end
+    return shown, true
+end
+
+--- Pure: a state's name on its segment: "Here" / "Me", "Alt", "Friend", "Guild", a payback's name.
+function UI.SegmentText(item, state)
+    return ns.Routes.PickLabel(state, item.choices, item.bankRow ~= nil or item.bankHere == true)
+end
+
+-- An item's switch is set to `state` (a segment by mouse, Square on the row by controller): Here and Alt
+-- on a banked row are saved for this character, anything else is this visit's pick (Routes.Choose).
+-- `item` is the row's as it was pressed: saving redraws the lists, and the row may hold another by then.
+-- Never during a send.
+local function choose(item, state)
+    if not item or ns.Mailer.Busy() or not UI.HasPick(item) or state == nil then return false end
+    if state == (item.pickState or ns.Routes.MINE) then return false end
     ns.lastCommand = "Mailworthy pick"
     ns.Mailer.Dismiss() -- the list changes: the last run's receipt no longer describes it
-    ns.Routes.Pick(item.link, nextState)
-    ns.Log.Add("routes", "picked %s for %s", ns.Routes.PickLabel(nextState, item.choices, item.bankHere),
-        tostring(item.link))
+    local saved = ns.Routes.Choose(item, state, "Mailworthy window")
+    S.SetFlip(saved) -- the line under the lists: what was saved, the whole profession, Undo (MailFlip.lua)
+    ns.Log.Add("routes", "%s %s for %s", saved and "saved" or "picked", UI.SegmentText(item, state), tostring(item.link))
     UI.Refresh()
     return true
 end
 
---- The shown pick button of the row holding `itemID` (either list), or nil.
-function UI.PickFor(itemID)
-    for button, row in pairs(S.pickOf) do
-        if button:IsShown() and row.button:IsShown() and row.item and row.item.itemID == itemID then return button end
+-- The switch moves on to the next state (Square on the row). On a banked row the cycle passes Alt on
+-- its way to a friend or the guild: only the side it stops on stays saved, so the side it saved on the
+-- press before is put back as it was once it moves on to a binding.
+local passed -- { link, itemID, before }: what the last Square saved, and the entry it replaced
+-- Only within one stay at the window: a side saved on an earlier visit, or before a click, is the
+-- player's and is never put back (Codex review, 2026-11-29: it outlived the mailbox closing, so Square
+-- on the next visit dropped the Alt saved the visit before).
+function S.ForgetCycle() passed = nil end
+ns.On("MAIL_CLOSED", function() passed = nil end)
+local function cyclePick(item)
+    if not item or ns.Mailer.Busy() or not UI.HasPick(item) then return false end
+    local nextState = ns.Routes.NextPick(item.pickState or ns.Routes.MINE, item.choices, item.alt)
+    local banked = nextState == ns.Routes.MINE or nextState == ns.Routes.ALT
+    local was = passed
+    passed = nil
+    if was and was.link == item.link and item.bankRow and not banked then
+        ns.BankWhere.Restore(was.itemID, was.before)
+    end
+    local before = ns.BankWhere.Entry(item.itemID)
+    if not choose(item, nextState) then return false end
+    if item.bankRow and banked then passed = { link = item.link, itemID = item.itemID, before = before } end
+    return true
+end
+
+-- A segment pressed: its state; the last segment of a long switch, pressed while lit, moves on among
+-- the states it stands for.
+local function pressSegment(row, seg)
+    local item = row.item
+    if not item or not seg.state then return false end
+    passed = nil -- a click is a choice of its own: nothing Square saved before it is put back
+    if seg.more and seg.state == item.pickState then
+        local states = ns.Routes.PickStates(item.choices, item.alt)
+        for i = UI.SEGMENTS, #states do
+            if states[i] == seg.state then
+                return choose(item, states[i < #states and i + 1 or UI.SEGMENTS])
+            end
+        end
+    end
+    return choose(item, seg.state)
+end
+
+--- The shown segment of the row holding `itemID` (either list) for `state`; without `state`, the one a
+--- press moves the switch on to (the next state: what the single pick button did). Nil when there is none.
+function UI.PickFor(itemID, state)
+    for _, rows in ipairs({ S.mailRows, S.stayRows }) do
+        for _, row in ipairs(rows) do
+            local item = row.item
+            if row.button:IsShown() and item and item.itemID == itemID and UI.HasPick(item) then
+                local want = state or ns.Routes.NextPick(item.pickState or ns.Routes.MINE, item.choices, item.alt)
+                local last
+                for _, seg in ipairs(row.segs or {}) do
+                    if seg.button:IsShown() then
+                        if seg.state == want then return seg.button end
+                        last = seg
+                    end
+                end
+                if last and last.more then return last.button end
+            end
+        end
+    end
+    return nil
+end
+
+--- The lit segment's text on the row holding `itemID` ("Here", "Alt", "Guild"), or nil (specs, the report).
+function UI.PickText(itemID)
+    for _, rows in ipairs({ S.mailRows, S.stayRows }) do
+        for _, row in ipairs(rows) do
+            if row.button:IsShown() and row.item and row.item.itemID == itemID then
+                for _, seg in ipairs(row.segs or {}) do
+                    if seg.button:IsShown() and W.IsToggled(seg.button) then return seg.button:GetText() end
+                end
+            end
+        end
     end
     return nil
 end
@@ -255,36 +356,54 @@ function UI.PadPick()
     local row = S.rowOf[ns.Nav.Current()]
     if not (row and row.item and S.frame and S.frame:IsVisible()) then return false end
     local link = row.item.link
-    if not cyclePick(row) then return false end
+    if not cyclePick(row.item) then return false end
     local now = rowShowing(link)
     if now and now:IsVisible() then ns.Nav.Select(now) end
     return true
 end
 
-local function pickButton(row, parent, name, height)
-    row.pick = W.Button(parent, "Me", 56, function() cyclePick(row) end, name)
-    row.pick:SetHeight(height)
-    row.pick:SetScript("OnEnter", function() S.showPickTip(row) end)
-    row.pick:SetScript("OnLeave", function()
-        if type(GameTooltip) == "table" and GameTooltip:GetOwner() == row.pick then GameTooltip:Hide() end
-    end)
-    row.pick:Hide()
-    -- One D-pad stop per row: Square picks on the row (switch padPick; off, the button is a stop again).
-    if ns.Features.On("padPick") then ns.Nav.Skip(row.pick) end
-    S.pickOf[row.pick] = row
+-- A row's segments, created at login (hidden): `name`, then `name` .. "S2", "S3", "S4".
+local function createSwitch(row, parent, name, height)
+    row.segs = {}
+    for j = 1, UI.SEGMENTS do
+        local seg = {}
+        seg.button = W.Button(parent, "Me", SEG_WIDTH.Me, function() pressSegment(row, seg) end, name .. (j > 1 and ("S" .. j) or ""))
+        seg.button:SetHeight(height)
+        seg.button:SetScript("OnEnter", function() S.showPickTip(row, seg.button) end)
+        seg.button:SetScript("OnLeave", function()
+            if type(GameTooltip) == "table" and GameTooltip:GetOwner() == seg.button then GameTooltip:Hide() end
+        end)
+        seg.button:Hide()
+        -- One D-pad stop per row: Square moves the switch (switch padPick; off, each segment is a stop).
+        if ns.Features.On("padPick") then ns.Nav.Skip(seg.button) end
+        S.pickOf[seg.button] = row
+        row.segs[j] = seg
+    end
 end
 
---- A row's pick button for its item: shown when a binding could take it, or the bank alt a bank-here
---- item (Alt), named for its state, lit when the player picked it.
-local function fillPick(row, item)
-    if not row.pick then return end
-    if not UI.HasPick(item) then
-        row.pick:Hide()
-        return
+--- A row's switch for its item: a segment per place it can go (a binding that could take it; the bank
+--- alt, a banked row), the one it goes to now lit. `place(button, x, width)`: put a segment `x` from the
+--- switch's left edge. Returns the switch's width (0: no switch).
+local function fillSwitch(row, item, place)
+    local states, more = UI.SegmentStates(item)
+    local x = 0
+    for j, seg in ipairs(row.segs or {}) do
+        local state = states[j]
+        seg.state, seg.more = state, state ~= nil and more and j == UI.SEGMENTS or nil
+        if state then
+            local text = UI.SegmentText(item, state)
+            local width = SEG_WIDTH[text] or SEG_OTHER
+            seg.button:SetWidth(width)
+            seg.button:SetText(text .. (seg.more and "+" or ""))
+            W.SetToggled(seg.button, state == (item.pickState or ns.Routes.MINE))
+            place(seg.button, x, width)
+            seg.button:Show()
+            x = x + width
+        else
+            seg.button:Hide()
+        end
     end
-    row.pick:SetText(ns.Routes.PickLabel(item.pickState, item.choices, item.bankHere))
-    W.SetToggled(row.pick, item.result and item.result.picked == true)
-    row.pick:Show()
+    return x
 end
 
 local function createMailRows()
@@ -311,8 +430,7 @@ local function createMailRows()
         b:SetScript("OnClick", function() toggleLock(row) end)
         b:SetScript("OnEnter", function() S.showTooltip(row) end)
         b:SetScript("OnLeave", function() S.leaveRow(row) end)
-        pickButton(row, b, "MailworthyMailPick" .. i, 18)
-        row.pick:SetPoint("LEFT", 340, 0)
+        createSwitch(row, b, "MailworthyMailPick" .. i, 18)
         b:Hide()
         S.rowOf[b] = row
         S.mailRows[i] = row
@@ -338,8 +456,7 @@ local function createStayRows()
         b:SetScript("OnClick", function() toggleLock(row) end)
         b:SetScript("OnEnter", function() S.showTooltip(row) end)
         b:SetScript("OnLeave", function() S.leaveRow(row) end)
-        pickButton(row, b, "MailworthyStayPick" .. i, 16)
-        row.pick:SetPoint("RIGHT", -4, 0)
+        createSwitch(row, b, "MailworthyStayPick" .. i, 16)
         b:Hide()
         row.staying = true
         S.rowOf[b] = row
@@ -411,7 +528,18 @@ local function fillMailRow(row, item)
     row.chip:SetText(to and ((route == "payback" and "PB back to " or route == "return" and "back to " or "to ") .. to) or chip[1])
     row.chipBg:SetColorTexture(chip[2], chip[3], chip[4], 0.9)
     row.gain:SetText(item.result.gain and ("+" .. S.money(item.result.gain)) or "")
-    fillPick(row, item)
+    -- The switch sits where the pick button did, left of the gain; one wider than that button takes
+    -- its room from the item's name and moves the chip with it.
+    local states = UI.SegmentStates(item)
+    local total = 0
+    for _, state in ipairs(states) do total = total + (SEG_WIDTH[UI.SegmentText(item, state)] or SEG_OTHER) end
+    local extra = math.max(0, total - PICK_WIDTH)
+    row.name:SetWidth(200 - extra)
+    row.chipBg:SetPoint("LEFT", 250 - extra, 0)
+    fillSwitch(row, item, function(button, x)
+        button:ClearAllPoints()
+        button:SetPoint("LEFT", row.button, "LEFT", 340 - extra + x, 0)
+    end)
 end
 
 local function fillStayRow(row, item)
@@ -419,7 +547,14 @@ local function fillStayRow(row, item)
     local reason = UI.StayText(item.result)
     if ns.Valuation.Is(item.result, ns.Valuation.K.locked) then reason = UI.LOCKED_COLOR .. reason .. "|r" end
     row.reason:SetText(reason)
-    fillPick(row, item)
+    local states = UI.SegmentStates(item)
+    local total = 0
+    for _, state in ipairs(states) do total = total + (SEG_WIDTH[UI.SegmentText(item, state)] or SEG_OTHER) end
+    row.reason:SetWidth(186 - math.max(0, total - PICK_WIDTH))
+    fillSwitch(row, item, function(button, x, width)
+        button:ClearAllPoints()
+        button:SetPoint("RIGHT", row.button, "RIGHT", -4 - (total - x) + width, 0)
+    end)
 end
 
 local function pageLabel(button, list, rows)

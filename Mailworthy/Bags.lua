@@ -225,9 +225,11 @@ function Bags.ProfessionKeep(link, itemID)
     local item = { link = link, itemID = itemID }
     item.classID, item.subclassID = ns.Prices.ClassID(link)
     local profession = ns.Valuation.ProfessionKeep(item, s)
-    if profession or not s.keepProfessionMats then return profession end
-    local skill = ns.ClassSkills.SKILLS[ns.ClassSkills.Of(itemID) or ""]
-    return skill and skill.class == ns.Classes.Mine() and skill.name or nil
+    if profession then return profession end
+    local id = ns.ClassSkills.Of(itemID)
+    local skill = ns.ClassSkills.SKILLS[id or ""]
+    if not skill or ns.Valuation.ProfessionMode(s, id) == "off" then return nil end
+    return skill.class == ns.Classes.Mine() and skill.name or nil
 end
 
 --- The one settings builder for a scan (Bags.Evaluate), and for what reads the same settings (the
@@ -350,7 +352,7 @@ local function scanContext(settings)
     -- "Keep my professions' materials") or with a binding for that class (it takes them).
     for _, id in ipairs(ns.ClassSkills.ORDER) do
         local class = ns.ClassSkills.SKILLS[id].class
-        local wanted = class == ctx.mine and settings.keepProfessionMats
+        local wanted = class == ctx.mine and ns.Valuation.ProfessionMode(settings, id) ~= "off"
         for _, r in ipairs(routes) do wanted = wanted or r.class == class end
         if wanted then
             ctx.skills = ctx.skills or {}
@@ -369,6 +371,8 @@ end
 local function gatherFacts(item, ctx)
     item.locked = ns.Locks.IsItemLocked(item.itemID)
     item.pin = ns.Pins.Effective(item.itemID)
+    -- Here or on the alt, as the player saved it for this character (BankWhere.lua): read by `decide`.
+    item.where = ns.BankWhere.Get(item.itemID)
     if ctx.classRoutes then item.classes, item.myClass = ns.Classes.Of(item.itemID), ctx.mine end
     -- A lockbox or a Comprehension scroll (ClassSkills.lua), and whether this character's own class levels on it.
     -- A lockbox already unlocked trains nobody (ClassSkills.Count: each slot's own tooltip, read once
@@ -377,7 +381,7 @@ local function gatherFacts(item, ctx)
     -- one (Codex review, 2026-11-20): a binding takes a kind only while every one of its boxes is known
     -- to be locked (nothing unlocked goes to a friend, whatever slot it sits in at Send), and a rogue
     -- keeps it while any is locked or can't be told (no locked box leaves a rogue's bags).
-    item.classSkill, item.ownSkill = nil, nil
+    item.classSkill, item.ownSkill, item.ownSkillKey = nil, nil, nil
     local skill = ctx.skills and ns.ClassSkills.Of(item.itemID) or nil
     if skill and ctx.skills[skill] then
         local n = { locked = 1, opened = 0, unknown = 0 }
@@ -388,7 +392,7 @@ local function gatherFacts(item, ctx)
         end
         if n.locked > 0 and n.opened == 0 and n.unknown == 0 then item.classSkill = skill end
         if n.locked + n.unknown > 0 and ns.ClassSkills.SKILLS[skill].class == ctx.mine then
-            item.ownSkill = ns.ClassSkills.SKILLS[skill].name
+            item.ownSkill, item.ownSkillKey = ns.ClassSkills.SKILLS[skill].name, skill
         end
     end
     item.questFor = ns.Quests.For(item.link)
@@ -413,6 +417,12 @@ end
 local function decide(item, ctx)
     local settings, routes, price = ctx.settings, ctx.routes, item.price
     local own = ns.Valuation.Evaluate(item, price, settings)
+    -- A banked row (Routes.BankBase): where its own rule banks it, here or on the alt. The side the
+    -- player saved for this character (BankWhere.lua, `item.where`) is applied below, through the checks
+    -- the visit's pick goes through. A saved Here on a material its profession sends to the bank alt is
+    -- the item's own rule now (BH): bindings leave it (me first) and its Alt goes back to the profession's.
+    local base = ns.Routes.BankBase(own)
+    if base == ns.Routes.ALT and item.where == ns.Routes.HERE then own = ns.Routes.ToBankHere(item, settings, price) end
     local diverted, capped, past, beaten = ns.Routes.Divert(item, own, price, settings, routes)
     local result = diverted
     if not diverted then
@@ -437,13 +447,26 @@ local function decide(item, ctx)
     local alt = ns.Routes.AltOffered(item, own, price, settings, routes)
     local pickState = result.key or ns.Routes.MINE
     local pick = (#choices > 0 or alt) and ns.Routes.Picked(item.link) or nil
+    -- A pick of a binding that is gone (removed, or it no longer takes the item) is no pick: it changes
+    -- nothing, and it mustn't hold back the saved side below (Codex review, 2026-11-29).
+    if pick and pick ~= ns.Routes.MINE and pick ~= ns.Routes.ALT then
+        local found = false
+        for _, r in ipairs(choices) do found = found or r.key == pick end
+        if not found then pick = nil end
+    end
+    -- The saved Alt on a bank-here row: after the visit's pick, and only while Alt is offered.
+    local remembered = false
+    if pick == nil and alt and base == ns.Routes.HERE and item.where == ns.Routes.ALT then
+        pick, remembered = ns.Routes.ALT, true
+    end
     if pick == ns.Routes.MINE and moved then
         result, pickState = copy(own), pick
         result.picked = true
     elseif pick == ns.Routes.ALT then
         if alt then
             result, pickState = ns.Routes.ToBankAlt(item, settings, price), pick
-            result.picked = true
+            result.picked, result.remembered = true, remembered or nil
+            if remembered then result.reason = "bank: you set it to Alt" end
         end
     elseif pick and pick ~= ns.Routes.MINE and pick ~= result.key then
         for _, r in ipairs(choices) do
@@ -457,7 +480,13 @@ local function decide(item, ctx)
             end
         end
     end
-    return { own = own, result = result, choices = choices, pickState = pickState, bankHere = bankHere, alt = alt }
+    -- A material its profession sends to the bank alt: its own rule is the row's Alt, with Here beside it.
+    if base == ns.Routes.ALT then
+        alt = true
+        if result.craftBank and pickState == ns.Routes.MINE then pickState = ns.Routes.ALT end
+    end
+    return { own = own, result = result, choices = choices, pickState = pickState, bankHere = bankHere, alt = alt,
+        bankRow = base, bankFor = base and own.neededID and { id = own.neededID, name = own.neededBy } or nil }
 end
 
 --- No bank alt, or skipped this visit (settings.hold): its share stays (bindings and returns still go).
@@ -472,6 +501,7 @@ local function value(item, ctx)
     local d = decide(item, ctx)
     item.result, item.choices, item.pickState = d.result, d.choices, d.pickState
     item.bankHere, item.alt = d.bankHere or nil, d.alt or nil
+    item.bankRow, item.bankFor = d.bankRow, d.bankFor
     holdShare(item, ctx.settings)
     Bags.ApplySendSwitches(item, ctx.settings, ctx.priced)
 end
@@ -491,6 +521,7 @@ local function splitReturns(item, owed, settings)
     for i, p in ipairs(split) do
         parts[i] = Bags.Part(item, p.slots, ns.Returns.Result(p.to, #p.slots, settings))
         parts[i].choices, parts[i].pickState, parts[i].bankHere, parts[i].alt = {}, nil, nil, nil
+        parts[i].bankRow, parts[i].bankFor = nil, nil
     end
     return parts, rest
 end
@@ -749,12 +780,24 @@ function Bags.OutgrownText(professions)
     return table.concat(parts, "; ")
 end
 
---- "kept for Tailoring 130, Enchanting 90" / "kept (no crafting profession here)" / "mailed".
+--- "kept for Tailoring 130, Enchanting 90" / "kept (no crafting profession here)" / "mailed"; with the
+--- switches apart (Valuation.ProfessionMode), a part for each: "kept for Tailoring 130; banked on your
+--- bank alt for Enchanting 90; First Aid 5 off (mailed)".
 function Bags.ProfessionMatsText(settings)
-    if not settings.keepProfessionMats then return "mailed" end
-    local crafting = Bags.CraftingText(settings.professions)
-    local kept = settings.matsToBankAlt and "banked on your bank alt for " or "kept for "
-    local text = crafting ~= "" and (kept .. crafting) or "kept (no crafting profession here)"
+    local here = Bags.CraftingText(ns.Valuation.ProfessionsOn(settings, "here"))
+    local alt = Bags.CraftingText(ns.Valuation.ProfessionsOn(settings, "alt"))
+    local off = Bags.CraftingText(ns.Valuation.ProfessionsOn(settings, "off"))
+    local text
+    if here == "" and alt == "" then
+        if off ~= "" or not settings.keepProfessionMats then return "mailed" end
+        text = "kept (no crafting profession here)"
+    else
+        local parts = {}
+        if here ~= "" then parts[#parts + 1] = "kept for " .. here end
+        if alt ~= "" then parts[#parts + 1] = "banked on your bank alt for " .. alt end
+        if off ~= "" then parts[#parts + 1] = off .. " off (mailed)" end
+        text = table.concat(parts, "; ")
+    end
     local past = settings.tiers ~= false and Bags.OutgrownText(settings.professions) or ""
     if past ~= "" then text = text .. "; " .. past .. " (mailed)" end
     local names = ns.Valuation.CraftingProfessions(settings.professions)

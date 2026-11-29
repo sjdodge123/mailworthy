@@ -46,6 +46,8 @@ describe("window views", function()
     end)
 
     it("settings: Choose... opens the picker, a pick returns to the settings; each view reaches only its own buttons", function()
+        -- a crafting profession, so its Here / Alt / Off switch shows on the Mailing tab
+        WowStub.state.professions[2] = { index = 9, name = "Enchanting", rank = 1, maxRank = 75, skillLine = 333 }
         ns.SettingsUI.Show()
         assert.equal("main", ns.SettingsUI.View(), "a bank alt is optional: the settings first")
         _G.MailworthySettingsChange:Click()
@@ -67,8 +69,8 @@ describe("window views", function()
         -- Two views since the UX review (U2): Mailing, then Bags and more.
         assert.equal("mailing", ns.SettingsUI.Tab())
         for _, name in ipairs({ "TabMailing", "TabMore", "Routing", "Change", "AmountUp", "AmountDown", "PercentUp", "PercentDown",
-            "Duration1", "Duration3", "Disenchant", "Mats", "Gather", "SendAuction", "SendDisenchant", "SendBank",
-            "SendVendor", "Done" }) do
+            "Duration1", "Duration3", "Disenchant", "Prof1Here", "Prof1Alt", "Prof1Off", "Gather", "SendAuction",
+            "SendDisenchant", "SendBank", "SendVendor", "Done" }) do
             assert.truthy(r["MailworthySettings" .. name], "Mailing reaches " .. name)
         end
         for _, name in ipairs({ "Tags", "Glow", "Locks", "Summary", "Minimap", "Report" }) do
@@ -107,7 +109,11 @@ describe("window views", function()
         press(_G.MailworthySettingsTabMailing)
         r = reachable()
         for _, name in ipairs(ns.SettingsUI.Views().Buttons("mailing")) do
-            assert.truthy(r[name], "Mailing: " .. name .. " can't be reached")
+            if _G[name]:IsVisible() then
+                assert.truthy(r[name], "Mailing: " .. name .. " can't be reached")
+            else -- only the switches of professions this character doesn't have are hidden (it has one)
+                assert.truthy(name:find("^MailworthySettingsProf[2-5]"), "Mailing: " .. name .. " is hidden")
+            end
         end
 
         press(_G.MailworthySettingsChange)

@@ -142,6 +142,69 @@ function Valuation.Uses(p, item)
     return item.classID == Valuation.TRADE_GOODS and p.subclasses[item.subclassID] == true
 end
 
+-- A switch per profession, per character (operator, 2026-11-29: "i'll have first aid level 5 with no
+-- intention of actually leveling first aid on that character but it keeps telling me to bank here";
+-- media/bank-dock-prototype.html, pick 3A: it replaces the all-or-nothing "Profession materials" button):
+--   here  its materials stay, to bank on this character (BH)
+--   alt   they are mailed to the bank alt to hold (BA)
+--   off   not leveling it: they are valued like anything else
+-- `settings.professionModes[key]` (Config: MailworthyCharDB.professionModes), `key` a crafting profession's
+-- skill line ID or a class skill's id (ClassSkills: "lockpicking"; here or off, it is used from the bags).
+-- A profession the player hasn't set follows what the old button saved (keepProfessionMats,
+-- matsToBankAlt), so nothing changes on an older build's settings until a switch is pressed.
+Valuation.MODE_HERE, Valuation.MODE_ALT, Valuation.MODE_OFF = "here", "alt", "off"
+Valuation.MODES = { "here", "alt", "off" }
+
+--- Pure: this character's switch for a profession: "here" / "alt" / "off".
+function Valuation.ProfessionMode(settings, key)
+    if type(settings) ~= "table" then return "off" end
+    local saved = type(settings.professionModes) == "table" and settings.professionModes[tonumber(key) or key] or nil
+    if saved == "here" or saved == "alt" or saved == "off" then return saved end
+    if not settings.keepProfessionMats then return "off" end
+    return settings.matsToBankAlt and "alt" or "here"
+end
+
+--- Pure: the entries of `settings.professions` whose switch is `mode`; without `mode`, every one that
+--- isn't off (a list for Valuation.NeededBy).
+function Valuation.ProfessionsOn(settings, mode)
+    local list = {}
+    for _, p in ipairs(type(settings) == "table" and type(settings.professions) == "table" and settings.professions or {}) do
+        local now = Valuation.ProfessionMode(settings, tonumber(type(p) == "table" and p.skillLine or p))
+        if (mode == nil and now ~= "off") or now == mode then list[#list + 1] = p end
+    end
+    return list
+end
+
+--- Pure: a crafting profession's skill line ID from its name (a verdict's `neededBy`), or nil.
+function Valuation.ProfessionID(name)
+    for id, p in pairs(Valuation.PROFESSION_MATS) do
+        if p.name == name then return id end
+    end
+    return nil
+end
+
+--- Pure: a copy of `settings` in which no profession keeps anything (a row's Alt: Routes.ToBankAlt).
+function Valuation.WithoutProfessions(settings)
+    local s = {}
+    for k, v in pairs(settings or Valuation.DEFAULTS) do s[k] = v end
+    s.keepProfessionMats, s.professionModes = false, nil
+    return s
+end
+
+--- Pure: a copy of `settings` in which every profession on Alt is on Here (a row's saved Here on a
+--- material its profession sends to the bank alt: Routes.ToBankHere). One that is off stays off.
+function Valuation.AltAsHere(settings)
+    local s, modes = {}, {}
+    for k, v in pairs(settings or Valuation.DEFAULTS) do s[k] = v end
+    for k, v in pairs(type(s.professionModes) == "table" and s.professionModes or {}) do modes[k] = v end
+    for _, p in ipairs(type(s.professions) == "table" and s.professions or {}) do
+        local id = tonumber(type(p) == "table" and p.skillLine or p)
+        if id and Valuation.ProfessionMode(settings, id) == "alt" then modes[id] = "here" end
+    end
+    s.professionModes = modes
+    return s
+end
+
 --- Pure: the name of this character's crafting profession that uses the item, or nil.
 --- A profession whose skill (`rank` in a { skillLine, rank } entry) is past the item
 --- (Tiers: Linen Cloth is done for First Aid at 80) doesn't count, unless `tiers` is
@@ -576,16 +639,37 @@ Valuation.PIN_HERE = "here"
 Valuation.PIN_VENDOR = "vendor"
 
 --- Pure: the crafting profession of this character that uses the item and keeps it (the keep
---- below), or nil; with the rest of Valuation.NeededBy's returns.
+--- below), or nil; with the rest of Valuation.NeededBy's returns, then that profession's switch
+--- ("here" / "alt": Valuation.ProfessionMode). The professions kept here first: with two that use it,
+--- it stays while the one kept here does. One that is off never keeps it.
 local function professionKeep(item, settings)
-    if not settings.keepProfessionMats then return nil end
-    local profession, outgrown, untilSkill, convert, window, skillNow = Valuation.NeededBy(item, settings.professions,
-        settings.tiers, settings.priceOf)
-    -- "Sell what I gather": what a gathering profession brought in is valued like anything else.
-    if profession and settings.sellGathered and Valuation.GatheredBy(item, settings.professions) then profession = nil end
-    return profession, outgrown, untilSkill, convert, window, skillNow
+    local past
+    for _, mode in ipairs({ "here", "alt" }) do
+        local list = Valuation.ProfessionsOn(settings, mode)
+        if #list > 0 then
+            local profession, outgrown, untilSkill, convert, window, skillNow = Valuation.NeededBy(item, list,
+                settings.tiers, settings.priceOf)
+            -- "Sell what I gather": what a gathering profession brought in is valued like anything else.
+            if profession and settings.sellGathered and Valuation.GatheredBy(item, settings.professions) then profession = nil end
+            if profession then return profession, outgrown, untilSkill, convert, window, skillNow, mode end
+            past = past or outgrown
+        end
+    end
+    return nil, past
 end
 Valuation.ProfessionKeep = professionKeep
+
+--- Pure: the profession that keeps the item on this character (its switch on Here), or nil.
+local function keptHere(item, settings)
+    local profession, _, _, _, _, _, mode = professionKeep(item, settings)
+    return mode == "here" and profession or nil
+end
+
+--- Pure: this character's class skill (`item.ownSkill`: a rogue's lockbox, a mage's scroll) keeps the
+--- item: its switch isn't off (`item.ownSkillKey`, ClassSkills' id; without one, the old setting).
+local function ownSkillKept(item, settings)
+    return item.ownSkill ~= nil and Valuation.ProfessionMode(settings, item.ownSkillKey) ~= "off"
+end
 
 --- item: { link, itemID, count, stacks, quality, classID, vendor (copper per unit; nil = not
 ---   loaded yet), bound, quest, conjured (Conjured.Is), ownSkill / classSkill (this character's class
@@ -659,33 +743,33 @@ function Valuation.Evaluate(item, price, settings)
         -- window and the tooltip say so (and PinWarning offers a way out).
         return { action = "mail", route = "bank", listRoute = "common", reason = "bank: you pinned it", pinned = true,
             -- With "on my bank alt" the materials go there anyway: no conflict to report.
-            pinConflict = (not settings.matsToBankAlt and (professionKeep(item, settings)))
-                or (settings.keepProfessionMats and item.ownSkill) or nil,
+            pinConflict = keptHere(item, settings) or (ownSkillKept(item, settings) and item.ownSkill) or nil,
             vendor = (item.vendor or 0) * (item.count or 1), postage = (settings.postage or 0) * (item.stacks or 1) }
     end
-    local profession, _, untilSkill, convert, window, skillNow = professionKeep(item, settings)
+    local profession, _, untilSkill, convert, window, skillNow, mode = professionKeep(item, settings)
     if profession then
+        local neededID = Valuation.ProfessionID(profession)
         -- "On my bank alt" (shindo107's feat/craft-mats-to-alt): mailed there and banked (BA), not kept
         -- here. Never one to convert (that is crafted now, here), never before the item's data or with a
         -- failed price call, and without a price source only what the rule mails then: white items and
         -- staples.
-        if settings.matsToBankAlt and not convert and item.vendor ~= nil
+        if mode == "alt" and not convert and item.vendor ~= nil
             and not (type(price) == "table" and price.failed)
             and (price ~= nil or item.quality == 1 or ((item.quality or 0) >= 1 and Valuation.IsStaple(item))) then
             return { action = "mail", route = "bank", listRoute = "common", craftBank = true,
                 reason = "bank: your " .. profession .. " needs it", untilSkill = untilSkill, skillNow = skillNow,
-                window = window, neededBy = profession, vendor = item.vendor * (item.count or 1),
+                window = window, neededBy = profession, neededID = neededID, vendor = item.vendor * (item.count or 1),
                 postage = (settings.postage or 0) * (item.stacks or 1) }
         end
         return keep(K.profession, { untilSkill = untilSkill, skillNow = skillNow, convert = convert,
-            window = window, neededBy = profession }, profession)
+            window = window, neededBy = profession, neededID = neededID }, profession)
     end
     -- This character's class has a skill of its own that levels on the item (item.ownSkill, set by
     -- Bags from ClassSkills.lua: a rogue's locked lockbox "Lockpicking", a mage's scroll
     -- "Comprehension"): it stays like a profession's material (operator, 2026-11-20: "Yes, they
     -- stay"), in the bags even with "on my bank alt" (it is picked or read here). Me first: no binding
     -- takes it (Routes.Divert), the row's pick and a bank pin still do.
-    if settings.keepProfessionMats and item.ownSkill then
+    if ownSkillKept(item, settings) then
         -- Item data first: an item whose data hasn't loaded is a hard keep, so no pick and no Return to
         -- sender takes it from this keep (Codex review, 2026-11-20).
         if item.vendor == nil then return keep(K.notLoaded) end
@@ -705,8 +789,9 @@ function Valuation.Evaluate(item, price, settings)
         return keep(K.deHere, { vendor = r.vendor, ahUnit = r.ahUnit, gain = r.gain, deHere = true,
             neededBy = "Enchanting", was = { action = r.action, route = r.route, reason = r.reason, kind = r.kind } })
     end
-    if settings.keepProfessionMats and not Valuation.Is(r, K.notLoaded) then
-        local _, outgrown = Valuation.NeededBy(item, settings.professions, settings.tiers, settings.priceOf)
+    local kept = Valuation.ProfessionsOn(settings)
+    if #kept > 0 and not Valuation.Is(r, K.notLoaded) then
+        local _, outgrown = Valuation.NeededBy(item, kept, settings.tiers, settings.priceOf)
         r.outgrown = outgrown -- "your First Aid (80) is past it", in the workings
     end
     return r
@@ -723,7 +808,7 @@ Valuation.DEFAULT_CAP = 1000
 --- bindings' 10s, Valuation.DEFAULT_CAP), its worth the higher of its current auction and vendor price.
 function Valuation.DisenchantsHere(item, price, settings)
     settings = settings or Valuation.DEFAULTS
-    if not settings.keepProfessionMats then return false end
+    if Valuation.ProfessionMode(settings, Valuation.ENCHANTING) == "off" then return false end
     if not ((item.quality == 2 or item.quality == 3) and Valuation.CanDisenchant(item)) then return false end
     local enchanter = false
     for _, p in ipairs(type(settings.professions) == "table" and settings.professions or {}) do
