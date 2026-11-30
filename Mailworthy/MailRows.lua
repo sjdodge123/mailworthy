@@ -199,7 +199,18 @@ local SEG_WIDTH = { Here = 44, Alt = 36, Me = 34, Friend = 52, Guild = 48 }
 local SEG_OTHER = 52 -- a payback's first name
 local SWITCH_ROOM = 110 -- a Mailing row's room for its switch, left of the gain: a wider one takes it from the name
 local NAME_WIDTH, CHIP_WIDTH = 240, 100 -- a Mailing row's item name and its chip
+local NAME_MIN = 60 -- the least the name keeps when a wide switch and a long chip take its room
+local GAIN_WIDTH = 90 -- the room a Mailing row's gain has right of the switch ("+1g 84s 24c")
 local STAY_NAME, STAY_REASON = 220, 236 -- a Staying row's item name, and where its reason starts
+
+--- Pure: a Mailing row's chip and name widths: the chip as wide as its text needs (`wanted`), never under
+--- CHIP_WIDTH, taking the room from the name, which gives `switchExtra` to the switch first and never
+--- goes under NAME_MIN. Returns chipWidth, nameWidth.
+function UI.ChipRoom(wanted, switchExtra)
+    local spare = math.max(0, NAME_WIDTH - NAME_MIN - (switchExtra or 0))
+    local chipExtra = math.min(spare, math.max(0, (wanted or 0) - CHIP_WIDTH))
+    return CHIP_WIDTH + chipExtra, NAME_WIDTH - (switchExtra or 0) - chipExtra
+end
 
 --- Pure: the states a row's switch shows, a segment each (none: no switch), and whether the last one
 --- stands for more than one state.
@@ -551,15 +562,19 @@ local function fillMailRow(row, item)
     row.chip:SetText(to and ((route == "payback" and "PB back to " or route == "return" and "back to " or "to ") .. to) or chip[1])
     row.chipBg:SetColorTexture(chip[2], chip[3], chip[4], 0.9)
     row.gain:SetText(UI.GainText(item.result))
-    -- The chip is as wide as its text needs ("PB back to <name>" ran past it), never under the default.
-    local chipWidth = math.max(CHIP_WIDTH, (W.LabelWidth(row.chip) or 0) + 12)
-    row.chipBg:SetWidth(chipWidth)
-    -- The switch sits left of the gain; what a wide one (or a wide chip) needs past its room comes off
-    -- the item's name, and the chip moves with it.
+    -- The switch sits left of the gain; what a wide one needs past its room comes off the item's name,
+    -- and so does what the chip's text needs past its own ("PB back to <name>" ran past it). The name
+    -- keeps NAME_MIN: the chip grows only by what is left of the name's room, and starts where the name
+    -- ends (Codex review, 2026-11-30: a wide switch and a long chip slid the chip over the name and icon).
     local total = fillSwitch(row, item)
-    local extra = math.max(0, total - SWITCH_ROOM) + (chipWidth - CHIP_WIDTH)
-    row.name:SetWidth(math.max(60, NAME_WIDTH - extra))
-    local chipX = 40 + NAME_WIDTH + 10 - extra
+    local spare = NAME_WIDTH - NAME_MIN
+    -- A gain wider than the usual ("up to +23s 25c", a long shot's) leaves the switch that much less room.
+    local room = SWITCH_ROOM - math.max(0, (W.LabelWidth(row.gain) or 0) - GAIN_WIDTH)
+    local switchExtra = total > 0 and math.min(spare, math.max(0, total - room)) or 0
+    local chipWidth, nameWidth = UI.ChipRoom((W.LabelWidth(row.chip) or 0) + 12, switchExtra)
+    row.chipBg:SetWidth(chipWidth)
+    row.name:SetWidth(nameWidth)
+    local chipX = 40 + nameWidth + 10
     row.chipBg:SetPoint("LEFT", chipX, 0)
     placeSwitch(row, "LEFT", chipX + chipWidth + 10)
 end

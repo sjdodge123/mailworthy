@@ -182,6 +182,14 @@ function S.FillBags(ctx)
     if UI.CanToggleBags(ctx.pad) then S.bagsButton:Show() else S.bagsButton:Hide() end
 end
 
+-- Mouse to controller, or back, with the window open: the button follows at once (Codex review,
+-- 2026-11-30: it stayed, an inert D-pad stop, until the next redraw; and stayed hidden the other way).
+ns.On("INPUT_DEVICE_INTERFACE_TRANSITION", function()
+    if not (S.frame and S.bagsButton) then return end
+    S.FillBags({ pad = ns.MailButton.GamepadUI() })
+    if S.frame:IsShown() then ns.Nav.Revalidate() end
+end)
+
 --- The Send button for a scan: its text and whether it can be pressed (UI.SendState). On the Inbox:
 --- mail goes out from the Send Mail tab only, and we never switch tabs ourselves
 --- (MailFrameTab_OnClick taints the controller UI). Send is greyed out there and names the
