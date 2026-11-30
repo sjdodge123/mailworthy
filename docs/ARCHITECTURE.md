@@ -138,6 +138,31 @@ function. Specs: the module's own spec first; `critical_path` = `spec/critical_p
 | `AuctionatorTags.lua` | Tags on Auctionator's Selling tab item buttons | `AuctionatorTags.Install`, `OnSetItemInfo`, `RefreshAll` | auctionator_tags |
 | `Report.lua` | `/mw report`; the shared copy box (`/mw scan`, ledger export); AH invoice cut | `Report.Open`, `Build`, `Show(text, heading)` | report |
 
+### 3.1 Building and changing a window
+
+The rules are in AGENTS.md "Windows and labels"; this is where each one lives in the code.
+
+| Need | Use | Where it is used |
+|---|---|---|
+| A window (title, sub line, legend, Done, placed beside its opener) | `Widgets.Shell` | Settings, Mail routing, Setup, the bank dock, the vendor window, the pin warning, the bank alt summary |
+| A paged list of rows with an empty line and a bottom row | `Widgets.ListWindow` | Locked items, Pinned items, Mail ledger |
+| One window, several views | `Widgets.Views` | Settings, Mail routing, Setup |
+| A button whose text fits whatever the font | `Widgets.Button` (after each `SetText`, `Widgets.Fit`: the small font, then cut) for a fixed place; `Widgets.Grow(button, least)` where the row places it by its width | every button; the rows' switch segments (`MailRows`, `BankDock`) |
+| A label's own width | `Widgets.LabelWidth(fontString)` (nil where the client can't measure: keep a default) | the owed line (`MailBanners`), a row's chip (`MailRows`) |
+| Room for a grown chip or switch in a row | from the flexible column, which keeps a least: `MailWindow.ChipRoom` | Mailing rows |
+| A choice between places (Me / Here / Alt / Friend / Guild) | the segmented switch: `MailRows` `createSwitch` / `fillSwitch` / `placeSwitch` → `Routes.Choose`; the dock's two segments | Mailing and Staying rows, the bank dock's rows |
+| A toggle that is on | `Widgets.SetToggled` (green fill) | Return to sender, Guild rules, every switch segment |
+| A press that destroys something | `Widgets.ConfirmButton` ("Sure?" for 3 s) | Remove (a binding), Forget (a character), Publish to guild |
+| An explanation | `Widgets.Tip(button, title, text)`: mouse-over and the controller's highlight | every button that needs one |
+| A pager | `Widgets.Pager` / `PagerBack` ("<" and "2/5  >") | every list |
+| Beside the window that opened it | `Widgets.PlaceBeside` (right, left, else over it; first `Unanchor`) | every window opened from another of ours |
+| Docked to a Blizzard or bag-addon window | anchored to it, never parented into an addon's frame: `MailWindow.Show` (right of `MailFrame`), `BankDock` `place` (right past the tabs, else left, else the screen's edge) | the mail window, the bank dock |
+| Controller reach | `Nav.Attach(frame)`; `Nav.Skip(button)` for a mouse-only button; a walk in `spec/dpad_reach_spec.lua` for every view | every window |
+| A Blizzard call from a button | under `pcall`, behind a `/mw feature` switch, never with the controller UI on when it would run Blizzard's controller code (`MailWindow.CanToggleBags`); listed in section 6 and in README "Beta unknowns" until seen in game | the Bags button |
+
+Widths today: the mail window 640 (`MailWindow.shared.WIDTH`), the bank dock 580. A window whose
+text doesn't fit gets wider before anything is cut.
+
 ## 4. Data flows
 
 ### 4.1 A mailbox visit (preview, then send)
