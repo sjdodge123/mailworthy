@@ -228,8 +228,8 @@ describe("valuation", function()
         it("one spike in the latest scan doesn't make a dud mailworthy; a drop is believed", function()
             -- 20 Linen Cloth: 40c each is "not worth it" (PLAN's example), 60c mails.
             assert.equal("keep", V.Evaluate(item(), { ah = 40, age = 0 }, S).action)
-            -- 50c today over a 40c median: valued at 40c, and no long shot (below: Valuation.LongShot)
-            local spike = V.Evaluate(item(), { ah = 50, age = 0, history = hist(50, 40, 40) }, S)
+            -- 60c today over a 40c median: valued at 40c (a long shot is its own rule, below)
+            local spike = V.Evaluate(item(), { ah = 60, age = 0, history = hist(60, 40, 40) }, S)
             assert.equal("keep", spike.action)
             assert.equal(40, spike.ahUnit)
             local r = V.Evaluate(item(), { ah = 70, age = 0, history = hist(70, 60, 65) }, S)
@@ -271,95 +271,178 @@ describe("valuation", function()
                 for k, v in pairs(o or {}) do p[k] = v end
                 return p
             end
+            -- `earlier` scanned days before today's 29s: two at 3s (so the median is 3s), then `reached` days
+            -- at 29s, the rest at 3s.
+            local function past(earlier, reached)
+                local days = { 2900, 300, 300 }
+                for i = 3, earlier do days[#days + 1] = i - 2 <= (reached or 0) and 2900 or 300 end
+                return hist(unpack(days))
+            end
+            local L -- the settings a player has: a 1s minimum gain (the fixtures above use the old 5s)
+            before_each(function()
+                L = V.Settings(nil, false)
+                L.minGain = 100
+            end)
+            local function near(want, got) assert.is_true(math.abs(want - got) < 0.0005, want .. " ~ " .. tostring(got)) end
 
-            it("goes to the auction house when the last scan pays 5x what a failed listing costs", function()
-                local r = V.Evaluate(trinket(), spike(), S)
+            it("goes to the auction house when what it is expected to bring clears the threshold", function()
+                local r = V.Evaluate(trinket(), spike(), L)
                 assert.equal("mail", r.action)
                 assert.equal("ah", r.route)
                 assert.equal("auction house: a long shot", r.reason)
                 assert.is_nil(r.to)
                 assert.equal(300, r.ahUnit, "still valued at the median")
-                -- deposit floor(250 x 5%) x 12 = 1s 44c, postage 30c; 2900 x 0.95 = 2755
-                -- at the median: 285 - 72 (half the deposit) - 30 - 250 = -67
-                assert.same({ unit = 2900, gain = 2755 - 174 - 250, cost = 174, median = 300, days = 3, atMedian = -67 },
-                    r.longShot)
                 assert.is_nil(r.gain, "no gain the rule stands behind: the totals don't count it")
+                local shot = r.longShot
+                -- a spike of 9.67x: the guess is 0.5 / sqrt(9.67) = 0.161; two earlier days, neither reached it:
+                -- (0 + 2 x 0.161) / (2 + 2) = 0.080
+                near(0.0804, shot.chance)
+                assert.same({ 0, 2 }, { shot.seen, shot.of })
+                -- sold: 2900 x 0.95 = 2755, less the vendor's 250 = 2505; deposit floor(250 x 5%) x 12 = 1s 44c
+                assert.equal(2505 - 30, shot.gain, "if it sells: postage paid, the deposit back")
+                assert.equal(144 + 30, shot.cost, "if it doesn't")
+                assert.equal(math.floor(shot.chance * (2505 - 144)) - 30, shot.expected)
+                assert.equal(159, shot.expected)
+                assert.same({ 2900, 2900, 300, 3, -67 }, { shot.unit, shot.last, shot.median, shot.days, shot.atMedian })
                 assert.equal("ah", V.Verdict({ result = r, quality = 1, vendor = 250 }, false))
+                assert.equal("about 8%", V.ChanceText(shot.chance))
+                assert.equal("about 1%", V.ChanceText(0.001))
             end)
 
-            it("not when the spike pays less than that, and the reason it stays is the median's", function()
-                -- 4s 50c today: 427 - 174 - 250 = 3c
-                local r = V.Evaluate(trinket(), spike({ ah = 450, history = hist(450, 300, 300) }), S)
+            it("1. a taller spike sells less often", function()
+                local function chance(last) -- whatever it is then expected to bring
+                    local p = spike({ ah = last, history = hist(last, 300, 300) })
+                    local r = V.Evaluate(trinket(), p, L)
+                    r.threshold = -math.huge
+                    return V.LongShot(trinket(), p, r, L).chance
+                end
+                near(0.5 / math.sqrt(4) * 2 / 4, chance(1200))   -- 4x the median: 0.125
+                near(0.5 / math.sqrt(16) * 2 / 4, chance(4800))  -- 16x: 0.0625
+                -- 4s 50c over 3s: likelier (0.204), but 1s 77c over the vendor is not worth 30c of postage
+                local r = V.Evaluate(trinket(), spike({ ah = 450, history = hist(450, 300, 300) }), L)
                 assert.equal("keep", r.action)
                 assert.is_true(V.Is(r, V.K.notWorth))
                 assert.is_nil(r.longShot)
-                -- exactly 5x: 174 x 5 = 870 over the vendor's 250 and the cost's 174 = 1294 after the cut
-                local need = math.ceil((870 + 174 + 250) / 0.95)
-                assert.equal("mail", V.Evaluate(trinket(), spike({ ah = need, history = hist(need, 300, 300) }), S).action)
-                assert.equal("keep", V.Evaluate(trinket(), spike({ ah = need - 2, history = hist(need - 2, 300, 300) }), S).action)
+            end)
+
+            it("2. has the price been here before: never in twenty days, no; three days in ten, yes", function()
+                local r = V.Evaluate(trinket(), spike({ history = past(20) }), L)
+                assert.equal("keep", r.action, "(0 + 0.32) / 22 = 1.5%: 34c expected, less than the postage")
+                r = V.Evaluate(trinket(), spike({ history = past(6) }), L)
+                assert.equal("keep", r.action, "never in six days: 4%, 64c expected, under the 1s threshold")
+                r = V.Evaluate(trinket(), spike({ history = past(10, 3) }), L)
+                assert.equal("mail", r.action)
+                assert.same({ 3, 10 }, { r.longShot.seen, r.longShot.of })
+                near((3 + 2 * 0.5 / math.sqrt(2900 / 300)) / 12, r.longShot.chance)
+                -- a day that came within 10% of it counts as reaching it
+                r = V.Evaluate(trinket(), spike({ history = hist(2900, 300, 300, 2650, 300, 300, 300) }), L)
+                assert.equal(1, r.longShot.seen)
+            end)
+
+            it("3. the postage is spent for sure, the deposit as often as it sells; none of either without them", function()
+                local r = V.Evaluate(trinket(), spike(), L)
+                local shot = r.longShot
+                assert.equal(math.floor(shot.chance * (shot.gain + 30 - 144)) - 30, shot.expected)
+                -- the bank alt's own view: nothing is mailed from there
+                local alt = V.Settings(nil, false)
+                alt.minGain, alt.postage = 100, 0
+                local there = V.Evaluate(trinket(), spike(), alt)
+                assert.equal("mail", there.action, "what the mailbox mailed, the bank alt still lists")
+                assert.equal(shot.expected + 30, there.longShot.expected)
+                assert.equal(144, there.longShot.cost)
+                -- a deposit bigger than what a sale would gain: never, whatever the chance
+                local dear = V.Evaluate(trinket({ vendor = 100000 }), spike({ ah = 120000, history = hist(120000, 105000, 105000) }), L)
+                assert.equal("keep", dear.action, "12g over a 10g vendor price gains 1g 40s; the deposit is 6g")
+            end)
+
+            it("4. a thin market says less: one unit listed against ours halves the spike's weight", function()
+                -- one listed, one of ours: 300 x (2900 / 300) ^ 0.5 = 9s 33c: 8.6% of 4s 92c doesn't pay
+                local thin = V.Evaluate(trinket(), spike({ available = 1 }), L)
+                assert.equal("keep", thin.action)
+                -- twenty listed: ^ (20 / 21), 26s 3c
+                local deep = V.Evaluate(trinket(), spike({ available = 20 }), L)
+                assert.equal("mail", deep.action)
+                assert.equal(math.floor(300 * (2900 / 300) ^ (20 / 21) + 0.5), deep.longShot.unit)
+                assert.equal(2900, deep.longShot.last)
+                assert.equal(20, deep.longShot.listed)
+                -- Auctionator's quantity is the day's highest: with cheaper stock seen earlier the same day it
+                -- counts the stock that was bought, so it isn't used
+                local rows = hist(2900, 300, 300)
+                rows[1].minSeen = 300
+                local bought = V.Evaluate(trinket(), spike({ available = 1, history = rows }), L)
+                assert.equal("mail", bought.action)
+                assert.is_nil(bought.longShot.listed)
+                assert.equal(2900, bought.longShot.unit)
+                assert.is_nil(V.Evaluate(trinket(), spike({ available = 0 }), L).longShot.listed, "none listed: unknown")
             end)
 
             it("only on a scan from today or yesterday, with an age", function()
-                assert.equal("mail", V.Evaluate(trinket(), spike({ age = 1 }), S).action)
-                assert.equal("keep", V.Evaluate(trinket(), spike({ age = 2 }), S).action)
-                local r = V.Evaluate(trinket(), spike(), S)
-                assert.is_nil(V.LongShot(trinket(), { ah = 2900, history = hist(2900, 300, 300) }, r, S), "no age: unknown")
+                assert.equal("mail", V.Evaluate(trinket(), spike({ age = 1 }), L).action)
+                assert.equal("keep", V.Evaluate(trinket(), spike({ age = 2 }), L).action)
+                local r = V.Evaluate(trinket(), spike(), L)
+                assert.is_nil(V.LongShot(trinket(), { ah = 2900, history = hist(2900, 300, 300) }, r, L), "no age: unknown")
             end)
 
             it("an inexact last scan loses 10% first; a failed price call is never one", function()
-                local r = V.Evaluate(trinket(), spike({ exact = false }), S)
+                local r = V.Evaluate(trinket(), spike({ exact = false }), L)
                 assert.equal(2610, r.longShot.unit)
                 assert.equal(270, r.longShot.median)
-                assert.equal("keep", V.Evaluate(trinket(), spike({ failed = true }), S).action)
+                assert.equal("keep", V.Evaluate(trinket(), spike({ failed = true }), L).action)
             end)
 
-            it("never past a keep that comes first: a lock, a quest, vendor trash, a profession's material", function()
-                assert.is_true(V.Is(V.Evaluate(trinket({ locked = true }), spike(), S), V.K.locked))
-                assert.is_true(V.Is(V.Evaluate(trinket({ questFor = "A Quest" }), spike(), S), V.K.questNeeds))
-                assert.is_true(V.Is(V.Evaluate(trinket({ quality = 0 }), spike(), S), V.K.trash))
-                assert.is_true(V.Is(V.Evaluate(trinket({ bound = true }), spike(), S), V.K.soulbound))
+            it("never past a keep that comes first: a lock, a quest, vendor trash, soulbound", function()
+                assert.is_true(V.Is(V.Evaluate(trinket({ locked = true }), spike(), L), V.K.locked))
+                assert.is_true(V.Is(V.Evaluate(trinket({ questFor = "A Quest" }), spike(), L), V.K.questNeeds))
+                assert.is_true(V.Is(V.Evaluate(trinket({ quality = 0 }), spike(), L), V.K.trash))
+                assert.is_true(V.Is(V.Evaluate(trinket({ bound = true }), spike(), L), V.K.soulbound))
             end)
 
             it("not in a glut, and never without the median lowering the price", function()
-                local r = V.Evaluate(trinket(), spike(), S)
-                assert.is_nil(V.LongShot(trinket(), spike(), { scans = 1, ahUnit = 2900, deposit = 144, postage = 30, vendor = 250 }, S),
+                local r = V.Evaluate(trinket(), spike(), L)
+                assert.is_nil(V.LongShot(trinket(), spike(), { scans = 1, ahUnit = 2900, deposit = 144, postage = 30, vendor = 250 }, L),
                     "the last scan is the price: the normal rule already decided")
                 r.liquidity = { glut = true }
-                assert.is_nil(V.LongShot(trinket(), spike(), r, S), "a flooded market")
-                assert.is_nil(V.LongShot(trinket(), nil, r, S))
-                assert.is_nil(V.LongShot(trinket(), spike({ ah = 300 }), r, S), "not above the median")
+                assert.is_nil(V.LongShot(trinket(), spike(), r, L), "a flooded market")
+                assert.is_nil(V.LongShot(trinket(), nil, r, L))
+                assert.is_nil(V.LongShot(trinket(), spike({ ah = 300 }), r, L), "not above the median")
             end)
 
             it("is listed now, never banked for a later phase", function()
                 local dust = item({ link = "[Strange Dust]", itemID = 10940, subclassID = 12, count = 1, vendor = 250 })
-                local early = V.Settings(nil, false)
-                early.serverDay = 5
-                local r = V.Evaluate(dust, spike(), early)
+                L.serverDay = 5
+                local r = V.Evaluate(dust, spike(), L)
                 assert.equal("mail", r.action)
                 assert.equal("ah", r.route, "the spike is today's")
                 assert.is_nil(r.listRoute)
             end)
 
-            it("twenty Linen at 60c over a 40c median: 7s 90c for a 1s 50c risk", function()
-                local r = V.Evaluate(item(), { ah = 60, age = 0, history = hist(60, 40, 40) }, S)
-                assert.equal("mail", r.action)
-                assert.same({ unit = 60, gain = 1140 - 150 - 200, cost = 150, median = 40, days = 3, atMedian = 470 }, r.longShot)
+            it("twenty Linen at 60c over a 40c median: 1s 37c expected, not enough for a 5s minimum", function()
+                -- 1.5x the median: (2 x 0.408) / 4 = 0.204 of (9s 40c - 1s 20c), less 30c = 1s 37c
+                local p = { ah = 60, age = 0, history = hist(60, 40, 40) }
+                local r = V.Evaluate(item(), p, S)
+                assert.equal("keep", r.action)
+                r.threshold = 0
+                assert.equal(137, V.LongShot(item(), p, r, S).expected)
+                -- with the 1s minimum the median's own 4s 70c already mails it: no long shot needed
+                local plain = V.Evaluate(item(), p, L)
+                assert.equal("mail", plain.action)
+                assert.is_nil(plain.longShot)
+                assert.equal(470, plain.gain)
             end)
 
             -- Codex review, 2026-11-30: me first. An enchanter's cheap green is disenchanted here, spike or not.
             it("never past an enchanter's own keep: a cheap green stays to be disenchanted here", function()
                 local green = trinket({ quality = 2, classID = 4 })
-                local own = V.Settings(nil, false)
-                own.professions = { { skillLine = V.ENCHANTING, rank = 50 } }
-                local r = V.Evaluate(green, spike(), own)
+                assert.equal("mail", V.Evaluate(green, spike(), L).action, "no Enchanting here: the long shot goes")
+                L.professions = { { skillLine = V.ENCHANTING, rank = 50 } }
+                local r = V.Evaluate(green, spike(), L)
                 assert.equal("keep", r.action)
                 assert.is_true(V.Is(r, V.K.deHere))
                 assert.equal("Enchanting", r.neededBy)
                 assert.equal(-67, r.gain, "the median's gain, as before the rule")
                 assert.equal("ah", r.was.route)
-                assert.equal("mail", V.Evaluate(green, spike(), S).action, "no Enchanting here: the long shot goes")
-                own.professionModes = { [V.ENCHANTING] = "off" }
-                assert.equal("mail", V.Evaluate(green, spike(), own).action, "Enchanting switched Off: like anyone's")
+                L.professionModes = { [V.ENCHANTING] = "off" }
+                assert.equal("mail", V.Evaluate(green, spike(), L).action, "Enchanting switched Off: like anyone's")
             end)
         end)
 

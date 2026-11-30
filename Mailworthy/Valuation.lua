@@ -32,8 +32,11 @@ Valuation.INEXACT_HAIRCUT = 0.10 -- off an inexact price (Auctionator matched a 
 Valuation.TREND_DAYS = 10        -- liquidity: the 3-day median against the median of scanned days 4-10
 Valuation.GLUT_SUPPLY = 10       -- a glut: at least 10x our count listed ...
 Valuation.GLUT_DROP = 0.25       -- ... and the recent median 25% or more under the older one
-Valuation.LONG_SHOT = 5          -- a long shot: the gain at the last scan's price is 5x what a failed listing costs
-Valuation.LONG_SHOT_AGE = 1      -- ... and that scan is today's or yesterday's
+-- A long shot (Valuation.LongShot): an estimated chance of selling at the last scan's price.
+Valuation.LONG_SHOT_AGE = 1      -- only on a last scan that is today's or yesterday's
+Valuation.LONG_SHOT_SELLS = 0.5  -- the chance at the usual price (what "half the deposit" assumes) ...
+Valuation.LONG_SHOT_PRIOR = 2    -- ... which counts as this many days of history
+Valuation.LONG_SHOT_NEAR = 0.9   -- a day's high "reached" a price at 90% of it
 Valuation.DEPOSIT_MULTIPLIER = { 1, 4, 12 } -- AH durations 1 / 2 / 3 = 2h / 8h / 24h
 Valuation.DURATION_HOURS = { 2, 8, 24 }
 
@@ -500,31 +503,70 @@ end
 --- Pure: a long shot (operator, 2026-11-30, on an item tagged V at a 3s 3-day median while the last scan
 --- said 29s: "the current price is 29s, it might be worth the risk to ah it"; picked: "Long shot to AH").
 --- SmoothedPrice values a spike at the median, so one overpriced listing can't make a dud look
---- mailworthy; but what a failed listing costs is small and known (the deposit, and the postage to get it
---- there), and a spike that holds pays many times that. So an item the median says isn't worth it still
---- goes to the auction house when:
----   * the median lowered its price (`r.scans` > 1: the last scan is above it) and the market isn't a glut;
----   * that last scan is LONG_SHOT_AGE days old at most;
----   * sold at the last scan's price (an inexact one less INEXACT_HAIRCUT), with the whole deposit
----     counted as spent, it gains at least LONG_SHOT times what a failed listing costs (deposit + postage)
----     over the vendor, and at least the usual threshold.
---- Returns { unit (the last scan's price it is listed against), gain (if it sells there), cost (if it
---- doesn't), median, days (the median it is valued at otherwise, and its days), atMedian (the gain the
---- median gives it: what the verdict's own `gain` was) }, or nil.
+--- mailworthy. But a spike sometimes is the new price, and trying costs little: so an item the median
+--- says isn't worth it still goes to the auction house when its EXPECTED gain, at an estimated chance of
+--- selling, clears the usual threshold. Four parts (operator, same day, on docs/ALGORITHM-RESEARCH.md
+--- 7.5's four refinements: "can you do 1-4?"):
+---   1. a taller spike sells less often: the chance starts at LONG_SHOT_SELLS (one in two, what "half
+---      the deposit" already assumes at the usual price) divided by the square root of the spike's height;
+---   2. has the price been here before: that guess counts as LONG_SHOT_PRIOR days of history, and every
+---      earlier scanned day (up to Auctionator's 21) counts as one more: a day whose high reached the
+---      price (within LONG_SHOT_NEAR) for, any other against. Never seen in two days: still likely
+---      enough; never seen in twenty: no;
+---   3. the postage is spent for sure, the deposit only when the spike is still there once the bank alt
+---      lists it and the listing then fails, which is as often as it sells: so
+---      expected = chance x (gain if sold - deposit) - postage (on the bank alt's own view, no postage);
+---   4. a thin market says less: with `listed` units at the last scan against our `count`, the price
+---      counted lies between the median and the last scan, median x (last / median) ^ (listed / (listed +
+---      count)). Auctionator's quantity is the day's highest, so it is used only when that day saw one
+---      price level (not when cheaper stock was seen, and bought, earlier the same day).
+--- Still: only when the median lowered the price (`r.scans` > 1), never in a glut, and only on a last
+--- scan LONG_SHOT_AGE days old at most. The numbers are judgement resting on what section 7 read (eBay
+--- sell-through against price, the rule of succession), not measured here: no sale data.
+--- Returns { unit (the price it is counted at), last (the last scan's), chance, expected, gain (if it
+--- sells at `unit`, postage paid), cost (what a failed listing costs: deposit + postage), median, days
+--- (the median it is valued at otherwise, and its days), seen, of (earlier days that reached it, and how
+--- many there are), listed (the quantity used, or nil), atMedian (the verdict's own gain) }, or nil.
 function Valuation.LongShot(item, price, r, settings)
     if type(price) ~= "table" or price.failed or price.ah == nil or type(r) ~= "table" then return nil end
-    if (r.scans or 1) < 2 or r.ahUnit == nil or r.deposit == nil then return nil end
+    if (r.scans or 1) < 2 or (r.ahUnit or 0) <= 0 or r.deposit == nil then return nil end
     if r.liquidity and r.liquidity.glut then return nil end
     local age = tonumber(price.age)
     if age == nil or age > Valuation.LONG_SHOT_AGE then return nil end
-    local unit = price.ah
-    if price.exact == false then unit = math.floor(unit * (1 - Valuation.INEXACT_HAIRCUT)) end
-    if unit <= r.ahUnit then return nil end
+    local last = price.ah
+    if price.exact == false then last = math.floor(last * (1 - Valuation.INEXACT_HAIRCUT)) end
+    if last <= r.ahUnit then return nil end
     local n = item.count or 1
-    local cost = r.deposit + (r.postage or 0)
-    local gain = math.floor(unit * n * (1 - settings.cut)) - cost - (r.vendor or 0)
-    if gain < Valuation.LONG_SHOT * cost or gain < (r.threshold or 0) then return nil end
-    return { unit = unit, gain = gain, cost = cost, median = r.ahUnit, days = r.scans, atMedian = r.gain }
+    local days = scannedDays(price) -- newest first: [1] is the spike's own day
+    local near = Valuation.LONG_SHOT_NEAR
+    -- 4. How much the last scan counts: the units listed against ours.
+    local listed = tonumber(price.available)
+    local sameDayLow = days[1] and tonumber(days[1].minSeen)
+    if not listed or listed <= 0 or (sameDayLow and sameDayLow < last * near) then listed = nil end
+    local unit = last
+    if listed then unit = math.floor(r.ahUnit * (last / r.ahUnit) ^ (listed / (listed + n)) + 0.5) end
+    if unit <= r.ahUnit then return nil end
+    -- 1. and 2. The chance it sells there: a guess from the spike's height, then the item's own history.
+    local guess = Valuation.LONG_SHOT_SELLS / math.sqrt(unit / r.ahUnit)
+    local seen, of = 0, 0
+    for i = 2, #days do
+        of = of + 1
+        if days[i].maxSeen >= unit * near then seen = seen + 1 end
+    end
+    local chance = (seen + Valuation.LONG_SHOT_PRIOR * guess) / (of + Valuation.LONG_SHOT_PRIOR)
+    -- 3. What it is expected to bring over the vendor.
+    local sold = math.floor(unit * n * (1 - settings.cut)) - (r.vendor or 0)
+    local postage = r.postage or 0
+    local expected = math.floor(chance * (sold - r.deposit)) - postage
+    if expected < (r.threshold or 0) then return nil end
+    return { unit = unit, last = last, chance = chance, expected = expected, gain = sold - postage,
+        cost = r.deposit + postage, median = r.ahUnit, days = r.scans, seen = seen, of = of, listed = listed,
+        atMedian = r.gain }
+end
+
+--- Pure: a chance as the player reads it: "about 8%", never "0%" for a chance that passed.
+function Valuation.ChanceText(chance)
+    return string.format("about %d%%", math.max(1, math.floor((tonumber(chance) or 0) * 100 + 0.5)))
 end
 
 --- The minimum gain in force: the setting, grown with the server's age from RAID_DAY on
@@ -926,7 +968,7 @@ evaluate = function(item, price, settings)
     if price.ah == nil or stale then
         return Valuation.Unpriced(item, price, vendor, postage, settings, stale and price.age or nil)
     end
-    -- Not worth it at the median, but the last scan is far above it: a long shot (Valuation.LongShot).
+    -- Not worth it at the median, but the last scan is above it and likely enough to hold: a long shot.
     -- Listed now, not banked for a later phase (no BankReason: the spike is today's), and with no gain
     -- of its own: the totals count only what the rule stands behind, the row says "up to".
     local shot = Valuation.LongShot(item, price, r, settings)

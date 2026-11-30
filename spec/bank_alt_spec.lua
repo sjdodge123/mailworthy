@@ -182,9 +182,14 @@ describe("bank alt view", function()
         combined:UpdateItems()
         assert.equal("AH", tagOf(combined.Items[2]))
         text = hover(linen, 2589)
-        assert.truthy(text:find("A long shot: the last scan says 6s each (scanned today), the 3-day median 30c. If it sells at "
-            .. "the last scan's price: 1g 10s 80c more than a vendor. If it doesn't, the listing costs 1s 20c (the 24h deposit).",
+        assert.truthy(text:find("A long shot, about 6% to sell: the last scan says 6s each (scanned today), the 3-day median "
+            .. "30c. If it sells: 1g 12s more than a vendor. If it doesn't, the listing costs 1s 20c (the 24h deposit).",
             1, true), text)
+        -- one listed against our twenty: the last scan counts for little (30c x 20 ^ (1 / 21) = 35c): V again
+        rows[1].available = 1
+        ns.BankAlt.Redraw()
+        text = hover(linen, 2589)
+        assert.truthy(text:find("[V: Vendor]", 1, true), text)
     end)
 
     -- Operator, 2026-11-16: a green tagged DE at a 24s auction price. Auctionator's Selling tab saves the
