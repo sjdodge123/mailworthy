@@ -91,6 +91,22 @@ describe("mail window", function()
             assert.equal(0, toggled)
         end)
 
+        -- Codex review, 2026-11-30: opened with the mouse, then a controller picked up: the button stayed,
+        -- an inert D-pad stop, until the next redraw (and stayed hidden the other way round).
+        it("follows a switch between mouse and controller while the window is open", function()
+            _G.MailworthyMailButton:Click()
+            assert.is_true(_G.MailworthyMailBags:IsShown())
+            WowStub.state.gamepadUI = true
+            ns.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
+            assert.is_false(_G.MailworthyMailBags:IsShown(), "the controller UI: gone at once")
+            for _, b in ipairs(ns.Nav.Candidates()) do
+                assert.are_not.equal(_G.MailworthyMailBags, b, "and no D-pad stop")
+            end
+            WowStub.state.gamepadUI = false
+            ns.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
+            assert.is_true(_G.MailworthyMailBags:IsShown(), "back to the mouse: there again")
+        end)
+
         it("the switch bagsButton off, or a client without ToggleAllBags: no button", function()
             ns.HandleSlash("feature bagsButton off")
             _G.MailworthyMailButton:Click()
@@ -143,6 +159,32 @@ describe("mail window", function()
                 assert.equal(#seg:GetText() * 12 + ns.Widgets.PAD, widthOf(seg), seg:GetText() .. " fits its button")
             end
             assert.equal(left(me) + widthOf(me), left(friend), "the next segment starts where the one before ends")
+        end)
+
+        -- Codex review, 2026-11-30: a four-segment switch and "PB back to <a long name>" took more than the
+        -- name had; the name stopped at its least, the chip went on moving left, over the name and the icon.
+        it("a wide switch and a long chip never push the chip over the item's name", function()
+            local UI = ns.MailWindow
+            assert.same({ 100, 240 }, { UI.ChipRoom(60, 0) }, "a short chip: its default, the name whole")
+            assert.same({ 140, 200 }, { UI.ChipRoom(140, 0) }, "a long chip takes its room from the name")
+            assert.same({ 140, 150 }, { UI.ChipRoom(140, 50) }, "after the switch took its share")
+            local chip, name = UI.ChipRoom(400, 120)
+            assert.equal(60, name, "the name keeps its least")
+            assert.equal(160, chip, "the chip grows only by what was left")
+            assert.same({ 100, 60 }, { UI.ChipRoom(400, 180) }, "nothing left: the chip at its default")
+            -- On the row (the stub can't measure a chip: its default): the switch never starts before them.
+            WowStub.setBag(0, 4, WowStub.item(2840, "Copper Bar", { count = 10, sell = 10, class = 7, subclass = 7 }))
+            prices[WowStub.link(2840, "Copper Bar")] = 900
+            ns.Routes.Add("Bob Surname", 164, { cap = 100000 })
+            for i = 1, UI.MAIL_ROWS do
+                for j = 1, UI.SEGMENTS do
+                    measure(_G["MailworthyMailPick" .. i .. (j > 1 and ("S" .. j) or "")], 12)
+                end
+            end
+            _G.MailworthyMailButton:Click()
+            assert.truthy(UI.RowFor(2840))
+            local left = rawget(UI.PickFor(2840, ns.Routes.MINE), "points").LEFT[4]
+            assert.is_true(left >= 40 + 60 + 10 + 100 + 10, "the switch starts after the icon, the name, the chip and their gaps")
         end)
 
         it("the window is 640 wide and its buttons sit inside it", function()

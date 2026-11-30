@@ -352,7 +352,7 @@ Every `ns.On` handler, by event. `Blocked.lua` registers `ADDON_ACTION_FORBIDDEN
 | `TRADE_SKILL_SHOW`, `CRAFT_SHOW` | Paybacks (the payback ideas' chat line, 2 s after) |
 | `MERCHANT_SHOW`, `MERCHANT_CLOSED` | Vendor |
 | `BANKFRAME_OPENED`, `BANKFRAME_CLOSED` | BankDock (the dock opens and closes with the bank; a deposit needs the open flag) |
-| `INPUT_DEVICE_INTERFACE_TRANSITION` | PadKey, MailButton, Vendor |
+| `INPUT_DEVICE_INTERFACE_TRANSITION` | PadKey, MailButton, Vendor, BankDock, MailSend (the Bags button shows with mouse and keyboard only) |
 
 ## 6. Hooks and outside APIs
 
