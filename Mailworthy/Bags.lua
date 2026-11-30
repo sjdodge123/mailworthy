@@ -728,8 +728,12 @@ local function workings(item, settings)
     if r.deNet then parts[#parts + 1] = "DE net " .. money(r.deNet) end
     if r.gain then parts[#parts + 1] = string.format("gain %s (needs %s)", money(r.gain), money(r.threshold)) end
     if r.longShot then
-        parts[#parts + 1] = string.format("long shot: at the last scan's %s each it gains %s (needs %dx the %s a failed listing costs)",
-            money(r.longShot.unit), money(r.longShot.gain), ns.Valuation.LONG_SHOT, money(r.longShot.cost))
+        local shot = r.longShot
+        parts[#parts + 1] = string.format("long shot: last scan %s each%s, sells %s (%d of %d earlier days reached it): "
+            .. "gains %s if it does, a failed listing costs %s, expected %s (needs %s)", money(shot.last),
+            shot.unit ~= shot.last and string.format(" counted as %s (%d listed)", money(shot.unit), shot.listed or 0) or "",
+            ns.Valuation.ChanceText(shot.chance), shot.seen, shot.of, money(shot.gain), money(shot.cost),
+            money(shot.expected), money(r.threshold))
     end
     if r.to then
         parts[#parts + 1] = "binding" .. (r.crafter and " (their character with the profession)" or "")

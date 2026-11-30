@@ -65,9 +65,12 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
     end
     -- A long shot (Valuation.LongShot): both prices, and what it costs if it doesn't sell.
     if r.longShot and not r.to then
-        where = where .. string.format(" A long shot: %s each at the last scan, %s at the %d-day median. If it doesn't sell,"
-            .. " the listing costs %s.", S.money(r.longShot.unit), S.money(r.longShot.median), r.longShot.days,
-            S.money(r.longShot.cost))
+        local shot = r.longShot
+        -- With few listed the chance and the gain are for a lower price than the last scan's: say which.
+        where = where .. string.format(" A long shot, %s to sell: %s each at the last scan%s, %s at the %d-day median."
+            .. " If it doesn't sell, the listing costs %s.", ns.Valuation.ChanceText(shot.chance), S.money(shot.last),
+            shot.unit ~= shot.last and string.format(" (%d listed: counted at %s)", shot.listed or 0, S.money(shot.unit)) or "",
+            S.money(shot.median), shot.days, S.money(shot.cost))
     end
     return where, busy and UI.BUSY_LINE or (verb .. " to lock: it stays in your bags and is never mailed."), pick
 end

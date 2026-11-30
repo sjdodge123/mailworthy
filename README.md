@@ -99,9 +99,11 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   keeps its own price scans, and the "Mailed for" tooltip line stays on the sending account.
 - **No math needed:** prices are Auctionator's last scan, held down by the 3-day median
   when the last scan is a spike (one empty market can't flip a verdict; but when today's or yesterday's
-  scan would pay at least five times what a failed listing costs, the item goes anyway as an **AH long
-  shot**: its row says "up to", the tooltip gives both prices and what you lose if it doesn't sell,
-  and the total doesn't count it), half the deposit counts (the game refunds it on a sale), a flooded
+  scan is likely enough to hold, the item goes anyway as an **AH long shot**: Mailworthy estimates the
+  chance it sells there, lower for a taller spike, higher when the item's last three weeks reached
+  that price before, and trusting the price less when few are listed, and mails it when that chance
+  times the gain clears your minimum gain. Its row says "up to", the tooltip gives the chance, both
+  prices and what you lose if it doesn't sell, and the total doesn't count it), half the deposit counts (the game refunds it on a sale), a flooded
   market is valued at its floor, an item with no auction price yet goes to the bank alt to wait
   for one (grey junk stays for the vendor, with an auction price too: what the vendor's own sell-junk button sells is tagged **V**, never **AH**), recipes go to the friend bound to their
   profession (one you already know is never kept for you: it goes on like any item), and the rule knows the realm's launch day: before the first raids enchanting materials, herbs

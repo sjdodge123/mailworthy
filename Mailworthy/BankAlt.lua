@@ -306,9 +306,11 @@ local function tagText(verdict, item, settings)
         -- Both prices and both outcomes (operator, 2026-11-30: the V tag's line named only the median,
         -- under Auctionator's own line saying 29s).
         local shot = r.longShot
-        return string.format("A long shot: the last scan says %s each%s, the %d-day median %s. If it sells at the last"
-            .. " scan's price: %s more than a vendor. If it doesn't, the listing costs %s (the %dh deposit%s).",
-            money(shot.unit), ageText(p.age), shot.days, money(shot.median), money(shot.gain), money(shot.cost),
+        return string.format("A long shot, %s to sell: the last scan says %s each%s, the %d-day median %s%s. If it sells:"
+            .. " %s more than a vendor. If it doesn't, the listing costs %s (the %dh deposit%s).",
+            ns.Valuation.ChanceText(shot.chance), money(shot.last), ageText(p.age), shot.days, money(shot.median),
+            shot.unit ~= shot.last and string.format("; with %d listed it is counted at %s", shot.listed or 0, money(shot.unit))
+                or "", money(shot.gain), money(shot.cost),
             ns.Valuation.DURATION_HOURS[settings.duration], (r.postage or 0) > 0 and " and postage" or "")
     elseif verdict == "ah" then
         return string.format("Auction price today: %s each%s%s. After the %d%% cut and the %dh deposit: %s more than a vendor.",

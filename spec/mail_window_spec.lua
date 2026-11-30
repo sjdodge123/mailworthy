@@ -53,7 +53,7 @@ describe("mail window", function()
     -- operator, 2026-11-30: "the current price is 29s, it might be worth the risk to ah it" (Valuation.LongShot).
     it("a long shot's row says so: its chip, \"up to\" on its gain, both prices in its tooltip", function()
         local UI = ns.MailWindow
-        local shot = { unit = 2900, gain = 2331, cost = 174, median = 300, days = 3 }
+        local shot = { unit = 2900, last = 2900, chance = 0.0804, gain = 2331, cost = 174, median = 300, days = 3 }
         local r = { action = "mail", route = "ah", longShot = shot }
         assert.equal("AH long shot", UI.ChipFor(r)[1])
         assert.equal("|cffaaaaaaup to|r +23s 31c", UI.GainText(r))
@@ -61,8 +61,14 @@ describe("mail window", function()
         assert.equal("", UI.GainText({ action = "mail", route = "noprice" }))
         assert.equal("BA pinned", UI.ChipFor({ action = "mail", route = "bank", pinned = true, longShot = shot })[1])
         local where = UI.TooltipLines({ result = r }, false, false, "Roknua Themicrulah")
-        assert.equal("Mailing to Roknua. A long shot: 29s each at the last scan, 3s at the 3-day median. If it doesn't sell,"
-            .. " the listing costs 1s 74c.", where)
+        assert.equal("Mailing to Roknua. A long shot, about 8% to sell: 29s each at the last scan, 3s at the 3-day median."
+            .. " If it doesn't sell, the listing costs 1s 74c.", where)
+        -- few listed: the chance and the gain are for a lower price than the last scan's, and the line says which
+        local thin = { action = "mail", route = "ah", longShot = { unit = 9327, last = 290000, chance = 0.0448, gain = 8580,
+            cost = 174, median = 300, days = 3, listed = 1 } }
+        assert.equal("Mailing to Roknua. A long shot, about 4% to sell: 29g each at the last scan (1 listed: counted at"
+            .. " 93s 27c), 3s at the 3-day median. If it doesn't sell, the listing costs 1s 74c.",
+            (UI.TooltipLines({ result = thin }, false, false, "Roknua Themicrulah")))
         -- on the row: Linen at 6s today over a 30c median
         local rows = { { rawDay = 9, maxSeen = 600 }, { rawDay = 8, maxSeen = 30 }, { rawDay = 7, maxSeen = 28 } }
         _G.Auctionator.Database = { GetPriceHistory = function(_, key) return key == "2589" and rows or nil end }
@@ -71,7 +77,7 @@ describe("mail window", function()
         _G.MailworthyMailButton:Click()
         assert.truthy(UI.RowFor(2589), "listed under Mailing")
         assert.equal(2, #rowNames("MailworthyMailRow", UI.MAIL_ROWS))
-        assert.truthy(UI.Texts().total:find("1 long shot (up to +1g 10s 50c)", 1, true), UI.Texts().total)
+        assert.truthy(UI.Texts().total:find("1 long shot (up to +1g 11s 70c)", 1, true), UI.Texts().total)
     end)
 
     -- operator, 2026-11-30: "id like an open bags button on this screen".

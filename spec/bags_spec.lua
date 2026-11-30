@@ -159,20 +159,22 @@ describe("bag scan", function()
         assert.equal("ah", linen.result.route)
         assert.is_nil(linen.result.to)
         assert.is_nil(linen.result.gain, "no gain the rule stands behind")
-        assert.same({ unit = 600, gain = 11400 - 150 - 200, cost = 150, median = 30, days = 3, atMedian = 280 },
-            linen.result.longShot)
+        -- 20x the median: 0.5 / sqrt(20) = 0.112, two earlier days: 0.056 of (1g 12s - 1s 20c), less 30c
+        local shot = linen.result.longShot
+        assert.same({ 600, 600, 30, 3, 280 }, { shot.unit, shot.last, shot.median, shot.days, shot.atMedian })
+        assert.same({ 11200 - 30, 150, 589, 0, 2 }, { shot.gain, shot.cost, shot.expected, shot.seen, shot.of })
         local t = result.totals
         assert.equal(before.gain, t.gain, "the total's gain is what it was")
         assert.equal(before.unpriced, t.unpriced, "it has a price: never counted as unpriced")
         assert.equal(1, t.longShots)
-        assert.equal(11050, t.longGain)
+        assert.equal(11170, t.longGain)
         assert.equal(before.items + 20, t.items)
         local at = {}
         for i, it in ipairs(result.mail) do at[it] = i end
         assert.is_true(at[linen] > at[byName(result.mail, "Copper Ore")], "listed after what has a gain of its own")
         local report = ns.Bags.Report(result)
-        assert.truthy(report:find("long shot: at the last scan's 6s each it gains 1g 10s 50c (needs 5x the 1s 50c a failed "
-            .. "listing costs)", 1, true), report)
+        assert.truthy(report:find("long shot: last scan 6s each, sells about 6% (0 of 2 earlier days reached it): gains "
+            .. "1g 11s 70c if it does, a failed listing costs 1s 50c, expected 5s 89c (needs 5s)", 1, true), report)
         assert.equal("ah", ns.Valuation.Verdict(linen, false), "tagged AH in the bags")
         -- Codex review, 2026-11-30: pinned to bank here, then Alt on its row: banked on the bank alt at what
         -- the median says, never totalled as "no price yet" (the scan is today's).
