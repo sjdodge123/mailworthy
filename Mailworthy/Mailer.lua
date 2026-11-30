@@ -154,7 +154,7 @@ function Mailer.Blocker(bankAlt, mails)
         if not bankAlt and mails and #mails > 0 then return "no bank alt set: press Settings" end
         if tostring(bankAlt):lower() == me then return "this character is the bank alt" end
     end
-    if InCombatLockdown() then return "not in combat" end
+    if InCombatLockdown() then return "you are in combat" end -- shown as "Can't send: ..." ("not in combat" read as the opposite)
     if not sendTabShown() then return "switch to the Send Mail tab first" end
     if not mails or #mails == 0 then return "nothing to mail" end
     -- Short on postage: nothing goes until the whole list can be paid for (QoL pass, 2026-11-09),

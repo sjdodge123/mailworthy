@@ -128,7 +128,7 @@ function UI.ToggleHere()
         local saved = ns.Config.SetBankAltHere()
         if saved then
             setView("main")
-            ns.Print("Bank alt: " .. saved .. " (this character). Your bags now carry the AH / B / DE / V tags; "
+            ns.Print("Bank alt: " .. saved .. " (this character). Your bags now carry the AH / BA / BH / DE / V tags; "
                 .. "on your main, type this name in Mailworthy's settings if it hasn't been picked there.")
         end
     end

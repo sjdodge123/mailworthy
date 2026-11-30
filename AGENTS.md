@@ -184,8 +184,9 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
 
 - **No label is cut with "...".** Pixel widths in the code were written for the game's default font;
   players run wider ones. A width is a least, never a promise that the text fits:
-  - a button whose text varies, or that sits in a row beside others (a switch's segments), is sized to
-    its text with `Widgets.Grow`, and its neighbours are placed from the width it returns;
+  - a button whose text varies (a name, a count: `Widgets.AutoGrow`) or that sits in a row beside
+    others (a switch's segments: `Widgets.Grow`) is sized to its text, and its neighbours are placed
+    from the width it took (`Widgets.WidthOf`), never from a constant;
   - a label that names a player, an item, a profession or money takes its own width
     (`Widgets.LabelWidth`) or the rest of its row, never a fixed 140 px;
   - when the text still doesn't fit, **the window gets wider** first. Cutting is the last resort, on

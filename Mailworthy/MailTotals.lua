@@ -116,6 +116,9 @@ end
 function S.CreateTotals()
     S.totalLine = W.Label(S.frame, "GameFontNormalLarge")
     S.totalLine:SetTextColor(0.6, 1, 0.5)
+    S.totalLine:SetWidth(S.WIDTH - 48) -- inside the borders: with long shots and unpriced items it ran out of the window
+    S.totalLine:SetJustifyH("LEFT")
+    if S.totalLine.SetWordWrap then S.totalLine:SetWordWrap(false) end
     S.totalNote = W.Label(S.frame, "GameFontHighlightSmall")
     S.totalNote:SetWidth(S.WIDTH - 48)
     S.totalNote:SetJustifyH("LEFT")

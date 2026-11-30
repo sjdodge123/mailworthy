@@ -186,3 +186,94 @@ MailWindow and Trip listen to replaces the scattered pushes and makes any such g
 4. A4 + U2 together (the list-window helper makes the Settings split cheap).
 5. A2 / A3, then A5.
 6. A6, A7, A8, A9 as the code is next touched.
+
+## Review of 2026-11-30: gaps, one way to build each thing
+
+Operator: "evaluate and unify any ux gaps and simplify things without removing functionality". Three
+read-only agents reviewed the mailbox window, every other window, and the vocabulary and mouse /
+controller parity across all of them, against a font 15% wider than the game's default (the
+operator's complaint that day: labels cut to "...", two texts overlapping). Widths below are
+estimates from the code (7 px a character in the normal font, 6 in the small one), not measured in
+game. The rules this review turned into are in AGENTS.md "Windows and labels".
+
+### Built (mechanical: nothing a player relies on changes)
+
+- **Buttons that grow with their label** (`Widgets.AutoGrow`, `WidthOf`): "Not for <name>", "Ideas
+  (3)" / "<name> (3)", "Ledger...", "While grouped", "More (2/3)", "Mail routing...", "All
+  <profession>: Here"; their neighbours are placed from the width they took.
+- Send is 236 wide (190: "Send to Bartholomeus, Gladwrap" was cut), Bags 66 (112).
+- **Rows that can't overlap**: a Staying row's name and reason on one line each (a 72-character
+  reason wrapped over the rows above and below); a Mailing row's name on two lines at most; a
+  recipient line's note takes what the name leaves; the total line stays inside the window.
+- The Mailing hint no longer hides when the list has a pager.
+- The bank alt summary: its rows' text stops before the value; it opens on the same layer as the
+  window that opened it (it could open behind Settings).
+- Quick setup: the step note sits between Back and Next.
+- Texts that were false or stale: "Can't send: not in combat." (it meant the opposite); a payback's
+  bag tooltip claimed Return to sender; "Me: Me (its own rule ...)"; "AH / B / DE / V" (B became BA
+  and BH); "Settings: Keep my professions' materials" (now a switch per profession).
+- `/mw help`'s list of switches is built from the table (a hand-typed copy had lost `bagsButton`).
+
+### Mechanical, not built yet
+
+| # | What | Where |
+|---|---|---|
+| M1 | Measure wrapped labels (`Widgets.TextHeight`) instead of guessed gaps: a binding's line onto its cap line, the vendor window's status onto Sell / Done, the Prices line onto the version line, a profession's note in Setup, the pin warning's text onto its buttons, idea and suggestion rows | RoutesUI, Vendor, SettingsUI, SetupUI, PinWarning, MailIdeas, MailSuggestions |
+| M2 | One "label, then buttons from the right edge" helper for the mail window's six hand-placed rows; its two right edges (616 and 620) become one | Mail*.lua |
+| M3 | The mail window on `Widgets.Pager` like every other list | MailRows |
+| M4 | One host button builder for the buttons under the mail, merchant and bank windows, sized to their text ("Mailworthy: sell V (12)" with a controller glyph crosses the art) | MailButton, Vendor, BankDock |
+| M5 | One segmented switch (`Widgets.Segments` on `Grow`) for the rows' switch, the dock's, Here / Alt / Off in Settings and Setup, and 2h / 8h / 24h | MailRows, BankDock, SettingsUI, SetupUI |
+| M6 | Locked items and Pinned items are one window twice; the status ("not in your bags") in its own label so the cut never eats it | LocksUI, PinsUI |
+| M7 | Part paid 150 wide ("Part paid: 1g 49s 37c" is cut at 120); the routing list's Guild rules toggle 140 like its twins; Setup's step tabs sized to their text | LedgerUI, RoutesUI, SetupUI |
+| M8 | One tag table: each tag's letters, colour, chip, legend word and one-line meaning in `Palette`, read by chips, legend, summary, Send-by-tag tips and tooltips (written again in eight places today) | Palette and its readers |
+| M9 | Other duplicates: why pins bank here (four renderings), three tooltip post-call installers, the setup blurb (five times, two wordings), Here / Alt / Off explained four times, the re-check words (twice), long shot and pin conflict (two sentence builders each: a mail-window row shows both) | several |
+| M10 | Controls that do nothing during a send look live (a binding's Skip once, the switch segments): grey them as Return to sender is | MailBindings, MailRows |
+| M11 | "L3" / "R3" typed beside drawn glyphs (an Xbox pad reads "[A] ... or L3"); three modifier-click hints with no controller twin (the vendor window's sub line, two pin texts) | SetupUI, Vendor, Pins, BankAlt |
+| M12 | Windows shown by hand miss "already open: the controller still moves to it": the summary, the guild view, the vendor window; the report box has no opener | BankAlt, RoutesUI, Vendor, Report |
+
+### Wording (the operator's pick)
+
+| # | Today | Proposal |
+|---|---|---|
+| W1 | One mailbox visit has three names: "Skip once", "skipped this time", "This visit" | "Skip this visit" / "skipped this visit" |
+| W2 | "Not now" hides the suggestions until the mailbox closes, but dismisses the setup notice for good | the setup one: "No thanks" |
+| W3 | Switch segments read "Friend" / "Guild", never who (two friend bindings give two "Friend"s; who is only in a mouse tooltip) | the recipient's first name on the segment |
+| W4 | "Me" on the switch means "its own rule", which is often "mail it to the bank alt" | "Normal" (the addon says "normal rule" elsewhere), "Here" kept on banked rows |
+| W5 | BA has eight names ("BA bank", "bank on alt", "Bank on alt", "(bank)", "to bank alt", "Alt" ...); bare "bank" also means this character's bank | BA = "bank on alt", BH = "bank here" wherever words follow the letters |
+| W6 | binding / rule / routing / friend / crafter for one family; Setup's step "3 Friends"; the guild view titled "Guild materials" | "binding" (yours), "guild rule" (the guild's), "Mail routing" (the window); "3 Routing"; "Guild rules" |
+| W7 | The row switch is "pick", "switch", "flip" and "the row's button" | "switch"; the legend says "[Square] switch" |
+| W8 | Locking is called "keep" where a new player first meets it ("press an item to keep it in your bags") | "press an item to lock it: it stays" |
+| W9 | "To:" holds a sentence that runs into its own note and button ("This is your bank alt: what's worth selling stays") | split across the name and the note |
+| W10 | "..." means "opens a window", but "Setup" and "Scan details" lack it; "Ledger..." here, "Mail ledger..." there; Setup's last button says "Close" where every window says "Done" | "Setup...", "Scan details...", "Mail ledger...", "Done" |
+| W11 | Settings paths point at labels that aren't there ("Settings > Pinned items" for the "Pins: ..." switch, "Settings > Suggestions") | one form: Settings > tab > the button's label |
+| W12 | "Mailworthy mails only to this character" (the bank alt picker): no longer true with a binding or Return to sender | "What's worth selling is mailed to this character" |
+| W13 | "Bag tags: bank alt + after Send" doesn't fit its button | "Bag tags: bank alt" / "everywhere", the rest in its tooltip |
+| W14 | No explanation on Return to sender, both Skip once buttons, "Guild rules: on" (a press turns them off), the routing window's scope button, Gear, Publish, the ledger's Mark paid | a `Widgets.Tip` on each |
+| W15 | "PB" is the one tag never spelled out on screen | "payback to Bob" (same length; AGENTS.md names the chip) |
+| W16 | `/mw scan` prints "would mail 5 items (...); keeps 3. Details in the window."; `/mw help` is 20 lines, the longest 493 characters | sentences; help as an index with the prose in a window |
+
+### Design (the operator's pick)
+
+| # | Gap | Proposal |
+|---|---|---|
+| D1 | At 640 wide the mail window leaves no room beside it: Settings, Mail routing, the ledger and Setup now open squarely over it, hiding the list they change | a placement before "over": against the screen's edge at the opener's top |
+| D2 | Nothing bounds the mail window's height: a grouped guild player who owes someone reaches about 940 px of a 768 px screen | a height budget: fold the suggestions, then the ideas, then fewer Mailing rows a page |
+| D3 | Staying reasons of 72 characters fit no font on one line | a row 20 or 32 px tall by its text; or no fixed reason column; or drop "bank it: " after "BH" |
+| D4 | `/mw feature` and `/mw help` need typing (about 28 behaviours a controller player can't reach), and Settings shows a setting as on while its switch is off | a "Switches..." list window and "Help..." from Settings > Bags and more |
+| D5 | The same Here / Alt switch is Square at the mailbox and D-pad + Cross at the bank; a row press locks at the mailbox and banks at the bank | Square in the dock too, with its legend |
+| D6 | A pin needs Ctrl+Alt+click or R3, and a vendor pin only by passing through a bank pin (its chat line, its warning) | a Bank / Vendor switch on each Pinned items row |
+| D7 | "Not for <name>" is permanent, one press, no undo anywhere | two presses, or an Undo line, or a reset in Settings |
+| D8 | "Guild rules: on" disappears when pressed; the way back is only in chat | stays as "Guild rules: off" for the visit |
+| D9 | Quick setup's first step is a dead end with one character known; Settings' bank alt picker has six rows, no pager and no "none" | one chooser for both, with the "type a name" way in |
+| D10 | No controller path from the bank dock or the vendor window to Settings | "Settings..." on their bottom rows |
+| D11 | The same kind of choice is a cycling button here, segments there, ": on / off" elsewhere; the green fill means "changed" on Item tooltips | labelled segment rows for the multi-value ones |
+| D12 | Back, Done and pagers sit in different places; windows stay up when the window that opened them closes; seven window widths (420 to 640) | Back left of Done, pagers on the bottom row; hide with the opener; two widths |
+| D13 | The tag legend and the controller's bag hint show only under the combined bag; mouse players get no bag hint; blue means the lock glow, the AH tag and every Staying reason | legend under whichever bag frame shows, a mouse hint, Staying reasons neutral |
+| D14 | Two mailbox settings sit under "In your bags"; the three pin controls are split | Suggestions and Tell crafters to Mailing; the pin controls together |
+
+### Checked and fine
+
+The switch segments and the chip / name trade; the owed line; every disabled Send says why; Remove,
+Forget and Publish ask twice; "Done" closes every window; one legend builder; every action has a
+mouse and a controller path except the two title-bar Setup buttons and Bags, which are mouse-only on
+purpose with a documented controller route; the dock's docking; "long shot" is one term everywhere.

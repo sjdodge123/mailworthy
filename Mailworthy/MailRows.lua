@@ -454,6 +454,7 @@ local function createMailRows()
         row.name:SetPoint("LEFT", 40, 0)
         row.name:SetWidth(NAME_WIDTH)
         row.name:SetJustifyH("LEFT")
+        if row.name.SetMaxLines then row.name:SetMaxLines(2) end -- a 28 px row holds two lines, not three
         row.chipBg = b:CreateTexture(nil, "BORDER")
         row.chipBg:SetSize(CHIP_WIDTH, 16)
         row.chipBg:SetPoint("LEFT", 40 + NAME_WIDTH + 10, 0)
@@ -487,6 +488,12 @@ local function createStayRows()
         row.reason:SetWidth(S.WIDTH - 32 - STAY_REASON - 8)
         row.reason:SetJustifyH("LEFT")
         row.reason:SetTextColor(0.55, 0.75, 1)
+        -- One line each in a 19 px row (AGENTS.md "Windows and labels": two texts never share space): a
+        -- long reason is cut at the row's edge, never wrapped onto the rows above and below; the row's
+        -- tooltip has it whole, for the mouse and the controller's highlight (MailTooltip).
+        for _, label in ipairs({ row.name, row.reason }) do
+            if label.SetWordWrap then label:SetWordWrap(false) end
+        end
         b:SetScript("OnClick", function() toggleLock(row) end)
         b:SetScript("OnEnter", function() S.showTooltip(row) end)
         b:SetScript("OnLeave", function() S.leaveRow(row) end)
@@ -600,6 +607,9 @@ local function pageLabel(button, list, rows)
     button:Show()
 end
 
+--- Is the "press an item to keep it in your bags" hint showing (specs)?
+function UI.HintShown() return S.mailHint ~= nil and S.mailHint:IsShown() == true end
+
 --- Both lists from the scan: headings, rows, pagers, the hint and the empty line. Returns how many
 --- Mailing and Staying rows show.
 function S.FillLists(result, ctx)
@@ -615,8 +625,9 @@ function S.FillLists(result, ctx)
     local stay = fillList(S.stayRows, result.keep, S.pages.stay, UI.STAY_ROWS, fillStayRow)
     pageLabel(S.mailPage, result.mail, UI.MAIL_ROWS)
     pageLabel(S.stayPage, result.keep, UI.STAY_ROWS)
-    -- The hint gives way to the pager on a long list (they share the heading line).
-    if mail > 0 and not S.mailPage:IsShown() then S.mailHint:Show() else S.mailHint:Hide() end
+    -- The hint and the pager share the heading line: at 640 wide there is room for both (at 520 the hint
+    -- gave way, so it vanished exactly on long lists).
+    if mail > 0 then S.mailHint:Show() else S.mailHint:Hide() end
     S.mailEmpty:SetText(UI.EmptyText(ctx.bankAlt ~= nil or ctx.isBankAlt))
     if mail > 0 then S.mailEmpty:Hide() else S.mailEmpty:Show() end
     for _, w in ipairs({ S.stayHead, S.stayCount }) do

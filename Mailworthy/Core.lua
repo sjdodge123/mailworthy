@@ -58,6 +58,15 @@ function ns.Features.Describe()
     return table.concat(list, ", ")
 end
 
+--- Every switch's name, sorted, joined by `sep`: /mw help's list is this table, never a hand-typed copy
+--- (it had drifted: bagsButton was missing).
+function ns.Features.Names(sep)
+    local list = {}
+    for key in pairs(ns.Features.DEFAULTS) do list[#list + 1] = key end
+    table.sort(list)
+    return table.concat(list, sep or ", ")
+end
+
 function ns.Features.On(name)
     local saved = MailworthyDB and MailworthyDB.features and MailworthyDB.features[name]
     if saved == nil then return ns.Features.DEFAULTS[name] == true end
@@ -161,11 +170,7 @@ local HELP = {
     "At your bank: the Mailworthy window beside it lists what your bags hold that is tagged BH, with a Here | Alt"
         .. " switch on each row and Deposit all (the \"Mailworthy: bank\" button under the bank, {PAD4} with a"
         .. " controller, or /mw bank).",
-    "/mw feature <mailButton|padTriangle|padNav|padLock|padPin|padPick|altClickLock|pinClick|slotBorder|vendorButton|padVendor"
-        .. "|bankDock|bankButton|padBank|bagAddonBank|minimapButton|bankAltTags"
-        .. "|tooltipLines|comms|staleNudge|tiers|tierCheck|guildTemplate|ledger|questNeeds|autoOpen|returnToSender|bankAltMail"
-        .. "|peerMark|versionNotice|tripNudge|crafterOffer|paybacks"
-        .. "|baganatorTags|bagnonTags|arkInventoryTags|betterBagsTags|auctionatorTags|priceWatch|tsmAge> on|off"
+    "/mw feature <{FEATURES}> on|off"
         .. " - isolate a problem (then /reload)",
     "/mw report - a copyable report for bug reports",
     "/mw help - this list",
@@ -173,7 +178,10 @@ local HELP = {
 
 local function showHelp()
     ns.Print("v" .. ns.VERSION .. " - commands (/mw or /mailworthy):")
-    for _, line in ipairs(HELP) do print("  " .. ns.Gamepad.Fill(line)) end
+    for _, line in ipairs(HELP) do
+        -- A function as the replacement: gsub then takes its result as it is (no % escapes to trip on).
+        print("  " .. ns.Gamepad.Fill((line:gsub("{FEATURES}", function() return ns.Features.Names("|") end))))
+    end
 end
 
 function ns.HandleSlash(msg)

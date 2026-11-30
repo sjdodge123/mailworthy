@@ -160,6 +160,9 @@ function UI.Layout(n)
         if i <= (n.to or 0) then
             at(line.name, 50, y + 4)
             at(line.note, -26, y + 2, "TOPRIGHT")
+            -- What the name leaves, so a long note ("Tailoring materials, Leatherworking materials, ...")
+            -- never runs back over it.
+            line.note:SetWidth(math.max(120, S.WIDTH - 50 - 26 - 12 - (W.LabelWidth(line.name) or 200)))
             y = y - 20
         end
     end

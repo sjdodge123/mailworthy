@@ -160,7 +160,7 @@ function AuctionatorTags.ReportLines()
     for _ in pairs(places) do seen = seen + 1 end
     return { string.format("auctionator tags: %s; %d Auctionator button(s) seen, %d tagged now, %d SetItemInfo call(s), "
         .. "%d error(s); bag tags here: %s (check: at the auction house, Auctionator's Selling tab shows the same "
-        .. "AH / B / DE / V tags as the bags, after scrolling and after a bag change)", state.why, seen,
+        .. "AH / BA / BH / DE / V tags as the bags, after scrolling and after a bag change)", state.why, seen,
         AuctionatorTags.Shown(), state.calls, state.errors, ns.BankAlt.Active() and (ns.BankAlt.Mode() or "?") or "none") }
 end
 
