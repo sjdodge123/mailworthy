@@ -148,6 +148,29 @@ function Widgets.Fit(b)
     if cut and type(fs.SetWidth) == "function" then pcall(fs.SetWidth, fs, width - Widgets.PAD) end
 end
 
+--- A button as wide as its label needs (operator, 2026-11-30: "i dont like the ... collapsing labels"):
+--- the small font, at least `min` wide, the label's own width plus the art's edges past that. For a
+--- button its row places by its width (a row's switch: "Me" and "Guild" came out as "..." and "Gu..."
+--- at widths written for another font). Returns the width; `min` where the client can't measure.
+function Widgets.Grow(b, min)
+    local fs = type(b.GetFontString) == "function" and b:GetFontString() or nil
+    local width = min
+    if fs then
+        setFonts(b, FONTS[2])
+        if type(fs.SetWidth) == "function" then pcall(fs.SetWidth, fs, 0) end
+        local w = textWidth(fs)
+        if w and w > 0 then width = math.max(min, math.ceil(w) + Widgets.PAD) end
+    end
+    b:SetWidth(width)
+    return width
+end
+
+--- A label's own width on one line (nil where the client can't measure).
+function Widgets.LabelWidth(fs)
+    local w = type(fs) == "table" and textWidth(fs) or nil
+    return w and w > 0 and math.ceil(w) or nil
+end
+
 -- Toggled-on look (operator, 2026-11-08: "make sure this button has a highlight when toggled
 -- on. same with any other toggled button"): a green fill inside the button's border, under its
 -- text, kept in our own table. Made with the button (at login), so nothing is created later.

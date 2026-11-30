@@ -50,6 +50,29 @@ describe("widgets and labels", function()
         _G.GameFontNormal, _G.GameFontNormalSmall = nil, nil
     end)
 
+    -- operator, 2026-11-30: "i dont like the ... collapsing labels" ("Me" and "Guild" were "..." and "Gu...").
+    it("Grow: a button as wide as its label needs, never under its least, the least when it can't measure", function()
+        local W = ns.Widgets
+        local label, fsWidth = "Me", nil
+        local fs = {
+            GetUnboundedStringWidth = function() return #label * 9 end,
+            SetWidth = function(_, w) fsWidth = w end,
+        }
+        local b = W.Button(_G.UIParent, "Me", 34, function() end, "MailworthyTestGrow")
+        local width
+        rawset(b, "SetWidth", function(_, w) width = w end)
+        assert.equal(34, W.Grow(b, 34), "no font string to measure (the stub): the least")
+        rawset(b, "GetFontString", function() return fs end)
+        assert.equal(34, W.Grow(b, 34), "18 px of text and the art's edges fit the least")
+        label = "Gladwrap"
+        assert.equal(72 + W.PAD, W.Grow(b, 34), "a long name: its own width plus the art's edges")
+        assert.equal(72 + W.PAD, width)
+        assert.equal(0, fsWidth, "the label itself is never cut")
+        assert.equal(72, W.LabelWidth(fs))
+        assert.is_nil(W.LabelWidth({ GetStringWidth = function() return 0 end }), "nothing measured")
+        assert.is_nil(W.LabelWidth(nil))
+    end)
+
     it("a binding row names the recipient's skill and the guild", function()
         assert.equal(" |cff888888(guild, skill 120)|r", ns.MailWindow.RouteTags(true, 120))
         assert.equal(" |cff888888(skill 40)|r", ns.MailWindow.RouteTags(false, 40))

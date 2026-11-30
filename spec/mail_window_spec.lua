@@ -50,6 +50,117 @@ describe("mail window", function()
         assert.equal("Send to Roknua", text("MailworthyMailSend"))
     end)
 
+    -- operator, 2026-11-30: "id like an open bags button on this screen".
+    describe("the Bags button", function()
+        local toggled
+        before_each(function()
+            toggled = 0
+            _G.ToggleAllBags = function() toggled = toggled + 1 end
+        end)
+        after_each(function()
+            _G.ToggleAllBags = nil
+            WowStub.state.gamepadUI = false
+        end)
+
+        it("opens or closes the bags with the game's own ToggleAllBags, once a press", function()
+            _G.MailworthyMailButton:Click()
+            assert.is_true(_G.MailworthyMailBags:IsShown())
+            assert.equal("Bags", text("MailworthyMailBags"))
+            _G.MailworthyMailBags:Click()
+            assert.equal(1, toggled)
+            _G.MailworthyMailBags:Click()
+            assert.equal(2, toggled, "pressed again: the game closes them")
+            assert.is_true(ns.MailWindow.Frame():IsShown(), "the window stays")
+        end)
+
+        it("an error in the game's call is logged, never raised", function()
+            _G.ToggleAllBags = function() error("boom") end
+            _G.MailworthyMailButton:Click()
+            assert.has_no.errors(function() _G.MailworthyMailBags:Click() end)
+            assert.is_false(ns.MailWindow.ToggleBags())
+        end)
+
+        -- AGENTS: never write into Blizzard's controller UI. With it on, ToggleAllBags shows the combined
+        -- bag, whose OnShow runs SmartNavigation:RefreshButtonGroups: never from addon code.
+        it("with the controller UI on: no button, and the game's bags are never called", function()
+            WowStub.state.gamepadUI = true
+            _G.MailworthyMailButton:Click()
+            assert.is_false(_G.MailworthyMailBags:IsShown())
+            assert.is_false(ns.MailWindow.ToggleBags())
+            _G.MailworthyMailBags:Click()
+            assert.equal(0, toggled)
+        end)
+
+        it("the switch bagsButton off, or a client without ToggleAllBags: no button", function()
+            ns.HandleSlash("feature bagsButton off")
+            _G.MailworthyMailButton:Click()
+            assert.is_false(_G.MailworthyMailBags:IsShown())
+            assert.is_false(ns.MailWindow.ToggleBags())
+            assert.equal(0, toggled)
+            ns.HandleSlash("feature bagsButton on")
+            _G.ToggleAllBags = nil
+            ns.MailWindow.Refresh()
+            assert.is_false(_G.MailworthyMailBags:IsShown())
+            assert.is_false(ns.MailWindow.ToggleBags())
+        end)
+    end)
+
+    -- operator, 2026-11-30: "i dont like the ... collapsing labels. just make the window wider".
+    describe("room for its labels", function()
+        local function measure(widget, perChar) -- a client that measures text: `perChar` px a character
+            rawset(widget, "GetFontString", function()
+                return { GetUnboundedStringWidth = function() return #tostring(widget.text) * perChar end,
+                    SetWidth = function() end }
+            end)
+        end
+        local function widthOf(widget) return rawget(widget, "w") end
+
+        it("a row's switch segments are as wide as their labels, side by side, never over one another", function()
+            WowStub.setBag(0, 4, WowStub.item(2840, "Copper Bar", { count = 10, sell = 10, class = 7, subclass = 7 }))
+            prices[WowStub.link(2840, "Copper Bar")] = 900
+            ns.Routes.Add("Bob Surname", 164, { cap = 100000 })
+            for i = 1, ns.MailWindow.MAIL_ROWS do
+                for j = 1, ns.MailWindow.SEGMENTS do
+                    measure(_G["MailworthyMailPick" .. i .. (j > 1 and ("S" .. j) or "")], 12)
+                end
+            end
+            _G.MailworthyMailButton:Click()
+            local key
+            for _, item in ipairs(ns.MailWindow.Result().mail) do
+                if item.itemID == 2840 then key = item.choices[1].key end
+            end
+            local me, friend = ns.MailWindow.PickFor(2840, ns.Routes.MINE), ns.MailWindow.PickFor(2840, key)
+            assert.are_not.equal(me, friend)
+            assert.truthy(me)
+            assert.truthy(friend)
+            local row = ns.MailWindow.RowFor(2840)
+            local function left(seg)
+                local p = rawget(seg, "points").LEFT
+                assert.equal(row, p[2])
+                return p[4]
+            end
+            for _, seg in ipairs({ me, friend }) do
+                assert.equal(#seg:GetText() * 12 + ns.Widgets.PAD, widthOf(seg), seg:GetText() .. " fits its button")
+            end
+            assert.equal(left(me) + widthOf(me), left(friend), "the next segment starts where the one before ends")
+        end)
+
+        it("the window is 640 wide and its buttons sit inside it", function()
+            _G.ToggleAllBags = function() end
+            _G.MailworthyMailButton:Click()
+            assert.equal(640, widthOf(ns.MailWindow.Frame()))
+            local right = 0
+            for _, name in ipairs({ "MailworthyMailSend", "MailworthyMailSettings", "MailworthyMailReturn", "MailworthyMailBags" }) do
+                local b = _G[name]
+                local x = rawget(b, "points").TOPLEFT[4]
+                assert.is_true(x >= right, name .. " starts after the button before it")
+                right = x + widthOf(b)
+            end
+            assert.is_true(right <= 640 - 16, "the last one ends inside the border")
+            _G.ToggleAllBags = nil
+        end)
+    end)
+
     -- UX pass, 2026-11-15 (operator: "many people only use this addon just to mail stuff to one bank alt
     -- and nothing else"): no friend, guild or return controls for a player who has none of them.
     it("a bank-alt-only player sees no pick buttons, bindings block or Return to sender", function()

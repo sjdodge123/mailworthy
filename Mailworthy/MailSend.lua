@@ -1,6 +1,6 @@
 -- Send, and only what was previewed (MailWindow.lua; AGENTS Safety: "what was previewed must be
 -- exactly what was sent"). The button row: Send (Stop while a run is on), Settings..., Return to
--- sender. Send re-reads the bags first; if the fresh list sends anything somewhere the list on
+-- sender, Bags. Send re-reads the bags first; if the fresh list sends anything somewhere the list on
 -- screen didn't say (UI.Changed), nothing goes: the list now shows where, and a second press sends
 -- it. Mailer.Start then re-checks each slot before attaching it and keeps Mailer.RESERVE.
 local _, ns = ...
@@ -146,7 +146,40 @@ function S.CreateButtons()
     end, "MailworthyMailSend")
     S.settingsButton = W.Button(frame, "Settings...", 110, function() ns.SettingsUI.Show(frame) end,
         "MailworthyMailSettings")
-    S.returnButton = W.Button(frame, "Return to sender", 150, function() UI.ToggleReturns() end, "MailworthyMailReturn")
+    S.returnButton = W.Button(frame, "Return to sender", 164, function() UI.ToggleReturns() end, "MailworthyMailReturn")
+    S.bagsButton = W.Button(frame, "Bags", 112, function() UI.ToggleBags() end, "MailworthyMailBags")
+    W.Tip(S.bagsButton, "Bags", "Opens or closes your bags.")
+    S.bagsButton:Hide()
+end
+
+-- The Bags button (operator, 2026-11-30: "id like an open bags button on this screen"): the game's own
+-- ToggleAllBags (Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua; the bag addons hook or replace it, so
+-- it opens theirs), called on a press and nothing else: no bag frame is touched, no field written.
+-- Mouse and keyboard only. With the controller UI on, ToggleAllBags shows the combined bag, whose
+-- OnShow and search box run SmartNavigation:RefreshButtonGroups: from addon code that would write into
+-- Blizzard's controller UI (AGENTS: never), so the button isn't there and a press does nothing; the
+-- controller's own bag button opens them. Switch: /mw feature bagsButton.
+
+--- Can the Bags button open the bags right now? Not with the controller UI on, its switch off, or on a
+--- client without ToggleAllBags.
+function UI.CanToggleBags(pad)
+    if pad == nil then pad = ns.MailButton.GamepadUI() end
+    return not pad and ns.Features.On("bagsButton") and type(rawget(_G, "ToggleAllBags")) == "function"
+end
+
+--- The Bags button's press: open the bags, or close them when they are all open. True when it called
+--- the game.
+function UI.ToggleBags()
+    if not UI.CanToggleBags() then return false end
+    ns.lastCommand = "Mailworthy bags button"
+    local ok, err = pcall(rawget(_G, "ToggleAllBags"))
+    if not ok then ns.Log.Add("ui", "bags button: %s", tostring(err)) end
+    return ok
+end
+
+--- The Bags button for a scan: shown where a press can open the bags (UI.CanToggleBags).
+function S.FillBags(ctx)
+    if UI.CanToggleBags(ctx.pad) then S.bagsButton:Show() else S.bagsButton:Hide() end
 end
 
 --- The Send button for a scan: its text and whether it can be pressed (UI.SendState). On the Inbox:

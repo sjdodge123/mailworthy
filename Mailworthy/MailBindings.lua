@@ -37,7 +37,7 @@ function S.CreateBindingRows()
     for i = 1, UI.ROUTE_ROWS do
         local row = {}
         row.text = W.Label(frame, "GameFontHighlightSmall")
-        row.text:SetWidth(300)
+        row.text:SetWidth(S.WIDTH - 28 - 186 - 8) -- up to Skip once (84 wide, its right edge 102 from the window's)
         row.text:SetJustifyH("LEFT")
         row.skip = W.Button(frame, "Skip once", 84, function()
             if not row.key or ns.Mailer.Busy() then return end

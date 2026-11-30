@@ -27,7 +27,7 @@ describe("report", function()
         has(text, "server: launch day 0 (realm first seen 2026-10-13)")
         has(text, "prices: none")
         has(text, "features: altClickLock=on, arkInventoryTags=on, auctionatorTags=on, autoOpen=on, bagAddonBank=on, baganatorTags=on, "
-            .. "bagnonTags=on, bankAltMail=on, bankAltTags=on")
+            .. "bagnonTags=on, bagsButton=on, bankAltMail=on, bankAltTags=on")
         has(text, "bag addon: Baganator not loaded")
         has(text, "bag addon: Bagnon not loaded")
         has(text, "bag addon: ArkInventory not loaded")

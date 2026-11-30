@@ -34,7 +34,7 @@
 --   MailSuggestions.lua the suggested bindings: crafters in the group, your own characters
 --   MailBindings.lua    the bindings block (Skip once, Remove asks "Sure?")
 --   MailTotals.lua      the total box: gain, fees, postage, the last run's receipt
---   MailSend.lua        Send / Stop and "what was previewed is what is sent" (UI.Changed)
+--   MailSend.lua        Send / Stop and "what was previewed is what is sent" (UI.Changed); the Bags button
 --   MailTabs.lua        the tab watcher: Inbox or Send Mail, opening by itself, re-reading
 --
 -- Created at login (never while a gamepad panel is open), parented to the
@@ -50,7 +50,9 @@ UI.stats = { padTips = 0 } -- /mw report: tooltips the controller's highlight sh
 
 -- The window's state and widgets, shared by its files (not for other modules).
 local S = {
-    WIDTH = 520, MAIL_ROW = 30, STAY_ROW = 20, ROUTE_ROW = 24,
+    -- 640 wide (operator, 2026-11-30: "i dont like the ... collapsing labels. just make the window wider";
+    -- 520 before): the rows' names, chips and switches, the owed line and the bindings have the room.
+    WIDTH = 640, MAIL_ROW = 30, STAY_ROW = 20, ROUTE_ROW = 24,
     pages = { mail = 1, stay = 1 },
     mailRows = {}, stayRows = {}, routeRows = {}, toLines = {},
     -- frame, title, legend; result (the scan on screen); shownAlt (the bank alt the list on screen
@@ -210,8 +212,9 @@ function UI.Layout(n)
     at(S.totalNote, 24, y - 24)
     y = y - 50
     at(S.sendButton, 20, y)
-    at(S.settingsButton, 220, y)
+    at(S.settingsButton, 218, y)
     at(S.returnButton, 336, y)
+    at(S.bagsButton, 508, y) -- last on the row: hidden (the controller UI, its switch off), it leaves no gap
     if (n.legend or 0) > 0 then -- the footer under the buttons (Return to sender sits where it was)
         at(S.legend, -24, y - 28, "TOPRIGHT")
         y = y - 14 * n.legend - 10
@@ -257,6 +260,7 @@ function UI.Refresh(keepScan)
     local need = S.FillTotals(result, ctx)
     S.FillSend(result, ctx, need)
     S.FillReturn(result, ctx)
+    S.FillBags(ctx)
     shown.legend = fillFooter(ctx)
     S.frame:SetHeight(UI.Layout(shown))
     ns.Nav.Revalidate()

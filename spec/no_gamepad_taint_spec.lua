@@ -17,6 +17,34 @@ describe("no mail tab switching from Mailworthy's code", function()
     end)
 end)
 
+-- The mail window's Bags button (operator, 2026-11-30). With the controller UI on, the game's bag calls
+-- show the combined bag, whose OnShow and search box run SmartNavigation:RefreshButtonGroups: from addon
+-- code that is a write into the controller UI. So one call only, ToggleAllBags, in MailSend.lua, behind
+-- MailWindow.CanToggleBags (never with the controller UI on; mail_window_spec presses it there).
+describe("the game's bags are opened from one place only", function()
+    it("no file calls a bag-opening global but MailSend's ToggleAllBags, behind CanToggleBags", function()
+        local toc = assert(io.open("Mailworthy/Mailworthy.toc")):read("*a")
+        local seen = 0
+        for file in toc:gmatch("([%w_]+)%.lua") do
+            local source = assert(io.open("Mailworthy/" .. file .. ".lua")):read("*a")
+            local code = source:gsub("%-%-[^\n]*", "") -- comments may name them
+            for _, banned in ipairs({ "OpenAllBags", "OpenBackpack", "ToggleBackpack", "OpenBag", "ToggleBag",
+                "CloseAllBags", "CloseBackpack" }) do
+                assert.is_nil(code:find(banned .. "%f[%W]"), file .. " calls " .. banned)
+            end
+            if code:find("ToggleAllBags", 1, true) then
+                assert.equal("MailSend", file)
+                seen = seen + 1
+            end
+        end
+        assert.equal(1, seen)
+        local send = assert(io.open("Mailworthy/MailSend.lua")):read("*a")
+        local body = send:match("function UI%.ToggleBags%(%)(.-)\nend")
+        assert.truthy(body:find("if not UI.CanToggleBags() then return false end", 1, true), "the check comes first")
+        assert.truthy(send:match("function UI%.CanToggleBags%(pad%)(.-)\nend"):find("return not pad and", 1, true))
+    end)
+end)
+
 describe("bag addons draw without frames or controller UI (BagAddons.lua)", function()
     it("creates no frame, never touches focus, menus or smart navigation", function()
         local source = assert(io.open("Mailworthy/BagAddons.lua")):read("*a")

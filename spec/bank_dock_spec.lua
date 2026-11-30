@@ -88,6 +88,24 @@ describe("bank dock", function()
             assert.is_nil(ns.BankWhere.Get(BAR), "Here again")
         end)
 
+        -- operator, 2026-11-30: "i dont like the tooltips overlapping here" (a reason wrapped onto the name).
+        it("a row's two lines never wrap onto each other; its tooltip has the reason whole", function()
+            openBank()
+            local row = ns.BankDock.RowFor(BAR)
+            local tip = ns.Widgets.TipText(row)
+            assert.truthy(tip:find("your Blacksmithing needs it", 1, true), tip)
+            assert.truthy(tip:find("Press: bank just this item.", 1, true), tip)
+            local item = ns.BankDock.Listed().here[1]
+            assert.equal(ns.BankDock.WhyText(item, "alt", "Roknua Themicrulah") .. "\nFlip it to Here to bank it on this character.",
+                ns.BankDock.RowTip(item, "alt", "Roknua Themicrulah"))
+            local here, alt = ns.BankDock.RowFor(BAR, "here"), ns.BankDock.RowFor(BAR, "alt")
+            local rowWidth = rawget(row, "w")
+            assert.equal(580 - 32, rowWidth + rawget(alt, "points").LEFT[4] + rawget(alt, "w"),
+                "the row and its switch fill the window between its borders")
+            assert.equal(rawget(here, "points").LEFT[4] + rawget(here, "w"), rawget(alt, "points").LEFT[4],
+                "Alt starts where Here ends")
+        end)
+
         it("no Alt without a bank alt that takes mail; the rows still list and deposit", function()
             ns.Config.ClearBankAlt()
             openBank()
@@ -322,7 +340,7 @@ describe("bank dock", function()
             BankFrame:Hide()
             measured(UIParent, 1920, 1920)
             measured(view, 700, 500)
-            measured(ns.BankDock.Frame(), nil, 440)
+            measured(ns.BankDock.Frame(), nil, 580)
         end)
         after_each(function()
             for _, key in ipairs({ "GetRight", "GetWidth", "GetEffectiveScale" }) do rawset(UIParent, key, nil) end
@@ -358,6 +376,30 @@ describe("bank dock", function()
             assert.is_false(ns.BankDock.Frame():IsShown(), "it closes with the bank")
             assert.equal(BankFrame, button:GetParent(), "the button is back under BankFrame, hidden with it")
             assert.is_false(button:IsVisible())
+        end)
+
+        -- operator, 2026-11-30: "this window should dock to my bank window".
+        it("docks on the bank window's left when its right has no room, and only then at the screen's edge", function()
+            local function side()
+                local points = rawget(ns.BankDock.Frame(), "points") or {}
+                if points.TOPLEFT then return "right", points.TOPLEFT end
+                return points.TOPRIGHT[2] == view and "left" or "screen", points.TOPRIGHT
+            end
+            openBaganator()
+            assert.equal("right", (side()), "room on the right: beside it, past its tabs")
+            closeBaganator()
+            measured(view, 1900, 500) -- at the screen's right edge
+            rawset(view, "GetLeft", function() return 1400 end)
+            openBaganator()
+            local where, point = side()
+            assert.equal("left", where)
+            assert.same({ "TOPRIGHT", view, "TOPLEFT", -ns.BankDock.LEFT_GAP, 0 }, point)
+            closeBaganator()
+            measured(view, 1900, 1800) -- as wide as the screen: no room on either side
+            rawset(view, "GetLeft", function() return 100 end)
+            openBaganator()
+            assert.equal("screen", (side()))
+            closeBaganator()
         end)
 
         it("its window alone is no bank: a remembered bank looked at away from a banker never deposits", function()
