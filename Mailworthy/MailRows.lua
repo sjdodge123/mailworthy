@@ -22,6 +22,7 @@ local P = ns.Palette
 local function paletteChip(text, entry) return { text, entry.bg[1], entry.bg[2], entry.bg[3] } end
 UI.CHIPS = {
     ah = paletteChip("AH auction", P.AH),
+    longshot = paletteChip("AH long shot", P.AH), -- the last scan far over the median (Valuation.LongShot)
     de = paletteChip("DE disenchant", P.DE),
     common = paletteChip("Common", P.COMMON),
     bank = paletteChip("BA bank", P.BA), -- mailed to the bank alt to bank there
@@ -35,7 +36,15 @@ UI.CHIPS = {
 
 --- The chip for a result: a pinned item's own, else its route's.
 function UI.ChipFor(r)
-    return (r.pinned and UI.CHIPS.pinned) or UI.CHIPS[r.route] or UI.CHIPS.common
+    return (r.pinned and UI.CHIPS.pinned) or (r.longShot and r.route == "ah" and UI.CHIPS.longshot)
+        or UI.CHIPS[r.route] or UI.CHIPS.common
+end
+
+--- Pure: a Mailing row's gain: "+94s 46c"; a long shot's is what it gains if it sells at the last scan's
+--- price, so it says "up to" (greyed: the total doesn't count it); nothing without a gain.
+function UI.GainText(r)
+    if r.longShot and not r.to then return "|cffaaaaaaup to|r +" .. S.money(r.longShot.gain) end
+    return r.gain and ("+" .. S.money(r.gain)) or ""
 end
 
 --- Pure: a row's item has a pick button: a binding could take it (`item.choices`), or it is banked here
@@ -541,7 +550,7 @@ local function fillMailRow(row, item)
     local route = item.result.route
     row.chip:SetText(to and ((route == "payback" and "PB back to " or route == "return" and "back to " or "to ") .. to) or chip[1])
     row.chipBg:SetColorTexture(chip[2], chip[3], chip[4], 0.9)
-    row.gain:SetText(item.result.gain and ("+" .. S.money(item.result.gain)) or "")
+    row.gain:SetText(UI.GainText(item.result))
     -- The chip is as wide as its text needs ("PB back to <name>" ran past it), never under the default.
     local chipWidth = math.max(CHIP_WIDTH, (W.LabelWidth(row.chip) or 0) + 12)
     row.chipBg:SetWidth(chipWidth)

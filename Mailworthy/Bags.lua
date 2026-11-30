@@ -545,6 +545,7 @@ end
 local function newResult(ctx)
     return { settings = ctx.settings, priced = ctx.priced, source = ctx.source, routes = ctx.routes, mail = {}, keep = {},
         unmailable = {}, totals = { items = 0, stacks = 0, mails = 0, gain = 0, postage = 0, routed = 0, unpriced = 0,
+            longShots = 0, longGain = 0, -- long shots to the bank alt (Valuation.LongShot): how many, and what they gain if they sell
             recipients = {}, byRecipient = {} } }
 end
 
@@ -560,7 +561,13 @@ local function tally(result, item, stacksTo)
         local to = item.result.to or "" -- "" = the bank alt
         if item.result.to then t.routed = t.routed + item.stacks else t.gain = t.gain + (item.result.gain or 0) end
         -- To the bank alt with no gain known (no auction price yet): the total says so (Codex review).
-        if result.priced and not item.result.to and item.result.gain == nil then t.unpriced = t.unpriced + 1 end
+        -- A long shot has a price and no gain of its own: counted apart, never as "no price yet".
+        local shot = not item.result.to and item.result.longShot or nil
+        if shot then
+            t.longShots, t.longGain = t.longShots + 1, t.longGain + shot.gain
+        elseif result.priced and not item.result.to and item.result.gain == nil then
+            t.unpriced = t.unpriced + 1
+        end
         if not stacksTo[to] then
             stacksTo[to] = {}
             t.recipients[#t.recipients + 1] = to
@@ -720,6 +727,10 @@ local function workings(item, settings)
     if p and p.de then parts[#parts + 1] = "disenchant " .. money(p.de) .. " each (" .. tostring(p.deSource or "?") .. ")" end
     if r.deNet then parts[#parts + 1] = "DE net " .. money(r.deNet) end
     if r.gain then parts[#parts + 1] = string.format("gain %s (needs %s)", money(r.gain), money(r.threshold)) end
+    if r.longShot then
+        parts[#parts + 1] = string.format("long shot: at the last scan's %s each it gains %s (needs %dx the %s a failed listing costs)",
+            money(r.longShot.unit), money(r.longShot.gain), ns.Valuation.LONG_SHOT, money(r.longShot.cost))
+    end
     if r.to then
         parts[#parts + 1] = "binding" .. (r.crafter and " (their character with the profession)" or "")
             .. (r.ahUnit and (", under the cap at " .. money(r.ahUnit) .. " each") or "")

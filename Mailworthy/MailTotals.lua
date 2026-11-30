@@ -13,7 +13,10 @@ function UI.TotalText(scan)
     local money, t = S.money, scan.totals
     if scan.priced then
         return "+" .. money(t.gain) .. " more than vendoring" .. ((t.unpriced or 0) > 0
-                and string.format(", %d with no price yet", t.unpriced) or ""),
+                and string.format(", %d with no price yet", t.unpriced) or "")
+                -- Long shots (Valuation.LongShot) aren't in the gain: what they add if they sell.
+                .. ((t.longShots or 0) > 0 and string.format(", %d long shot%s (up to +%s)", t.longShots,
+                    t.longShots == 1 and "" or "s", money(t.longGain)) or ""),
             string.format("after the %d%% AH cut, %dh deposits and %s postage",
                 math.floor(scan.settings.cut * 100 + 0.5), ns.Valuation.DURATION_HOURS[scan.settings.duration],
                 money(t.postage))

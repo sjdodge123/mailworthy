@@ -32,6 +32,8 @@ Valuation.INEXACT_HAIRCUT = 0.10 -- off an inexact price (Auctionator matched a 
 Valuation.TREND_DAYS = 10        -- liquidity: the 3-day median against the median of scanned days 4-10
 Valuation.GLUT_SUPPLY = 10       -- a glut: at least 10x our count listed ...
 Valuation.GLUT_DROP = 0.25       -- ... and the recent median 25% or more under the older one
+Valuation.LONG_SHOT = 5          -- a long shot: the gain at the last scan's price is 5x what a failed listing costs
+Valuation.LONG_SHOT_AGE = 1      -- ... and that scan is today's or yesterday's
 Valuation.DEPOSIT_MULTIPLIER = { 1, 4, 12 } -- AH durations 1 / 2 / 3 = 2h / 8h / 24h
 Valuation.DURATION_HOURS = { 2, 8, 24 }
 
@@ -495,6 +497,35 @@ function Valuation.Liquidity(price, count)
     return L
 end
 
+--- Pure: a long shot (operator, 2026-11-30, on an item tagged V at a 3s 3-day median while the last scan
+--- said 29s: "the current price is 29s, it might be worth the risk to ah it"; picked: "Long shot to AH").
+--- SmoothedPrice values a spike at the median, so one overpriced listing can't make a dud look
+--- mailworthy; but what a failed listing costs is small and known (the deposit, and the postage to get it
+--- there), and a spike that holds pays many times that. So an item the median says isn't worth it still
+--- goes to the auction house when:
+---   * the median lowered its price (`r.scans` > 1: the last scan is above it) and the market isn't a glut;
+---   * that last scan is LONG_SHOT_AGE days old at most;
+---   * sold at the last scan's price (an inexact one less INEXACT_HAIRCUT), with the whole deposit
+---     counted as spent, it gains at least LONG_SHOT times what a failed listing costs (deposit + postage)
+---     over the vendor, and at least the usual threshold.
+--- Returns { unit (the last scan's price it is listed against), gain (if it sells there), cost (if it
+--- doesn't), median, days (the median it is valued at otherwise, and its days) }, or nil.
+function Valuation.LongShot(item, price, r, settings)
+    if type(price) ~= "table" or price.failed or price.ah == nil or type(r) ~= "table" then return nil end
+    if (r.scans or 1) < 2 or r.ahUnit == nil or r.deposit == nil then return nil end
+    if r.liquidity and r.liquidity.glut then return nil end
+    local age = tonumber(price.age)
+    if age == nil or age > Valuation.LONG_SHOT_AGE then return nil end
+    local unit = price.ah
+    if price.exact == false then unit = math.floor(unit * (1 - Valuation.INEXACT_HAIRCUT)) end
+    if unit <= r.ahUnit then return nil end
+    local n = item.count or 1
+    local cost = r.deposit + (r.postage or 0)
+    local gain = math.floor(unit * n * (1 - settings.cut)) - cost - (r.vendor or 0)
+    if gain < Valuation.LONG_SHOT * cost or gain < (r.threshold or 0) then return nil end
+    return { unit = unit, gain = gain, cost = cost, median = r.ahUnit, days = r.scans }
+end
+
 --- The minimum gain in force: the setting, grown with the server's age from RAID_DAY on
 --- so the preview doesn't fill with 5s items the player no longer cares about.
 function Valuation.MinGain(settings)
@@ -684,7 +715,8 @@ end
 ---   yet, the bank alt holds it), reason, failed (a "no price" keep: the price call failed),
 ---   vendor, deposit, depositCounted, postage, ahUnit (the smoothed unit price), median / medianDays
 ---   (the higher median the last scan beat, if it did), scans (days
----   behind it), liquidity (Valuation.Liquidity), ahNet, deNet, gain, threshold } (copper, totals).
+---   behind it), liquidity (Valuation.Liquidity), ahNet, deNet, gain, threshold,
+---   longShot (Valuation.LongShot: route "ah" with no gain of its own) } (copper, totals).
 function Valuation.Evaluate(item, price, settings)
     settings = settings or Valuation.DEFAULTS
     if item.locked then return keep(K.locked) end
@@ -887,6 +919,15 @@ evaluate = function(item, price, settings)
     -- sell there, so it goes like any unpriced item.
     if price.ah == nil or stale then
         return Valuation.Unpriced(item, price, vendor, postage, settings, stale and price.age or nil)
+    end
+    -- Not worth it at the median, but the last scan is far above it: a long shot (Valuation.LongShot).
+    -- Listed now, not banked for a later phase (no BankReason: the spike is today's), and with no gain
+    -- of its own: the totals count only what the rule stands behind, the row says "up to".
+    local shot = Valuation.LongShot(item, price, r, settings)
+    if shot then
+        r.action, r.route, r.reason = "mail", "ah", "auction house: a long shot"
+        r.longShot, r.gain = shot, nil
+        return r
     end
     return keep(K.notWorth, r)
 end
