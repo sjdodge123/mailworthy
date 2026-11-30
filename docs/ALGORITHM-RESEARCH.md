@@ -229,3 +229,105 @@ Prior art and Auctionator internals:
 [AuctionHouse Forever](https://github.com/severd8/auctionhouseforever),
 Auctionator `Source/Database/Mixin.lua` and `Source/API/v1/README.md` (public copy at
 `aby-ui/repo-base`; the `l` / `h` / `a` per-day fields and `GetPriceHistory`).
+
+## 7. Outside models for vendor vs auction (2026-11-30)
+
+Operator: "are there any wow economy white papers with economic models we can study to get a better
+sense of vendor vs auction?" Three research agents read what follows that day. Nothing here was
+checked a second time: open a source before leaning on a number from it. No rule was changed by
+this section; 7.4 lists what it suggests.
+
+### 7.1 What the tools do
+
+- **Only Auctioneer makes this call per item by itself** (`Auc-Util-ItemSuggest`): market price x count
+  x 0.95, less the deposit times the expected number of failed listings (1 by default; with its sales
+  log, failed / (sold + 1)), against the vendor price; the larger wins. That is our rule's shape. Its
+  Resale searcher counts 3 lost deposits.
+- Every other tool uses a threshold: TradeSkillMaster's default minimum price is
+  max(25% of market value, **1.5x vendor**), and its Vendoring module sells an item only after **20
+  failed listings**; Auctionator warns when the vendor pays more than the price less the 5% cut;
+  Auctionworthy (on Auctionator's data) wants the last scan 5% over vendor + 24h deposit + cut.
+- A market price is never the raw lowest listing: TSM trims each scan (the cheapest 30%, stops at a 20%
+  jump, drops beyond 1.5 standard deviations) and weights 14 days with a half-life of about 2 days;
+  The Undermine Journal takes the cost of the cheapest 15% of the stock; aux (vanilla / Classic), the
+  closest to our data, takes a **weighted median of 11 daily minimum buyouts** (0.99 per day of age);
+  Auctioneer Classic ignores a lowest listing more than 30% under market and needs 5 sightings.
+- **Nobody derives a sale probability from listings.** Sale rate always comes from sales records (TSM's
+  uploaded accounting, Auctioneer's BeanCounter). From the last scan, the daily lows and highs and the
+  units listed, it cannot be computed.
+- Deposit: 5% of the vendor price per 2 hours listed (2h / 8h / 24h = 5 / 20 / 60%), back on a sale,
+  lost otherwise; Forever's 1s minimum per listing was reported to drop to 1c in mid November 2026
+  (not confirmed here: README "Beta unknowns").
+
+Sources: [TSM market value](https://support.tradeskillmaster.com/tsm-addon-documentation/auctiondb-market-value),
+[TSM price sources](https://support.tradeskillmaster.com/custom-strings/which-price-sources-can-i-use-and-what-do-they-mean),
+[TSM vendoring operations](https://support.tradeskillmaster.com/tsm-addon-documentation/tsm-addon-vendoring-operations),
+[aux history](https://github.com/shirsig/aux-addon/blob/HEAD/core/history.lua),
+[The Undermine Journal's snapshot parser](https://github.com/erorus/newsstand/blob/HEAD/scripts/parsesnapshot.php),
+[Auctionworthy](https://www.curseforge.com/wow/addons/auctionworthy); Auctioneer and TSM code read on public
+GitHub mirrors, not their own repositories.
+
+### 7.2 The decision as expected value
+
+For a lot worth V at a vendor, listed at P, with deposit D, postage c and a chance q that it sells:
+
+```
+gain over vendoring = q * (0.95 * P - V) - (1 - q) * D - c
+break-even q*       = (D + c) / (0.95 * P - V + D)
+"gain if sold >= k x (D + c)"  is the same as  q* <= 1 / (k + 1)        -- k = 5: one time in six
+```
+
+For the item that raised the long shot (vendor 2s 50c, deposit 1s 44c, postage 30c):
+
+| last scan | x vendor | gain if sold | break-even q | break-even if only the postage is at risk |
+|---|---|---|---|---|
+| 5s | 2.0 | 1s 95c | 47% | 74% |
+| 8s | 3.2 | 4s 80c | 27% | 16% |
+| 12s | 4.8 | 8s 60c | 17% | 8% |
+| 20s | 8.0 | 16s 20c | 10% | 4% |
+| 29s | 11.6 | 24s 75c | 7% | 2.5% |
+
+The last column: Send only pays the postage. The deposit is paid on the bank alt, after its own
+scan, so a spike that is gone by then costs 30c, not 1s 74c.
+
+### 7.3 What the theory and the evidence say about our rule
+
+- **The median of three days, capped by the last scan, is the right estimator** for three points: it
+  is the only one that survives one bad day in three, and after the cheap listings are bought the
+  lowest price left is a selected observation that partly reverts. Fancier estimators (trimmed means,
+  outlier flags from the spread) need 7 to 10 points.
+- **Sale probability falls as the price rises above the usual one.** eBay posted prices sold about
+  41-49% of the time at 60-85% of the reference price, 28-31% at 85-100%, 20-26% at 100-120% and 15-21%
+  above that (Einav et al., 2015); a field experiment found 95% at a low reserve against 49% at a high
+  one, falling faster with few buyers (Lucking-Reiley). So one in six is the low end for a modest
+  premium and optimistic for a spike of 5x to 10x: the long shot's 5x is **flat in the height of the
+  spike**, where a taller spike should need more.
+- **"Half the deposit counted" assumes a 50% sale for the deposit and a 100% sale for the price.** At
+  the rule's own threshold the true expected gain is about zero if the sale chance is one in two.
+- Undercutting markets cycle: a jump up, then small steps down (Edgeworth cycles: gasoline, about a
+  week; repricing software on Amazon, under two hours). A lowest price just after a jump is more
+  often a ceiling than a floor.
+- With no sales data the sale chance is a prior, whatever the formula. It could only be measured from
+  the player's own sold and expired listings (about 30 outcomes per bucket of spike height).
+
+Sources: Einav, Kuchler, Levin, Sundaresan, [Assessing Sale Strategies in Online Markets Using Matched
+Listings](https://web.stanford.edu/~leinav/pubs/AEJmicro2015.pdf) (2015); Lucking-Reiley, [Field Experiments
+on the Effects of Reserve Prices in Auctions](https://www.cs.princeton.edu/courses/archive/spr08/cos444/papers/L-R_reserve_more_magic00.pdf);
+Ferguson, [Optimal Stopping, ch. 4](https://www.math.ucla.edu/~tom/Stopping/sr4.pdf) (selling with a cost per
+offer); Baye, Morgan, Scholten, [Price Dispersion in the Small and in the Large](https://faculty.haas.berkeley.edu/rjmorgan/Small&Large.pdf)
+(the gap between the two lowest prices: 22% with two sellers, 3.5% with seventeen); Noel, [Edgeworth Price
+Cycles](https://escholarship.org/content/qt64j579g9/qt64j579g9.pdf). No academic study of an MMO auction house's
+undercutting or sell-through was found by that agent.
+
+### 7.4 What it suggests (none built; each is the operator's pick)
+
+1. **A taller spike needs more.** Instead of a flat 5x: gain if sold >= (2 x sqrt(last scan / median) - 1)
+   x cost. A spike of 4x needs 3x the cost, 9x needs 5x, 16x needs 7x.
+2. **Has it been here before?** Count the days of history whose high reached the last scan: never in
+   N days needs N + 1 times the cost (the rule of succession); a price that comes back every few
+   days passes easily. This reads a cycle top from a leftover.
+3. **Count the postage only at the mailbox, the deposit on the bank alt.** The bank alt's own view
+   already re-values with a fresh scan before anything is listed; a long shot at the mailbox would
+   then need only a few times 30c.
+4. **Thin markets lie more.** Weigh the last scan by the units listed: one listing left says little.
+5. Longer: learn the sale chance from this account's own listings (sold against expired).
