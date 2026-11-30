@@ -48,6 +48,7 @@ ns.Features = { DEFAULTS = {
     baganatorTags = true, bagnonTags = true, arkInventoryTags = true, betterBagsTags = true, auctionatorTags = true,
     priceWatch = true, -- Prices.WatchWrites: a post-hook on Auctionator's price writes (tags follow the Selling tab)
     tsmAge = true, -- Prices.TSMDataTime: TSM's realm data age, read from its AppHelper (fresher source per item)
+    tsmSignals = true, -- Prices.TSMSignals: TSM's market value and sale rate in every auction verdict
     paybacks = true, -- Paybacks.lua: the needs note, payback ideas and the payback pick
 } }
 

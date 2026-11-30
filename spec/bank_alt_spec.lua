@@ -192,6 +192,23 @@ describe("bank alt view", function()
         assert.truthy(text:find("[V: Vendor]", 1, true), text)
     end)
 
+    -- operator, 2026-11-30 ("Every AH verdict"): the tooltip says when TradeSkillMaster's numbers decided.
+    it("tooltip: TradeSkillMaster's market value named when it lowered the price, and its sale rate", function()
+        local function line(result, price)
+            local lines = ns.BankAlt.TooltipLines({ verdict = "ah", result = result, price = price }, nil, ns.Valuation.Settings(), "full")
+            local out = {}
+            for _, l in ipairs(lines) do out[#out + 1] = l[1] end
+            return table.concat(out, "\n")
+        end
+        local text = line({ action = "mail", route = "ah", ahUnit = 150, scans = 1, gain = 751, saleRate = 0.125,
+            tsmCap = { market = 150, was = 174 } }, { ah = 174, age = 0 })
+        assert.truthy(text:find("Auction price today: 1s 50c each (TradeSkillMaster's market value; the last scan says 1s 74c) "
+            .. "(scanned today).", 1, true), text)
+        assert.truthy(text:find("more than a vendor. TradeSkillMaster: about 13% of postings sell.", 1, true), text)
+        text = line({ action = "mail", route = "ah", ahUnit = 174, scans = 1, gain = 751 }, { ah = 174, age = 0 })
+        assert.is_nil(text:find("TradeSkillMaster", 1, true), "without its numbers: as before")
+    end)
+
     -- UX review, 2026-11-30: a payback shares the R tag, and its tooltip claimed "they mailed it to you, and
     -- Return to sender is on" for something this character made, with Return to sender off.
     it("tooltip: a payback says it is a payback, a return that it goes back", function()

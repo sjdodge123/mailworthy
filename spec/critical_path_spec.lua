@@ -511,8 +511,16 @@ describe("critical path: mailing", function()
         local pricedToday = {}
         for l in pairs(prices) do pricedToday[l:match("item:(%d+)")] = true end
         assert.is_true(#calls > 0, "TSM asked for the potion")
+        -- Rule changed on purpose (operator, 2026-11-30, "Every AH verdict"): TSM's other numbers (its market
+        -- value, its sale rate) are asked for every item now. Its PRICE still is not, for what Auctionator
+        -- priced today: this was "TSM asked for <id>, which Auctionator priced today" for any call at all.
         for _, c in ipairs(calls) do
-            assert.is_nil(pricedToday[c.id], "TSM asked for " .. c.id .. ", which Auctionator priced today")
+            if pricedToday[c.id] then
+                assert.are_not.equal("DBMinBuyout", c.source, "TSM asked for a price for " .. c.id .. ", which Auctionator priced today")
+            end
+        end
+        for _, it in ipairs(ns.MailWindow.Result().mail) do
+            if pricedToday[tostring(it.itemID)] then assert.equal("Auctionator", it.price.source) end
         end
         _G.MailworthyMailSend:Click()
         deliver(ns)
@@ -893,6 +901,73 @@ describe("critical path: mailing", function()
         _G.Auctionator.Utilities = { BasicDBKeyFromLink = function(l) return l:match("item:(%d+)") end }
         return rows
     end
+
+    -- Rule added on purpose (operator, 2026-11-30: "can we build out the tsm data integrations so that our
+    -- recommendations are more accurate?", pick "Every AH verdict"): with TradeSkillMaster installed beside
+    -- Auctionator, its market value caps the price and its sale rate decides how much of the deposit counts.
+    -- Not a new recipient or send path: what it changes is which of the bank alt's items are worth mailing.
+    it("TradeSkillMaster's market value and sale rate (mouse): what they keep stays, the rest goes as previewed", function()
+        local ore, wool = WowStub.link(2770, "Copper Ore"), WowStub.link(2592, "Wool Cloth")
+        local numbers = {
+            -- the ore lists at 1s 74c; TSM's market value says 6c, a copper over the vendor's 5c
+            ["i:2770"] = { ["DBMarket"] = 6, ["DBRegionSaleRate*1000"] = 500 },
+            -- the wool is worth 90s by both, and sells nine times in ten
+            ["i:2592"] = { ["DBMarket"] = 9000, ["DBRegionSaleRate*1000"] = 900 },
+        }
+        _G.TSM_API = {
+            ToItemString = function(l) return "i:" .. assert(l:match("item:(%d+)")) end,
+            IsCustomPriceValid = function() return true end,
+            GetCustomPriceValue = function(source, itemString)
+                local n = numbers[itemString]
+                if n and n[source] then return n[source] end
+                return nil, "No value was returned by the custom price for the specified item."
+            end,
+        }
+        ns.Prices.ResetTSM()
+        local age = ns.Prices.TSMAge
+        ns.Prices.TSMAge = function() return 0 end
+        finally(function() ns.Prices.TSMAge = age end)
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.is_nil(preview[2770], "TSM's market value says the ore's price is a leftover listing: it stays")
+        assert.equal(BANK_ALT, preview[2592], "the wool still goes")
+        assert.equal(BANK_ALT, preview[6515], "and what TSM says nothing about goes as before")
+        for _, it in ipairs(ns.MailWindow.Result().mail) do
+            assert.equal("Auctionator", it.price.source, "the prices are still Auctionator's")
+        end
+        assert.truthy(prices[ore] and prices[wool])
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+    end)
+
+    it("TradeSkillMaster's numbers (controller): a TSM that fails changes nothing, and Send mails as previewed", function()
+        _G.TSM_API = {
+            ToItemString = function(l) return "i:" .. assert(l:match("item:(%d+)")) end,
+            IsCustomPriceValid = function() return true end,
+            GetCustomPriceValue = function() error("boom") end,
+        }
+        ns.Prices.ResetTSM()
+        WowStub.state.gamepadUI = true
+        WowStub.state.activeFrame = MailFrame
+        mailbox()
+        local watcher = _G.MailworthyPadWatcher
+        watcher.scripts.OnUpdate(watcher, 0.2)
+        _G.MailworthyPadTriangle:Click()
+        watcher.scripts.OnUpdate(watcher, 0.2)
+        local preview = previewed(ns)
+        assert.equal(BANK_ALT, preview[2770], "the ore goes at Auctionator's price, as without TSM")
+        for _, it in ipairs(ns.MailWindow.Result().mail) do
+            assert.is_nil(it.price.tsm)
+            assert.is_nil(it.result.saleRate)
+        end
+        ns.Nav.Select(_G.MailworthyMailSend)
+        WowStub.state.now = WowStub.state.now + 1
+        _G.MailworthyPadCross:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+    end)
 
     it("a long shot (mouse): a spike worth the cost of a failed listing goes to the bank alt, as previewed", function()
         local rows = longShotBags()

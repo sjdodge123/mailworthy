@@ -718,9 +718,28 @@ local function workings(item, settings)
         if L.glut then text = text .. " (glut: floor price, deposit counted lost)" end
         parts[#parts + 1] = text
     end
+    -- TradeSkillMaster's numbers for the item (Prices.TSMSignals), and which of them the verdict used.
+    local tsm = p and type(p.tsm) == "table" and p.tsm or nil
+    if tsm then
+        local bits = {}
+        if tsm.market then
+            bits[#bits + 1] = "market value " .. money(tsm.market) .. ((r.tsmCap and " (caps the price)")
+                or (not tsm.current and (tsm.age and (" (" .. tsm.age .. " days old: not used)") or " (age unknown: not used)"))
+                or "")
+        end
+        if tsm.saleRate then
+            bits[#bits + 1] = string.format("%d%% of postings sell in the region", math.floor(tsm.saleRate * 100 + 0.5))
+        end
+        if tsm.ownRate then bits[#bits + 1] = string.format("yours %d%%", math.floor(tsm.ownRate * 100 + 0.5)) end
+        if tsm.soldPerDay then bits[#bits + 1] = string.format("%.1f sold a day", tsm.soldPerDay) end
+        if tsm.historical then bits[#bits + 1] = "60-day price " .. money(tsm.historical) end
+        if #bits > 0 then parts[#parts + 1] = "TSM: " .. table.concat(bits, ", ") end
+    end
     if r.ahNet then
         local deposit = money(r.deposit)
-        if r.depositCounted ~= r.deposit then deposit = deposit .. " counted " .. money(r.depositCounted) end
+        if r.depositCounted ~= r.deposit then
+            deposit = deposit .. " counted " .. money(r.depositCounted) .. (r.saleRate and " (by TSM's sale rate)" or "")
+        end
         parts[#parts + 1] = string.format("AH net %s (cut %d%%, deposit %s, postage %s)", money(r.ahNet),
             math.floor(settings.cut * 100 + 0.5), deposit, money(r.postage))
     end

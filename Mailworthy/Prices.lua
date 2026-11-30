@@ -203,8 +203,84 @@ function Prices.TSMUnit(itemString)
     return unit, (unit == nil and (failedMin or failedMarket)) or false, minBuyout, market
 end
 
+-- TradeSkillMaster's other numbers (operator, 2026-11-30: "can we build out the tsm data integrations so
+-- that our recommendations are more accurate?", pick "Every AH verdict"; docs/ALGORITHM-RESEARCH.md 7.6).
+-- Read in TSM 4.12's own code (TradeSkillMaster.lua, Core/Service/AuctionDB/Core.lua,
+-- LibTSM/Service/CustomPrice.lua, on a public mirror) and asked through the same public call as its
+-- prices, whichever addon prices the item:
+--   market      "DBMarket": its market value, built against outliers and bait listings (each scan's
+--               cheapest 30%, cut at a 20% jump and at 1.5 standard deviations, 14 days weighted);
+--   historical  "DBHistorical": the 60-day average of that;
+--   saleRate    "DBRegionSaleRate": the share of postings that sell, from players' uploaded sales;
+--   soldPerDay  "DBRegionSoldPerDay": units sold per auction house per day;
+--   ownRate     "SaleRate": this account's own sales against its failed auctions (TSM's Accounting).
+-- TSM rounds every custom price to a whole number (CustomPrice.lua: floor(x + 0.5), nil at 0 or under),
+-- so a rate asked for as it is comes back 1 or nothing: the three rates are asked for times 1000. The
+-- region figures need TSM's desktop app and may not exist on Forever (README "Beta unknowns"): a number
+-- TSM doesn't give is simply not there, and everything is as without it. Switch: /mw feature tsmSignals.
+Prices.TSM_SIGNALS = {
+    market = "DBMarket", historical = "DBHistorical",
+    saleRate = "DBRegionSaleRate*1000", soldPerDay = "DBRegionSoldPerDay*1000", ownRate = "SaleRate*1000",
+}
+Prices.TSM_SIGNAL_ORDER = { "market", "historical", "saleRate", "soldPerDay", "ownRate" }
+local PER_MILLE = { saleRate = true, soldPerDay = true, ownRate = true }
+local signals = { valid = {}, lookups = 0, answered = {} } -- valid: source -> true / false, asked once a session
+
+-- One of TSM's numbers for an item string: the value, or nil; second return true when the call raised.
+-- A source TSM calls invalid isn't asked again this session.
+local function signalValue(api, source, itemString)
+    if signals.valid[source] == false then return nil, false end
+    local ok, value = pcall(api.GetCustomPriceValue, source, itemString)
+    if not ok then return nil, true end
+    value = copper(value)
+    if value ~= nil then return value, false end
+    if signals.valid[source] == nil then
+        local okValid, valid = try(api.IsCustomPriceValid, source)
+        signals.valid[source] = okValid and valid == true
+    end
+    return nil, false
+end
+
+--- TSM's numbers for one item link, or nil (no TSM, the switch off, nothing known for it, or a call
+--- that raised: then it is as if TSM weren't installed, like its prices). { market, historical (copper
+--- per unit), saleRate, ownRate (0 to 1), soldPerDay, age (days, nil unknown: Prices.TSMAge), current
+--- (its realm data is no older than the age limit: only then do market and historical count) }.
+--- `priced`: Prices.LookupTSM's result for the same link, whose market value isn't asked for again.
+function Prices.TSMSignals(link, priced)
+    if not ns.Features.On("tsmSignals") then return nil end
+    local api = Prices.TSM()
+    local itemString = api and Prices.TSMItemString(link)
+    if not itemString then return nil end
+    signals.lookups = signals.lookups + 1
+    local out, any = {}, false
+    for _, key in ipairs(Prices.TSM_SIGNAL_ORDER) do
+        local value, raised
+        if key == "market" and type(priced) == "table" then
+            value, raised = priced.market, priced.failed == true
+        else
+            value, raised = signalValue(api, Prices.TSM_SIGNALS[key], itemString)
+        end
+        if raised then return nil end
+        if value then
+            out[key] = PER_MILLE[key] and value / 1000 or math.floor(value + 0.5)
+            signals.answered[key] = (signals.answered[key] or 0) + 1
+            any = true
+        end
+    end
+    if not any then return nil end
+    for _, key in ipairs({ "saleRate", "ownRate" }) do
+        if out[key] and out[key] > 1 then out[key] = 1 end
+    end
+    out.age = Prices.TSMAge()
+    out.current = out.age ~= nil and out.age <= Prices.MaxAgeDays()
+    return out
+end
+
 --- Forget what IsCustomPriceValid said (specs; TSM loaded or changed later).
-function Prices.ResetTSM() tsmValid = {} end
+function Prices.ResetTSM()
+    tsmValid = {}
+    signals.valid, signals.lookups, signals.answered = {}, 0, {}
+end
 
 --- Siz DisenchantValue's API table (DisenchantValueAPI with GetValue), or nil.
 --- Detected by the API, not the addon folder name (unverified; README "Beta unknowns").
@@ -331,6 +407,14 @@ end
 --- give them). With both installed, the fresher one for this item (Prices.Fresher); when TSM's
 --- wins, `over` = { ah, age } of the Auctionator price it replaced (ah nil: Auctionator had none).
 function Prices.Lookup(link)
+    local p = Prices.LookupPrice(link)
+    -- TSM's other numbers ride along with whichever price won (Prices.TSMSignals): `tsm`.
+    if p and Prices.TSM() then p.tsm = Prices.TSMSignals(link, p.source == "TSM" and p or nil) end
+    return p
+end
+
+--- Prices.Lookup's price, without TSM's other numbers.
+function Prices.LookupPrice(link)
     local source = Prices.Source()
     if source == "TSM" then return Prices.LookupTSM(link) end
     local a = Prices.LookupAuctionator(link)
@@ -470,6 +554,17 @@ function Prices.ReportLines()
     if tsm then
         lines[#lines + 1] = "TSM: " .. tsm .. (Prices.Auctionator() and ("; with Auctionator, each item is priced by "
             .. "the fresher of the two (check: /mw scan names TSM on items Auctionator has no current price for)") or "")
+    end
+    if Prices.TSM() then
+        local parts = {}
+        for _, key in ipairs(Prices.TSM_SIGNAL_ORDER) do
+            parts[#parts + 1] = string.format("%s %s", Prices.TSM_SIGNALS[key],
+                signals.valid[Prices.TSM_SIGNALS[key]] == false and "not a source here" or tostring(signals.answered[key] or 0))
+        end
+        lines[#lines + 1] = string.format("TSM numbers (%s): answered for %s of %d item lookup(s) this session (check: with TSM's"
+            .. " desktop app data, /mw scan names TSM's market value and sale rate on an auction item; 0 for"
+            .. " DBRegionSaleRate after a scan means Forever's TSM has no region sale data)",
+            ns.Features.On("tsmSignals") and "on" or "off: /mw feature tsmSignals on", table.concat(parts, ", "), signals.lookups)
     end
     lines[#lines + 1] = string.format("price watch: %s; %d Auctionator price write(s), %d redraw(s) (check: at the auction house, "
         .. "select an item in Auctionator's Selling tab: its tag and Mailworthy's tooltip line follow the price "

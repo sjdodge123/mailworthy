@@ -184,6 +184,51 @@ describe("bag scan", function()
         assert.is_nil(alt.longShot, "banked, not listed: no long shot")
     end)
 
+    -- operator, 2026-11-30 ("Every AH verdict"): TradeSkillMaster's numbers in the workings, and which were used.
+    it("with TSM too, the workings name its market value, its sale rates and what the verdict used", function()
+        finally(function() _G.TSM_API = nil end)
+        local numbers = { ["DBMarket"] = 30, ["DBHistorical"] = 41, ["DBRegionSaleRate*1000"] = 125,
+            ["DBRegionSoldPerDay*1000"] = 2400, ["SaleRate*1000"] = 600 }
+        _G.TSM_API = {
+            ToItemString = function(l) return "i:" .. l:match("item:(%d+)") end,
+            IsCustomPriceValid = function() return true end,
+            GetCustomPriceValue = function(source, itemString)
+                if itemString == "i:2770" then return numbers[source] end -- Copper Ore
+                return nil, "No value was returned by the custom price for the specified item."
+            end,
+        }
+        ns.Prices.ResetTSM()
+        local age = ns.Prices.TSMAge
+        ns.Prices.TSMAge = function() return 1 end
+        finally(function() ns.Prices.TSMAge = age end)
+        local result = ns.Bags.Evaluate()
+        local ore = byName(result.mail, "Copper Ore") or byName(result.keep, "Copper Ore")
+        assert.equal(30, ore.result.ahUnit, "TSM's market value under Auctionator's 50c")
+        assert.same({ market = 30, was = 50 }, ore.result.tsmCap)
+        assert.equal(0.125, ore.result.saleRate)
+        -- deposit 2s (two stacks at the 1s minimum), 87.5% of it counted
+        assert.equal(175, ore.result.depositCounted)
+        local report = ns.Bags.Report(result)
+        assert.truthy(report:find("TSM: market value 30c (caps the price), 13% of postings sell in the region, yours 60%, "
+            .. "2.4 sold a day, 60-day price 41c", 1, true), report)
+        assert.truthy(report:find("deposit 2s counted 1s 75c (by TSM's sale rate)", 1, true), report)
+        -- TSM's realm data past the age limit: its market value is shown, not used; the sale rate still is
+        ns.Prices.TSMAge = function() return 9 end
+        result = ns.Bags.Evaluate()
+        ore = byName(result.mail, "Copper Ore") or byName(result.keep, "Copper Ore")
+        assert.equal(50, ore.result.ahUnit)
+        assert.is_nil(ore.result.tsmCap)
+        assert.truthy(ns.Bags.Report(result):find("TSM: market value 30c (9 days old: not used), 13% of postings sell", 1, true))
+        -- the switch off: as without TSM's numbers
+        ns.HandleSlash("feature tsmSignals off")
+        result = ns.Bags.Evaluate()
+        ore = byName(result.mail, "Copper Ore")
+        assert.is_nil(ore.result.saleRate)
+        assert.equal(100, ore.result.depositCounted)
+        assert.is_nil(ns.Bags.Report(result):find("TSM:", 1, true))
+        ns.HandleSlash("feature tsmSignals on")
+    end)
+
     it("with TSM too, the workings say when TSM's price beat Auctionator's (2026-11-17)", function()
         finally(function() _G.TSM_API = nil end)
         WowStub.setBag(2, 2, WowStub.item(858, "Lesser Healing Potion", { count = 5, sell = 5, class = 0 }))
