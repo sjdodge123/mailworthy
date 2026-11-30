@@ -63,6 +63,12 @@ describe("mail window", function()
         local where = UI.TooltipLines({ result = r }, false, false, "Roknua Themicrulah")
         assert.equal("Mailing to Roknua. A long shot, about 8% to sell: 29s each at the last scan, 3s at the 3-day median."
             .. " If it doesn't sell, the listing costs 1s 74c.", where)
+        -- few listed: the chance and the gain are for a lower price than the last scan's, and the line says which
+        local thin = { action = "mail", route = "ah", longShot = { unit = 9327, last = 290000, chance = 0.0448, gain = 8580,
+            cost = 174, median = 300, days = 3, listed = 1 } }
+        assert.equal("Mailing to Roknua. A long shot, about 4% to sell: 29g each at the last scan (1 listed: counted at"
+            .. " 93s 27c), 3s at the 3-day median. If it doesn't sell, the listing costs 1s 74c.",
+            (UI.TooltipLines({ result = thin }, false, false, "Roknua Themicrulah")))
         -- on the row: Linen at 6s today over a 30c median
         local rows = { { rawDay = 9, maxSeen = 600 }, { rawDay = 8, maxSeen = 30 }, { rawDay = 7, maxSeen = 28 } }
         _G.Auctionator.Database = { GetPriceHistory = function(_, key) return key == "2589" and rows or nil end }

@@ -518,8 +518,10 @@ end
 ---      expected = chance x (gain if sold - deposit) - postage (on the bank alt's own view, no postage);
 ---   4. a thin market says less: with `listed` units at the last scan against our `count`, the price
 ---      counted lies between the median and the last scan, median x (last / median) ^ (listed / (listed +
----      count)). Auctionator's quantity is the day's highest, so it is used only when that day saw one
----      price level (not when cheaper stock was seen, and bought, earlier the same day).
+---      count)). Auctionator's quantity is the highest it saw that day, so it is a ceiling on what the
+---      last scan listed: a small one is a thin market for sure; a large one may be stock that was bought
+---      out since, and then nothing is taken off (Codex review, 2026-11-30: a "cheaper earlier today"
+---      test can't tell, Auctionator keeps a day's low only when it comes after a higher price).
 --- Still: only when the median lowered the price (`r.scans` > 1), never in a glut, and only on a last
 --- scan LONG_SHOT_AGE days old at most. The numbers are judgement resting on what section 7 read (eBay
 --- sell-through against price, the rule of succession), not measured here: no sale data.
@@ -541,8 +543,7 @@ function Valuation.LongShot(item, price, r, settings)
     local near = Valuation.LONG_SHOT_NEAR
     -- 4. How much the last scan counts: the units listed against ours.
     local listed = tonumber(price.available)
-    local sameDayLow = days[1] and tonumber(days[1].minSeen)
-    if not listed or listed <= 0 or (sameDayLow and sameDayLow < last * near) then listed = nil end
+    if not listed or listed <= 0 then listed = nil end
     local unit = last
     if listed then unit = math.floor(r.ahUnit * (last / r.ahUnit) ^ (listed / (listed + n)) + 0.5) end
     if unit <= r.ahUnit then return nil end

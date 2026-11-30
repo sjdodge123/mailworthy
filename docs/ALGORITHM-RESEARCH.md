@@ -120,8 +120,10 @@ long shot when expected >= the usual threshold (1s, or 25% of the vendor value)
   then fails; with one sale in two given that it held, that happens as often as the sale, so it is
   weighed by the same chance. The postage is spent either way. On the bank alt's own view there is
   no postage, so what the mailbox mailed the bank alt still lists.
-- Auctionator's quantity is the day's highest, not the count at the last scan (7.6), so it is used
-  only when that day saw a single price level.
+- Auctionator's quantity is the highest it saw that day (7.6): a ceiling on what the last scan
+  listed. A small one is a thin market for sure; a large one may be stock bought out since, and then
+  nothing is taken off the price. (Whether cheaper stock was seen earlier the same day can't be
+  told: Auctionator keeps a day's low only when it comes after a higher price.)
 - The operator's item (29s over 3s, two earlier days, quantity unknown): chance 8%, expected 1s 59c:
   mailed. The same with twenty flat days behind it: 1.5%, not mailed. With one unit listed: counted at
   9s 33c, not mailed. All of it is judgement resting on what section 7 read, not measured: no sale data.
@@ -406,8 +408,8 @@ Not built:
 |---|---|---|
 | `m` | the last seen minimum buyout | the price (`GetAuctionPriceByItemLink`) |
 | `h[day]` | the highest minimum of each day, 21 days | `maxSeen`: the 3-day median, the trend, the long shot's history |
-| `l[day]` | the lowest minimum of each day (stored when under `h`) | `minSeen`: a glut's floor; the long shot's "cheaper earlier today" |
-| `a[day]` | the **highest quantity seen** that day | `available`: the glut test, the long shot's depth (a day's maximum, not the count at the last scan) |
+| `l[day]` | the lowest minimum of each day, stored only when a lower price comes after a higher one the same day (a morning low followed by an evening spike leaves none) | `minSeen`: a glut's floor |
+| `a[day]` | the **highest quantity seen** that day | `available`: the glut test, the long shot's depth (a ceiling on the count at the last scan, not the count) |
 | `GetPriceAge` | days since last seen | the age limit |
 | `GetMeanPrice(key, days)` | the plain mean of the daily lows | not used: the median resists one bad day, a mean doesn't |
 | `IsAuctionDataExact` | the price is this item's, not a similar name's | the 10% haircut |

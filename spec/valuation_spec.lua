@@ -365,14 +365,15 @@ describe("valuation", function()
                 assert.equal(math.floor(300 * (2900 / 300) ^ (20 / 21) + 0.5), deep.longShot.unit)
                 assert.equal(2900, deep.longShot.last)
                 assert.equal(20, deep.longShot.listed)
-                -- Auctionator's quantity is the day's highest: with cheaper stock seen earlier the same day it
-                -- counts the stock that was bought, so it isn't used
+                -- Auctionator's quantity is the day's highest: a ceiling on what the last scan listed. One at
+                -- most all day is thin whatever else that day saw (Codex review, 2026-11-30)
                 local rows = hist(2900, 300, 300)
                 rows[1].minSeen = 300
-                local bought = V.Evaluate(trinket(), spike({ available = 1, history = rows }), L)
-                assert.equal("mail", bought.action)
-                assert.is_nil(bought.longShot.listed)
-                assert.equal(2900, bought.longShot.unit)
+                assert.equal("keep", V.Evaluate(trinket(), spike({ available = 1, history = rows }), L).action)
+                -- a large one may be stock bought out since: nothing is taken off
+                local many = V.Evaluate(trinket(), spike({ available = 400, history = rows }), L)
+                assert.equal("mail", many.action)
+                assert.is_true(many.longShot.unit > 2880)
                 assert.is_nil(V.Evaluate(trinket(), spike({ available = 0 }), L).longShot.listed, "none listed: unknown")
             end)
 
