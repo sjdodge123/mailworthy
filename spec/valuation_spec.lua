@@ -488,6 +488,24 @@ describe("valuation", function()
                 assert.equal("keep", V.Evaluate(item(), { ah = 70, age = 0, tsm = tsm({ market = 40, saleRate = 0.5 }) }, S).action)
             end)
 
+            -- Codex review, 2026-11-30: the verdict used TSM's capped price while a binding's cap and its Gear
+            -- switch read the uncapped one. One price for an item, wherever a rule reads it.
+            it("a binding's cap and the disenchant-here rule read the same capped price as the verdict", function()
+                local ns = loadAddon()
+                local R, Val = ns.Routes, ns.Valuation
+                local price = { ah = 900, age = 0, tsm = tsm({ market = 200 }) }
+                local green = { link = "[Green Ring]", itemID = 6360, count = 1, stacks = 1, quality = 2, classID = 4, vendor = 100 }
+                local unit, capUnit = R.Units(green, price, Val.Settings(nil, false))
+                assert.same({ 200, 200 }, { unit, capUnit })
+                price.tsm = nil
+                assert.same({ 900, 900 }, { R.Units(green, price, Val.Settings(nil, false)) })
+                -- an enchanter's own keep: under the 10s cap at TSM's 2s, over it at the last scan's 12s
+                local own = Val.Settings(nil, false)
+                own.professions = { { skillLine = Val.ENCHANTING, rank = 50 } }
+                assert.is_false(Val.DisenchantsHere(green, { ah = 1200, age = 0 }, own))
+                assert.is_true(Val.DisenchantsHere(green, { ah = 1200, age = 0, tsm = tsm({ market = 200 }) }, own))
+            end)
+
             it("its sale rate says how much of the deposit to count, in place of the flat half", function()
                 assert.equal(0.5, V.DepositShare(nil, false, S))
                 assert.equal(1 - 0.8, V.DepositShare(0.8, false, S))
@@ -567,9 +585,15 @@ describe("valuation", function()
                 -- 10g at the last scan over TSM's 3s: under 1%, but of 9g 47s: worth a 30c stamp
                 r = V.Evaluate(trinket, { ah = 100000, age = 0, tsm = tsm({ market = 300 }) }, L)
                 assert.equal("mail", r.action)
-                assert.same({ 0, V.LONG_SHOT_TSM_DAYS }, { r.longShot.seen, r.longShot.of })
+                assert.same({ 0, 0 }, { r.longShot.seen, r.longShot.of }, "no days of Auctionator's own")
+                assert.equal(V.LONG_SHOT_TSM_DAYS, r.longShot.tsmDays, "TSM's weight is counted apart, never as observed days")
                 assert.is_true(math.abs(r.longShot.chance - 2 * 0.5 / math.sqrt(100000 / 300) / 7) < 0.0005)
                 assert.equal("TradeSkillMaster's market value", V.UsualLabel(r))
+                -- Codex review, 2026-11-30: one price for an item wherever a rule reads one
+                assert.same({ 300, 1, nil, nil, { market = 300, was = 100000 } },
+                    { V.UnitPrice({ ah = 100000, age = 0, tsm = tsm({ market = 300 }) }) })
+                assert.same({ 100000, 1 }, { V.UnitPrice({ ah = 100000, age = 0 }) })
+                assert.same({ nil, 0 }, { V.UnitPrice({ tsm = tsm({ market = 300 }) }) }, "no auction price: nothing to cap")
                 assert.equal("the 3-day median", V.UsualLabel({ scans = 3 }))
                 assert.equal("the 1-day median", V.UsualLabel(nil))
             end)

@@ -127,8 +127,10 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   "Every AH verdict"): its market value caps the price like the median does (only while its realm data is within
   the age limit), its sale rate says how much of the deposit counts in place of the flat half, and in a long shot
   the sale rate is the chance at the usual price and the market value tells a leftover listing from a market that
-  moved. They only ever change what an item is worth: never who gets it, never past a keep, and a number TSM
-  doesn't give, or a TSM call that fails, leaves every verdict as without it (`/mw feature tsmSignals`). Grey junk stays, with an auction price too when a vendor buys it
+  moved. They change what an item is worth, never past a keep; and, like any price, what a price rule then does with it
+  (a binding's cap and an Enchanting binding's Gear switch read the same capped price: `Valuation.UnitPrice`),
+  always as the preview shows. A number TSM doesn't give leaves that part as without it, and a TSM call that
+  fails counts as TSM not installed, its price included (`/mw feature tsmSignals`). Grey junk stays, with an auction price too when a vendor buys it
   (vendor trash: what the merchant's Sell All Junk button sells, `Valuation.IsVendorTrash`; operator,
   2026-11-20: "Those items shouldnt be suggested to AH even if the price is favorable. those dont
   sell"), an item whose price call failed stays, and the hard keeps above come first.

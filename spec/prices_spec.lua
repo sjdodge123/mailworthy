@@ -453,6 +453,52 @@ describe("prices", function()
                 assert.equal(40, p.ah, "Auctionator's price stands")
             end)
 
+            -- Codex review, 2026-11-30: "a TSM call that fails counts as TSM not installed" held for the first
+            -- call only. A raise after TSM's price had won left that price standing, and a raise in the
+            -- validity check kept the numbers already read.
+            it("a raise on a later call drops everything of TSM's: Auctionator's own result stands", function()
+                local api = tsm()
+                allValid(api)
+                auctionator({})
+                P.TSMAge = function() return 0 end -- fresher than Auctionator's day-old scan: TSM's price wins
+                values["DBMinBuyout i:2589"], values["DBMarket i:2589"] = 20, 25
+                assert.equal("TSM", P.Lookup(link).source)
+                local get = api.GetCustomPriceValue
+                api.GetCustomPriceValue = function(source, itemString)
+                    if source == "DBRegionSaleRate*1000" then error("boom") end
+                    return get(source, itemString)
+                end
+                local p = P.Lookup(link)
+                assert.equal("Auctionator", p.source, "TSM's price doesn't stand either")
+                assert.equal(40, p.ah)
+                assert.is_nil(p.tsm)
+            end)
+
+            it("a raise in TSM's validity check drops the numbers already read", function()
+                local api = tsm()
+                auctionator({})
+                values["DBMarket i:2589"] = 20
+                api.IsCustomPriceValid = function() error("boom") end
+                local p = P.Lookup(link)
+                assert.equal(40, p.ah)
+                assert.is_nil(p.tsm, "the market value read before the raise isn't kept")
+                assert.same({ nil, true }, { P.TSMSignals(link) })
+            end)
+
+            it("a source TSM doesn't have is asked again a minute later (it may register one late)", function()
+                tsm()
+                auctionator({})
+                P.Lookup(link)
+                local n = #calls
+                P.Lookup(link)
+                assert.equal(n + 1, #calls, "within the minute: only DBMarket")
+                local t = _G.GetTime
+                _G.GetTime = function() return (t and t() or 0) + P.TSM_SIGNAL_RETRY + 1 end
+                P.Lookup(link)
+                _G.GetTime = t
+                assert.equal(n + 1 + 5, #calls, "a minute on: all five again")
+            end)
+
             it("the switch tsmSignals off: never asked; the report says what TSM answers here", function()
                 allValid(tsm())
                 auctionator({})

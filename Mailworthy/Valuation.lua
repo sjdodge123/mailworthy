@@ -520,6 +520,21 @@ function Valuation.TSM(price)
     return { market = market, saleRate = rate }
 end
 
+--- Pure: the unit price an item is valued at, everywhere a rule reads one (the verdict, a binding's cap,
+--- the Gear switch, disenchant-here): Valuation.SmoothedPrice, then TradeSkillMaster's market value when
+--- that is lower (Codex review, 2026-11-30: capped in the verdict only, a binding's cap and its Gear
+--- switch read two different prices for one item). Returns SmoothedPrice's four, then { market, was }
+--- when TSM's value lowered it.
+function Valuation.UnitPrice(price, field)
+    local unit, scans, over, overDays = Valuation.SmoothedPrice(price, field)
+    if unit == nil then return nil, scans end
+    local tsm = Valuation.TSM(price)
+    if tsm and tsm.market and tsm.market < unit then
+        return tsm.market, scans, over, overDays, { market = tsm.market, was = unit }
+    end
+    return unit, scans, over, overDays
+end
+
 --- Pure: the share of the deposit counted as spent. Without a sale rate, the setting's half (the game
 --- refunds it on a sale, and raw materials sell); with TradeSkillMaster's, the share of postings that
 --- don't sell: 90% for an item that sells one time in ten, 20% for one that sells four in five. A glut
@@ -563,7 +578,9 @@ end
 --- Returns { unit (the price it is counted at), last (the last scan's), chance, expected, gain (if it
 --- sells at `unit`, postage paid), cost (what a failed listing costs: deposit + postage), median, days
 --- (the median it is valued at otherwise, and its days), seen, of (earlier days that reached it, and how
---- many there are), listed (the quantity used, or nil), atMedian (the verdict's own gain) }, or nil.
+--- many there are: Auctionator's own days only), listed (the quantity used, or nil), atMedian (the
+--- verdict's own gain), sells (TSM's sale rate, when used), moved (TSM's market value reached it),
+--- tsmDays (the days TSM's market value counted against it) }, or nil.
 function Valuation.LongShot(item, price, r, settings)
     if type(price) ~= "table" or price.failed or price.ah == nil or type(r) ~= "table" then return nil end
     if ((r.scans or 1) < 2 and not r.tsmCap) or (r.ahUnit or 0) <= 0 or r.deposit == nil then return nil end
@@ -594,8 +611,8 @@ function Valuation.LongShot(item, price, r, settings)
     -- TSM's market value: up at the price, the market moved and it is no leftover listing; under it, it
     -- says what LONG_SHOT_TSM_DAYS more days of history that never reached the price would say.
     local moved = tsm ~= nil and tsm.market ~= nil and tsm.market >= unit * near
-    if tsm and tsm.market and not moved then of = of + Valuation.LONG_SHOT_TSM_DAYS end
-    local chance = (seen + Valuation.LONG_SHOT_PRIOR * guess) / (of + Valuation.LONG_SHOT_PRIOR)
+    local against = (tsm and tsm.market and not moved) and Valuation.LONG_SHOT_TSM_DAYS or 0
+    local chance = (seen + Valuation.LONG_SHOT_PRIOR * guess) / (of + against + Valuation.LONG_SHOT_PRIOR)
     if moved then chance = sells end
     -- 3. What it is expected to bring over the vendor.
     local sold = math.floor(unit * n * (1 - settings.cut)) - (r.vendor or 0)
@@ -604,7 +621,8 @@ function Valuation.LongShot(item, price, r, settings)
     if expected < (r.threshold or 0) then return nil end
     return { unit = unit, last = last, chance = chance, expected = expected, gain = sold - postage,
         cost = r.deposit + postage, median = r.ahUnit, days = r.scans, seen = seen, of = of, listed = listed,
-        atMedian = r.gain, sells = tsm and tsm.saleRate or nil, moved = moved or nil }
+        atMedian = r.gain, sells = tsm and tsm.saleRate or nil, moved = moved or nil,
+        tsmDays = against > 0 and against or nil }
 end
 
 --- Pure: what a verdict's lower price is called beside the last scan: "the 3-day median", or
@@ -948,7 +966,7 @@ function Valuation.DisenchantsHere(item, price, settings)
     if not enchanter then return false end
     local worth = tonumber(item.vendor) or 0
     if type(price) == "table" and price.ah ~= nil and (price.age == nil or price.age <= settings.maxAgeDays) then
-        worth = math.max(worth, Valuation.SmoothedPrice(price) or 0)
+        worth = math.max(worth, Valuation.UnitPrice(price) or 0)
     end
     return worth < (tonumber(settings.deHereCap) or Valuation.DEFAULT_CAP)
 end
@@ -986,15 +1004,11 @@ evaluate = function(item, price, settings)
     local stale = price.ah ~= nil and price.age ~= nil and price.age > settings.maxAgeDays
     if price.ah ~= nil and not stale then
         r.liquidity = Valuation.Liquidity(price, n)
-        r.ahUnit, r.scans, r.median, r.medianDays = Valuation.SmoothedPrice(price,
-            r.liquidity.glut and "minSeen" or nil)
         -- TradeSkillMaster's numbers, when it has them (Valuation.TSM): its market value caps the price
-        -- like the median does, and its sale rate says how much of the deposit to count.
+        -- like the median does (Valuation.UnitPrice), and its sale rate says how much of the deposit to count.
+        r.ahUnit, r.scans, r.median, r.medianDays, r.tsmCap = Valuation.UnitPrice(price,
+            r.liquidity.glut and "minSeen" or nil)
         local tsm = Valuation.TSM(price)
-        if tsm and tsm.market and tsm.market < r.ahUnit then
-            r.tsmCap = { market = tsm.market, was = r.ahUnit }
-            r.ahUnit = tsm.market
-        end
         r.saleRate = tsm and tsm.saleRate or nil
         r.deposit = Valuation.Deposit(item.vendor, n, settings.duration, item.stacks)
         -- (a hair over, so 1s 20c at one in ten is 12c, not the 11c that 0.1 as a float makes it)

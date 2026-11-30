@@ -224,25 +224,38 @@ Prices.TSM_SIGNALS = {
 }
 Prices.TSM_SIGNAL_ORDER = { "market", "historical", "saleRate", "soldPerDay", "ownRate" }
 local PER_MILLE = { saleRate = true, soldPerDay = true, ownRate = true }
-local signals = { valid = {}, lookups = 0, answered = {} } -- valid: source -> true / false, asked once a session
+-- valid: source -> true, or the time TSM last called it no source of its: asked again RETRY seconds
+-- later (it may register a source after our first call, as its prices' check allows for).
+local signals = { valid = {}, lookups = 0, answered = {} }
+Prices.TSM_SIGNAL_RETRY = 60
 
--- One of TSM's numbers for an item string: the value, or nil; second return true when the call raised.
--- A source TSM calls invalid isn't asked again this session.
+local function now() return type(GetTime) == "function" and tonumber(GetTime()) or 0 end
+
+--- Is this source one TSM said it doesn't have, a short while ago?
+local function notASource(source)
+    local at = signals.valid[source]
+    return type(at) == "number" and now() - at < Prices.TSM_SIGNAL_RETRY
+end
+
+-- One of TSM's numbers for an item string: the value, or nil; second return true when a call raised
+-- (the value call or the validity check: Codex review, 2026-11-30, a raise in the check was kept as "not
+-- a source" and the numbers already read survived). A source TSM calls invalid waits TSM_SIGNAL_RETRY.
 local function signalValue(api, source, itemString)
-    if signals.valid[source] == false then return nil, false end
+    if notASource(source) then return nil, false end
     local ok, value = pcall(api.GetCustomPriceValue, source, itemString)
     if not ok then return nil, true end
     value = copper(value)
     if value ~= nil then return value, false end
-    if signals.valid[source] == nil then
+    if signals.valid[source] ~= true then
         local okValid, valid = try(api.IsCustomPriceValid, source)
-        signals.valid[source] = okValid and valid == true
+        if not okValid then return nil, true end
+        signals.valid[source] = valid == true or now()
     end
     return nil, false
 end
 
 --- TSM's numbers for one item link, or nil (no TSM, the switch off, nothing known for it, or a call
---- that raised: then it is as if TSM weren't installed, like its prices). { market, historical (copper
+--- that raised: then it is as if TSM weren't installed, like its prices, and the second return is true). { market, historical (copper
 --- per unit), saleRate, ownRate (0 to 1), soldPerDay, age (days, nil unknown: Prices.TSMAge), current
 --- (its realm data is no older than the age limit: only then do market and historical count) }.
 --- `priced`: Prices.LookupTSM's result for the same link, whose market value isn't asked for again.
@@ -260,7 +273,7 @@ function Prices.TSMSignals(link, priced)
         else
             value, raised = signalValue(api, Prices.TSM_SIGNALS[key], itemString)
         end
-        if raised then return nil end
+        if raised then return nil, true end
         if value then
             out[key] = PER_MILLE[key] and value / 1000 or math.floor(value + 0.5)
             signals.answered[key] = (signals.answered[key] or 0) + 1
@@ -408,8 +421,13 @@ end
 --- wins, `over` = { ah, age } of the Auctionator price it replaced (ah nil: Auctionator had none).
 function Prices.Lookup(link)
     local p = Prices.LookupPrice(link)
+    if not p or not Prices.TSM() then return p end
     -- TSM's other numbers ride along with whichever price won (Prices.TSMSignals): `tsm`.
-    if p and Prices.TSM() then p.tsm = Prices.TSMSignals(link, p.source == "TSM" and p or nil) end
+    local tsm, raised = Prices.TSMSignals(link, p.source == "TSM" and p or nil)
+    -- A TSM call that raises counts as TSM not installed (AGENTS safety): its price doesn't stand
+    -- either, Auctionator's own result does (Codex review, 2026-11-30: the price TSM had just won stayed).
+    if raised and p.source == "TSM" and Prices.Auctionator() then return Prices.LookupAuctionator(link) end
+    p.tsm = tsm
     return p
 end
 
@@ -559,7 +577,7 @@ function Prices.ReportLines()
         local parts = {}
         for _, key in ipairs(Prices.TSM_SIGNAL_ORDER) do
             parts[#parts + 1] = string.format("%s %s", Prices.TSM_SIGNALS[key],
-                signals.valid[Prices.TSM_SIGNALS[key]] == false and "not a source here" or tostring(signals.answered[key] or 0))
+                notASource(Prices.TSM_SIGNALS[key]) and "not a source here" or tostring(signals.answered[key] or 0))
         end
         lines[#lines + 1] = string.format("TSM numbers (%s): answered for %s of %d item lookup(s) this session (check: with TSM's"
             .. " desktop app data, /mw scan names TSM's market value and sale rate on an auction item; 0 for"

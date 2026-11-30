@@ -461,6 +461,12 @@ What the verdicts do with them (`Prices.TSMSignals`, `Valuation.TSM`):
 | Market value | the long shot | up at the price (within 10%): the market moved, the chance is the sale rate itself; under it: five more days of history that never reached the price |
 | 60-day price, units sold a day, own sale rate | `/mw scan` only | shown, decide nothing yet |
 
+One price for an item wherever a rule reads one (`Valuation.UnitPrice`): the verdict, a binding's price
+cap, an Enchanting binding's Gear switch and disenchant-here all see the capped price, so TSM's value
+can change what such a rule does with an item, as any price does, and the preview shows it. The mail
+ledger's values are not touched. A TSM call that raises, on any of its sources or in its validity
+check, drops everything of TSM's for that item, a price of its that had just won included.
+
 The same item three ways (vendor 2s 50c, last scan 29s, two earlier days at 3s): without TSM, a
 long shot at 8%; with TSM's market value at 3s 20c, 3.6%, it stays (a leftover listing); with TSM's
 market value at 28s, the market moved: mailed at one in two. Judgement, not measured: the five days,

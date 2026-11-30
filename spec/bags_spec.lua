@@ -212,6 +212,8 @@ describe("bag scan", function()
         assert.truthy(report:find("TSM: market value 30c (caps the price), 13% of postings sell in the region, yours 60%, "
             .. "2.4 sold a day, 60-day price 41c", 1, true), report)
         assert.truthy(report:find("deposit 2s counted 1s 75c (by TSM's sale rate)", 1, true), report)
+        -- Codex review, 2026-11-30: TSM's market value is never presented as the median
+        assert.truthy(report:find("AH 30c each (TSM's market value; last scan 50c), 0 days old", 1, true), report)
         -- TSM's realm data past the age limit: its market value is shown, not used; the sale rate still is
         ns.Prices.TSMAge = function() return 9 end
         result = ns.Bags.Evaluate()

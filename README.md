@@ -11,7 +11,7 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   installed its other numbers sharpen every auction verdict, whichever addon prices the item: its
   **market value** (built against bait listings and outliers) caps the price, and its **sale
   rate** (the share of postings that really sell, when its desktop app has it) decides how much
-  of the deposit counts as lost: all but a tenth for an item that sells nine times in ten, nine
+  of the deposit counts as lost: a tenth of it for an item that sells nine times in ten, nine
   tenths for one that sells one time in ten. The tooltip and `/mw scan` say when they did
   (`/mw feature tsmSignals off` for the verdicts as without them). **Disenchant values** of
   green, blue and purple gear come from Siz DisenchantValue (optional; learned from your

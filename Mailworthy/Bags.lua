@@ -697,7 +697,11 @@ local function workings(item, settings)
     end
     if p and p.ah then
         local text = "AH " .. money(r.ahUnit or p.ah) .. " each"
-        if (r.scans or 1) > 1 then
+        if r.tsmCap then
+            -- TSM's market value is the price: never presented as the median (Codex review, 2026-11-30).
+            text = text .. string.format(" (TSM's market value; last scan %s%s)", money(p.ah),
+                (r.scans or 1) > 1 and string.format(", %d-day median %s", r.scans, money(r.tsmCap.was)) or "")
+        elseif (r.scans or 1) > 1 then
             text = text .. string.format(" (%d-day median; last scan %s)", r.scans, money(p.ah))
         elseif r.median then
             text = text .. string.format(" (last scan; %d-day median %s)", r.medianDays or 0, money(r.median))
@@ -748,10 +752,13 @@ local function workings(item, settings)
     if r.gain then parts[#parts + 1] = string.format("gain %s (needs %s)", money(r.gain), money(r.threshold)) end
     if r.longShot then
         local shot = r.longShot
-        parts[#parts + 1] = string.format("long shot: last scan %s each%s, sells %s (%d of %d earlier days reached it): "
+        parts[#parts + 1] = string.format("long shot: last scan %s each%s, sells %s (%d of %d earlier days reached it%s): "
             .. "gains %s if it does, a failed listing costs %s, expected %s (needs %s)", money(shot.last),
             shot.unit ~= shot.last and string.format(" counted as %s (%d listed)", money(shot.unit), shot.listed or 0) or "",
-            ns.Valuation.ChanceText(shot.chance), shot.seen, shot.of, money(shot.gain), money(shot.cost),
+            ns.Valuation.ChanceText(shot.chance), shot.seen, shot.of,
+            (shot.moved and "; TSM's market value did: the market moved")
+                or (shot.tsmDays and string.format("; TSM's market value didn't: counted as %d more", shot.tsmDays)) or "",
+            money(shot.gain), money(shot.cost),
             money(shot.expected), money(r.threshold))
     end
     if r.to then
