@@ -879,6 +879,64 @@ describe("critical path: mailing", function()
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [ENGINEER] = true })
     end)
 
+    -- Rule added on purpose (operator, 2026-11-30, on an item tagged V at a 3s 3-day median while the last
+    -- scan said 29s: "the current price is 29s, it might be worth the risk to ah it"; picked "Long shot to
+    -- AH"). Before, a price the median lowered under the vendor's kept the item whatever the last scan said.
+    -- Not a new recipient or send path: it goes to the bank alt, shown in the preview like the rest.
+    local function longShotBags()
+        -- One item, 2s 50c at a vendor, 3s on the two days before, 29s at today's scan.
+        local bauble = WowStub.item(4470, "Shiny Thing", { sell = 250, class = 15 })
+        WowStub.setBag(0, 19, bauble)
+        prices[bauble.hyperlink] = 2900
+        local rows = { { rawDay = 9, maxSeen = 2900 }, { rawDay = 8, maxSeen = 300 }, { rawDay = 7, maxSeen = 300 } }
+        _G.Auctionator.Database = { GetPriceHistory = function(_, key) return key == "4470" and rows or nil end }
+        _G.Auctionator.Utilities = { BasicDBKeyFromLink = function(l) return l:match("item:(%d+)") end }
+        return rows
+    end
+
+    it("a long shot (mouse): a spike worth the cost of a failed listing goes to the bank alt, as previewed", function()
+        local rows = longShotBags()
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.equal(BANK_ALT, preview[4470], "the long shot is on the list, for the bank alt")
+        assert.equal(BANK_ALT, preview[2770], "the ore still goes")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        -- No spike (3s today as on the days before): it stays for the vendor, as before the rule.
+        ns.Fire("MAIL_CLOSED")
+        WowStub.setBag(0, 19, WowStub.item(4470, "Shiny Thing", { sell = 250, class = 15 }))
+        prices[WowStub.link(4470, "Shiny Thing")] = 300
+        rows[1].maxSeen = 300
+        mailbox()
+        ns.MailWindow.Show("send")
+        assert.is_nil(previewed(ns)[4470], "worth no more than a vendor: it stays")
+    end)
+
+    it("a long shot (controller): locked, it stays; unlocked, Cross on Send mails it as previewed", function()
+        longShotBags()
+        ns.Locks.ToggleItem(4470, WowStub.link(4470, "Shiny Thing"), "spec")
+        WowStub.state.gamepadUI = true
+        WowStub.state.activeFrame = MailFrame
+        mailbox()
+        local watcher = _G.MailworthyPadWatcher
+        watcher.scripts.OnUpdate(watcher, 0.2)
+        _G.MailworthyPadTriangle:Click()
+        watcher.scripts.OnUpdate(watcher, 0.2)
+        assert.is_nil(previewed(ns)[4470], "a lock comes first: never a long shot")
+        ns.Locks.ToggleItem(4470, WowStub.link(4470, "Shiny Thing"), "spec")
+        ns.MailWindow.Refresh()
+        watcher.scripts.OnUpdate(watcher, 0.2)
+        local preview = previewed(ns)
+        assert.equal(BANK_ALT, preview[4470])
+        ns.Nav.Select(_G.MailworthyMailSend)
+        WowStub.state.now = WowStub.state.now + 1
+        _G.MailworthyPadCross:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+    end)
+
     it("vendor trash (mouse): a grey item a vendor buys stays whatever the auction house lists it for", function()
         -- Rule added on purpose (operator, 2026-11-20): "there is a build in button on the vendor to
         -- 'sell trash' and it sells all trash. Those items shouldnt be suggested to AH even if the

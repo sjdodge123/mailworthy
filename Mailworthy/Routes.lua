@@ -546,7 +546,9 @@ function Routes.ToBankAlt(item, settings, price)
     local normal = ns.Valuation.Evaluate(unpinned, price, plain)
     return { action = "mail", route = "bank", reason = "bank: you picked Alt", altPick = true,
         listRoute = (normal.action == "mail" and normal.route ~= "bank" and normal.route) or normal.listRoute or "common",
-        gain = normal.gain, ahUnit = normal.ahUnit,
+        -- A long shot (Valuation.LongShot) has no gain of its own: banked, it is worth what the median says,
+        -- as before that rule (Codex review, 2026-11-30: with none it was totalled as "no price yet").
+        gain = normal.gain or (normal.longShot and normal.longShot.atMedian), ahUnit = normal.ahUnit,
         vendor = (item.vendor or 0) * (item.count or 1), postage = (settings and settings.postage or 0) * (item.stacks or 1) }
 end
 

@@ -164,6 +164,34 @@ describe("bank alt view", function()
         assert.is_nil(text:find("Mailed for", 1, true), "never mailed: no such line")
     end)
 
+    -- operator, 2026-11-30: a V tag saying "3s each (3-day median)" under Auctionator's own 29s line.
+    it("tooltip: the median names the last scan it lowered; a long shot says both prices and both outcomes", function()
+        local linen = WowStub.link(2589, "Linen Cloth")
+        local rows = { { rawDay = 9, maxSeen = 45 }, { rawDay = 8, maxSeen = 30 }, { rawDay = 7, maxSeen = 28 } }
+        _G.Auctionator.Database = { GetPriceHistory = function(_, key) return key == "2589" and rows or nil end }
+        _G.Auctionator.Utilities = { BasicDBKeyFromLink = function(l) return l:match("item:(%d+)") end }
+        prices[linen] = { ah = 45 }
+        ns.BankAlt.Redraw()
+        local text = hover(linen, 2589)
+        assert.truthy(text:find("[V: Vendor]", 1, true), text)
+        assert.truthy(text:find("Auction price today: 30c each (3-day median; the last scan says 45c) (scanned today).", 1, true), text)
+        -- 6s today: 20 x 6s x 0.95 = 1g 14s, less the 1s 20c deposit (no postage on the bank alt) and 2s
+        rows[1].maxSeen = 600
+        prices[linen] = { ah = 600 }
+        ns.BankAlt.Redraw()
+        combined:UpdateItems()
+        assert.equal("AH", tagOf(combined.Items[2]))
+        text = hover(linen, 2589)
+        assert.truthy(text:find("A long shot, about 6% to sell: the last scan says 6s each (scanned today), the 3-day median "
+            .. "30c. If it sells: 1g 12s more than a vendor. If it doesn't, the listing costs 1s 20c (the 24h deposit).",
+            1, true), text)
+        -- one listed against our twenty: the last scan counts for little (30c x 20 ^ (1 / 21) = 35c): V again
+        rows[1].available = 1
+        ns.BankAlt.Redraw()
+        text = hover(linen, 2589)
+        assert.truthy(text:find("[V: Vendor]", 1, true), text)
+    end)
+
     -- Operator, 2026-11-16: a green tagged DE at a 24s auction price. Auctionator's Selling tab saves the
     -- price of the item being posted without a RegisterForDBUpdate callback (Prices.WatchWrites).
     it("a price Auctionator saves quietly redraws the tags; DE says the auction price it beat", function()

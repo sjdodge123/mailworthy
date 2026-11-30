@@ -168,6 +168,14 @@ postage = 30c x stacks                  -- 30c per attached stack, so no batchin
 best    = max(ahNet, deNet)
 minGain = setting x (1 + max(0, day - 35) / 180), at most 2x   -- day = launch day (Nov 4, 2026 = 0)
 mail    = best - vendor >= max(minGain, vendor * minGainPct)
+long shot (2026-11-30): not mailed by the line above, the median lowered `a`, the last scan is a day
+          old at most, no glut:
+  p        = median * (lastScan / median) ^ (listed / (listed + n))   -- few listed: nearer the median
+  guess    = 0.5 / sqrt(p / median)                                   -- a taller spike sells less often
+  chance   = (daysThatReachedP + 2 * guess) / (earlierScannedDays + 2)
+  sold     = p * n * (1 - cut) - vendor
+  expected = chance * (sold - deposit) - postage
+  mail (route ah, "a long shot", no gain counted) when expected >= the threshold
 ```
 
 Example: 20 Linen Cloth, vendor 10c, AH 40c each: vendor 2s, deposit floor(200 x 5%)

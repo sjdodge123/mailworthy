@@ -114,7 +114,14 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   replaces "Auctionator + TSM: unpriced stays, never priced by TSM"), so it goes to the bank alt
   unpriced only when neither has a current price; a failed Auctionator call is never replaced by
   TSM's price, and a TSM call that fails counts as TSM not installed (Auctionator's own result
-  stands, as before 2026-11-17; operator chose "a TSM failure ... leaves today's result"). Grey junk stays, with an auction price too when a vendor buys it
+  stands, as before 2026-11-17; operator chose "a TSM failure ... leaves today's result"). An item the 3-day median says is worth no more than a vendor still goes to the bank alt for the
+  auction house, shown as an **AH long shot**, when today's or yesterday's scan is above that median and what the
+  item is expected to bring at that price clears the usual minimum gain: an estimated chance of selling (lower for a
+  taller spike, raised or lowered by how often the item's own history reached that price, the price itself counted
+  for less when few are listed) times the gain less the deposit, less the postage (`Valuation.LongShot`; operator,
+  2026-11-30: "the current price is 29s, it might be worth the risk to ah it", pick "Long shot to AH"; then, on the
+  four refinements of docs/ALGORITHM-RESEARCH.md 7.5, "can you do 1-4?"); never past a hard
+  keep, a profession's keep, vendor trash or a failed price call. Grey junk stays, with an auction price too when a vendor buys it
   (vendor trash: what the merchant's Sell All Junk button sells, `Valuation.IsVendorTrash`; operator,
   2026-11-20: "Those items shouldnt be suggested to AH even if the price is favorable. those dont
   sell"), an item whose price call failed stays, and the hard keeps above come first.
@@ -222,7 +229,7 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
 `spec/critical_path_spec.lua` is the shipping gate: a mailbox visit with a realistic
 bag, by mouse and by controller, with and without Auctionator, with a binding, with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
-left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a hunter's
+left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a hunter's
 ammo, with a guild
 template (on and off), with Return to sender (on a main and on the bank alt), with the 5s
 money reserve (before Send and mid-run), with no realm name from the game (`Characters.Realm`: the

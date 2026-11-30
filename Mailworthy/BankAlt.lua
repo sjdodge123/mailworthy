@@ -297,9 +297,22 @@ local HERE_BECAUSE = {
 local function tagText(verdict, item, settings)
     local r, p = item.result, item.price or {}
     local unit = r.ahUnit or p.ah
-    local basis = (r.scans or 1) > 1 and string.format(" (%d-day median)", r.scans) or ""
+    -- The median, and the last scan it lowered: Auctionator's own tooltip line shows that one, so the two
+    -- can be told apart (operator, 2026-11-30: "3s each (3-day median)" under Auctionator's 29s).
+    local basis = (r.scans or 1) > 1 and string.format(" (%d-day median%s)", r.scans,
+        (p.ah and unit and p.ah > unit) and ("; the last scan says " .. money(p.ah)) or "") or ""
     local unpin = " Ctrl+Alt+click it again to unpin."
-    if verdict == "ah" then
+    if verdict == "ah" and r.longShot then
+        -- Both prices and both outcomes (operator, 2026-11-30: the V tag's line named only the median,
+        -- under Auctionator's own line saying 29s).
+        local shot = r.longShot
+        return string.format("A long shot, %s to sell: the last scan says %s each%s, the %d-day median %s%s. If it sells:"
+            .. " %s more than a vendor. If it doesn't, the listing costs %s (the %dh deposit%s).",
+            ns.Valuation.ChanceText(shot.chance), money(shot.last), ageText(p.age), shot.days, money(shot.median),
+            shot.unit ~= shot.last and string.format("; with %d listed it is counted at %s", shot.listed or 0, money(shot.unit))
+                or "", money(shot.gain), money(shot.cost),
+            ns.Valuation.DURATION_HOURS[settings.duration], (r.postage or 0) > 0 and " and postage" or "")
+    elseif verdict == "ah" then
         return string.format("Auction price today: %s each%s%s. After the %d%% cut and the %dh deposit: %s more than a vendor.",
             money(unit), basis, ageText(p.age), math.floor(settings.cut * 100 + 0.5),
             ns.Valuation.DURATION_HOURS[settings.duration], money(r.gain))

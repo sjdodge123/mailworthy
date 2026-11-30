@@ -104,7 +104,8 @@ describe("bag scan", function()
         assert.equal("quest item", byName(result.unmailable, "Quest Thing").result.reason)
         assert.is_nil(byName(result.keep, "Hearthstone"), "never-mailable items aren't in the keep list")
         assert.equal("staple trade good (no price yet)", byName(result.mail, "Rough Stone").result.reason)
-        assert.same({ items = 35, stacks = 3, mails = 1, gain = 902, postage = 90, routed = 0, unpriced = 1, recipients = { "" },
+        assert.same({ items = 35, stacks = 3, mails = 1, gain = 902, postage = 90, routed = 0, unpriced = 1,
+            longShots = 0, longGain = 0, recipients = { "" },
             byRecipient = { [""] = { items = 35, stacks = 3, mails = 1, what = {} } } },
             result.totals)
     end)
@@ -142,6 +143,45 @@ describe("bag scan", function()
         assert.equal(30, linen.result.ahUnit)
         report = ns.Bags.Report(result)
         assert.truthy(report:find("AH 30c each (3-day median; last scan 40c), 0 days old", 1, true), report)
+    end)
+
+    -- operator, 2026-11-30: "the current price is 29s, it might be worth the risk to ah it" (Valuation.LongShot).
+    it("a long shot is mailed for the auction house, counted apart: not in the gain, not as unpriced", function()
+        local before = ns.Bags.Evaluate().totals
+        -- Linen at 6s each today over a 30c median: 20 x 6s x 0.95 = 1g 14s, deposit 1s 20c, postage 30c
+        local rows = { { rawDay = 9, maxSeen = 600 }, { rawDay = 8, maxSeen = 30 }, { rawDay = 7, maxSeen = 28 } }
+        Auctionator.Database = { GetPriceHistory = function(_, key) return key == "2589" and rows or nil end }
+        Auctionator.Utilities = { BasicDBKeyFromLink = function(l) return l:match("item:(%d+)") end }
+        prices[WowStub.link(2589, "Linen Cloth")] = 600
+        local result = ns.Bags.Evaluate()
+        local linen = byName(result.mail, "Linen Cloth")
+        assert.is_not_nil(linen, "to the bank alt, to be listed")
+        assert.equal("ah", linen.result.route)
+        assert.is_nil(linen.result.to)
+        assert.is_nil(linen.result.gain, "no gain the rule stands behind")
+        -- 20x the median: 0.5 / sqrt(20) = 0.112, two earlier days: 0.056 of (1g 12s - 1s 20c), less 30c
+        local shot = linen.result.longShot
+        assert.same({ 600, 600, 30, 3, 280 }, { shot.unit, shot.last, shot.median, shot.days, shot.atMedian })
+        assert.same({ 11200 - 30, 150, 589, 0, 2 }, { shot.gain, shot.cost, shot.expected, shot.seen, shot.of })
+        local t = result.totals
+        assert.equal(before.gain, t.gain, "the total's gain is what it was")
+        assert.equal(before.unpriced, t.unpriced, "it has a price: never counted as unpriced")
+        assert.equal(1, t.longShots)
+        assert.equal(11170, t.longGain)
+        assert.equal(before.items + 20, t.items)
+        local at = {}
+        for i, it in ipairs(result.mail) do at[it] = i end
+        assert.is_true(at[linen] > at[byName(result.mail, "Copper Ore")], "listed after what has a gain of its own")
+        local report = ns.Bags.Report(result)
+        assert.truthy(report:find("long shot: last scan 6s each, sells about 6% (0 of 2 earlier days reached it): gains "
+            .. "1g 11s 70c if it does, a failed listing costs 1s 50c, expected 5s 89c (needs 5s)", 1, true), report)
+        assert.equal("ah", ns.Valuation.Verdict(linen, false), "tagged AH in the bags")
+        -- Codex review, 2026-11-30: pinned to bank here, then Alt on its row: banked on the bank alt at what
+        -- the median says, never totalled as "no price yet" (the scan is today's).
+        local alt = ns.Routes.ToBankAlt(linen, result.settings, linen.price)
+        assert.equal("bank", alt.route)
+        assert.equal(280, alt.gain)
+        assert.is_nil(alt.longShot, "banked, not listed: no long shot")
     end)
 
     it("with TSM too, the workings say when TSM's price beat Auctionator's (2026-11-17)", function()
