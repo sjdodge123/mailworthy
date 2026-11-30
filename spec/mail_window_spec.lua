@@ -223,6 +223,25 @@ describe("mail window", function()
             assert.is_true(ns.MailWindow.HintShown())
         end)
 
+        -- Codex review, 2026-11-30: with unpriced items and a long shot the total is wider than the window.
+        -- It wraps, and the note and the buttons move down by the line it took; it is never cut.
+        it("a total on two lines pushes the note and the buttons down", function()
+            _G.MailworthyMailButton:Click()
+            local function sendY() return rawget(_G.MailworthyMailSend, "points").TOPLEFT[5] end
+            local one = sendY()
+            local frame = ns.MailWindow.Frame()
+            local height = rawget(frame, "h")
+            assert.equal(0, ns.MailWindow.shared.TotalExtra(), "the stub can't measure: one line")
+            -- a client that measures: two lines of the large font
+            local shared = ns.MailWindow.shared
+            rawset(shared.totalLine, "GetStringHeight", function() return 38 end)
+            ns.MailWindow.Refresh()
+            assert.equal(18, shared.TotalExtra())
+            assert.equal(one - 18, sendY())
+            assert.equal(height + 18, rawget(frame, "h"))
+            rawset(shared.totalLine, "GetStringHeight", nil)
+        end)
+
         it("the window is 640 wide and its buttons sit inside it", function()
             _G.ToggleAllBags = function() end
             _G.MailworthyMailButton:Click()

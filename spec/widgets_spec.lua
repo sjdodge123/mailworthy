@@ -96,7 +96,7 @@ describe("widgets and labels", function()
         assert.equal(124, W.Least(b))
         set("Not for Bob") -- 77 px: the normal font, its least
         assert.same({ "GameFontNormal", 124 }, { font, width })
-        set("Not for Gladwrapper") -- 133 normal, 114 small: the small font fits the least
+        set("Not for Gladwrap") -- 112 normal, 96 small: the small font fits the least (124 less its 16 of art)
         assert.same({ "GameFontNormalSmall", 124 }, { font, width })
         set("Not for Bartholomeus the Third") -- 180 small: it grows, never cut
         assert.same({ "GameFontNormalSmall", 180 + W.PAD }, { font, width })
@@ -108,6 +108,15 @@ describe("widgets and labels", function()
         assert.is_nil(W.Least(W.Button(_G.UIParent, "x", 50, function() end, "MailworthyTestNoGrow")))
         assert.equal(70, W.WidthOf(_G.MailworthyTestNoGrow, 70))
         _G.GameFontNormal, _G.GameFontNormalSmall = nil, nil
+    end)
+
+    it("TextHeight: a label's drawn height, nil where the client can't say", function()
+        local W = ns.Widgets
+        assert.equal(37, W.TextHeight({ GetStringHeight = function() return 36.2 end }))
+        assert.is_nil(W.TextHeight({ GetStringHeight = function() return 0 end }))
+        assert.is_nil(W.TextHeight({ GetStringHeight = function() error("boom") end }))
+        assert.is_nil(W.TextHeight({}))
+        assert.is_nil(W.TextHeight(nil))
     end)
 
     it("a binding row names the recipient's skill and the guild", function()

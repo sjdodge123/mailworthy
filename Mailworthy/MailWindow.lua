@@ -162,7 +162,7 @@ function UI.Layout(n)
             at(line.note, -26, y + 2, "TOPRIGHT")
             -- What the name leaves, so a long note ("Tailoring materials, Leatherworking materials, ...")
             -- never runs back over it.
-            line.note:SetWidth(math.max(120, S.WIDTH - 50 - 26 - 12 - (W.LabelWidth(line.name) or 200)))
+            line.note:SetWidth(math.max(1, S.WIDTH - 50 - 26 - 12 - (W.LabelWidth(line.name) or 200)))
             y = y - 20
         end
     end
@@ -212,8 +212,9 @@ function UI.Layout(n)
     y = S.LayoutFlip(y, n) -- a row's Here | Alt was saved: what, the whole profession, Undo
 
     at(S.totalLine, 24, y - 2)
-    at(S.totalNote, 24, y - 24)
-    y = y - 50
+    local extra = S.TotalExtra() -- the total on two lines: the note and the buttons move down with it
+    at(S.totalNote, 24, y - 24 - extra)
+    y = y - 50 - extra
     at(S.sendButton, 20, y)
     at(S.settingsButton, 264, y)
     at(S.returnButton, 382, y)

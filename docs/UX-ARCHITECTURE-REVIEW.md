@@ -204,10 +204,11 @@ game. The rules this review turned into are in AGENTS.md "Windows and labels".
 - Send is 236 wide (190: "Send to Bartholomeus, Gladwrap" was cut), Bags 66 (112).
 - **Rows that can't overlap**: a Staying row's name and reason on one line each (a 72-character
   reason wrapped over the rows above and below); a Mailing row's name on two lines at most; a
-  recipient line's note takes what the name leaves; the total line stays inside the window.
+  recipient line's note takes what the name leaves; the total line stays inside the window, on two
+  lines when it must, the note and the buttons moving down with it (`Widgets.TextHeight`).
 - The Mailing hint no longer hides when the list has a pager.
-- The bank alt summary: its rows' text stops before the value; it opens on the same layer as the
-  window that opened it (it could open behind Settings).
+- The bank alt summary: its rows' text stops before the value, on two lines when it must; it opens on
+  the same layer as the window that opened it (it could open behind Settings).
 - Quick setup: the step note sits between Back and Next.
 - Texts that were false or stale: "Can't send: not in combat." (it meant the opposite); a payback's
   bag tooltip claimed Return to sender; "Me: Me (its own rule ...)"; "AH / B / DE / V" (B became BA

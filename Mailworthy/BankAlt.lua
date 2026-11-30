@@ -548,11 +548,11 @@ function BankAlt.CreateWindow()
         row.chip:SetPoint("CENTER", row.chipBg, "CENTER")
         row.text = W.Label(frame, "GameFontHighlight")
         row.text:SetPoint("TOPLEFT", 120, y - 1)
-        -- Up to the value on its right, on one line: "12 stacks to sell to a vendor (3 mailed for the
-        -- auction house)" ran through the value and out of the window.
-        row.text:SetWidth(440 - 120 - 26 - 96)
+        -- Up to the value on its right (RefreshWindow gives it what the value leaves), on two lines when it
+        -- must: "12 stacks to sell to a vendor (3 mailed for the auction house)" ran through the value
+        -- and out of the window. Never cut: nothing else on this window says it (Codex review, 2026-11-30).
         row.text:SetJustifyH("LEFT")
-        if row.text.SetWordWrap then row.text:SetWordWrap(false) end
+        if row.text.SetMaxLines then row.text:SetMaxLines(2) end
         row.value = W.Label(frame, "GameFontHighlight")
         row.value:SetPoint("TOPRIGHT", -26, y - 1)
         rows[key] = row
@@ -577,6 +577,7 @@ function BankAlt.RefreshWindow()
         local text, value = ROW_TEXT[key](summary[key])
         row.text:SetText(text)
         row.value:SetText(value)
+        row.text:SetWidth(440 - 120 - 26 - 8 - (ns.Widgets.LabelWidth(row.value) or 0))
     end
     summaryWin.Finish(SUMMARY_BOTTOM, false)
 end

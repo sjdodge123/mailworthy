@@ -197,6 +197,15 @@ function Widgets.Grow(b, min)
     return width
 end
 
+--- A label's height as drawn, wrapped lines and all (nil where the client can't measure): what sits under
+--- a label that may wrap is placed from this, not from a guessed gap.
+function Widgets.TextHeight(fs)
+    if type(fs) ~= "table" or type(fs.GetStringHeight) ~= "function" then return nil end
+    local ok, h = pcall(fs.GetStringHeight, fs)
+    h = ok and tonumber(h) or nil
+    return h and h > 0 and math.ceil(h) or nil
+end
+
 --- A label's own width on one line (nil where the client can't measure).
 function Widgets.LabelWidth(fs)
     local w = type(fs) == "table" and textWidth(fs) or nil
