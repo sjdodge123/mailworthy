@@ -88,11 +88,14 @@ end
 -- AppHelper calls the global is not verified (README "Beta unknowns"): without a time, TSM's age
 -- is unknown and TSM prices only what Auctionator has no current price for. Switch: /mw feature tsmAge.
 Prices.TSM_REALM_TAG = "AUCTIONDB_NON_COMMODITY_DATA"
+-- TSM 4.12 (Core/Lib/AppHelper.lua, read 2026-11-30) names the same block "AUCTIONDB_REALM_DATA": either
+-- is the realm's prices, with the same downloadTime at its head. Which one Forever's build uses isn't known.
+Prices.TSM_REALM_TAGS = { [Prices.TSM_REALM_TAG] = true, AUCTIONDB_REALM_DATA = true }
 local tsmData = { hooked = false, why = "TSM not loaded", times = {} } -- times: lower-case realm -> unix time
 
 --- The hook: one AppHelper data block. Only the realm price blocks' download time is kept.
 function Prices.OnTSMData(tag, realmOrRegion, data)
-    if tag ~= Prices.TSM_REALM_TAG or type(realmOrRegion) ~= "string" or type(data) ~= "string" then return end
+    if not Prices.TSM_REALM_TAGS[tag] or type(realmOrRegion) ~= "string" or type(data) ~= "string" then return end
     local at = tonumber(data:sub(1, 200):match("downloadTime%s*=%s*(%d+)"))
     if not at then return end
     local key = realmOrRegion:lower()

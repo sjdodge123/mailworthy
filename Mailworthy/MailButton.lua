@@ -73,6 +73,7 @@ local function makeButton(name, parent, mail)
     b:SetParent(parent)
     b:SetSize(140, 24)
     b:SetText("Mailworthy")
+    ns.Widgets.FitHost(b, 140)
     b:SetPoint("TOPRIGHT", mail, "BOTTOMRIGHT", -7, -2)
     b:SetScript("OnClick", function() MailButton.Activate("mail button") end)
     return b

@@ -25,7 +25,8 @@ function UI.List() return win and win.entries or {} end
 --- A row's line as drawn (nil when the row is hidden), for specs.
 function UI.RowLine(i)
     local row = win and win.rows[i]
-    return row and row.text:IsShown() and row.text:GetText() or nil
+    if not (row and row.text:IsShown()) then return nil end
+    return row.text:GetText() .. "  " .. tostring(row.status:GetText())
 end
 function UI.Hint() return hint and hint:GetText() end
 
@@ -39,7 +40,7 @@ function UI.RowText(e)
     else
         where = "|cffff8040not in your bags|r"
     end
-    return (e.link or e.name) .. "  " .. where
+    return (e.link or e.name) .. "  " .. where, (e.link or e.name), where
 end
 
 --- Pure: the line under the rows: how an item gets locked (the window only unlocks).
@@ -83,15 +84,17 @@ function UI.Create()
             row.text:SetWidth(WIDTH - 56 - 100)
             row.text:SetJustifyH("LEFT")
             if type(row.text.SetWordWrap) == "function" then pcall(row.text.SetWordWrap, row.text, false) end
+            row.status = W.Label(w.frame, "GameFontHighlight") -- its own label: never the part that is cut
+            row.status:SetJustifyH("RIGHT")
             row.button = W.Button(w.frame, "Unlock", 90, function() press(row) end, "MailworthyLocksUnlock" .. i)
-            row.widgets = { row.text, row.button }
+            row.widgets = { row.text, row.status, row.button }
             return row
         end,
         list = function() return ns.Locks.List(unlocked) end,
         fillRow = function(row, e, y)
-            row.text:SetText(UI.RowText(e))
+            local _, name, status = UI.RowText(e)
             row.button:SetText(e.locked and "Unlock" or "Lock")
-            win.at(row.text, 28, y - 5)
+            W.NameAndStatus(win, row, name, status, y, 90)
             win.at(row.button, -24, y, "TOPRIGHT")
         end,
         below = function(w, y)

@@ -122,13 +122,13 @@ function S.FillTo(result, ctx)
     S.skipAltButton:SetText(ctx.skipped and "Undo skip" or "Skip once")
     W.SetToggled(S.skipAltButton, ctx.skipped)
     if canSkip then S.skipAltButton:Show() else S.skipAltButton:Hide() end
-    at(S.skipAltButton, -20, -44, "TOPRIGHT")
+    at(S.skipAltButton, -24, -44, "TOPRIGHT") -- one right edge, 24 from the border, for every button (UX review M2)
     if isBankAlt then S.summaryButton:Show() else S.summaryButton:Hide() end
-    at(S.summaryButton, -20, -44, "TOPRIGHT")
+    at(S.summaryButton, -24, -44, "TOPRIGHT")
     local canChoose = recipients[1].bank and bankAlt == nil and not isBankAlt and not ctx.busy
     if canChoose then S.chooseAltButton:Show() else S.chooseAltButton:Hide() end
-    at(S.chooseAltButton, -20, -44, "TOPRIGHT")
-    at(S.toNote, (canChoose or isBankAlt) and -178 or canSkip and -112 or -26, -52, "TOPRIGHT")
+    at(S.chooseAltButton, -24, -44, "TOPRIGHT")
+    at(S.toNote, (canChoose or isBankAlt) and -182 or canSkip and -116 or -26, -52, "TOPRIGHT")
     local more, foldRows = 0, 1
     for i, line in ipairs(S.toLines) do
         local r = recipients[i + 1]

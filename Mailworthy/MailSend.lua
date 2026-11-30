@@ -147,7 +147,7 @@ function S.CreateButtons()
     end, "MailworthyMailSend")
     S.settingsButton = W.Button(frame, "Settings...", 110, function() ns.SettingsUI.Show(frame) end,
         "MailworthyMailSettings")
-    S.returnButton = W.Button(frame, "Return to sender", 164, function() UI.ToggleReturns() end, "MailworthyMailReturn")
+    S.returnButton = W.Button(frame, "Return to sender", 160, function() UI.ToggleReturns() end, "MailworthyMailReturn")
     S.bagsButton = W.Button(frame, "Bags", 66, function() UI.ToggleBags() end, "MailworthyMailBags")
     W.Tip(S.bagsButton, "Bags", "Opens or closes your bags.")
     S.bagsButton:Hide()

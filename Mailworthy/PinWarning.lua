@@ -15,7 +15,7 @@ ns.PinWarning = UI
 local W = ns.Widgets
 local WIDTH = 440
 local win, frame, text
-local BOTTOM = -178 -- the second row of buttons
+local buttons = {}  -- { button, point, x, row }: placed under the text as it is drawn (UX review M1)
 local current -- { itemID, link, profession } the window is about
 
 function UI.Frame() return frame end
@@ -45,9 +45,12 @@ function UI.Show(itemID, link, profession)
     if not frame then UI.Create() end
     current = { itemID = itemID, link = link, profession = profession }
     text:SetText(UI.Message(link, profession))
+    -- The two rows of buttons under the text: a longer item name or a taller font put it on them.
+    local top = W.Under(text, -48, 102, 6)
+    for _, b in ipairs(buttons) do win.at(b[1], b[3], top - (b[4] - 1) * 28, b[2]) end
     frame:Show()
     frame:Raise()
-    win.Finish(BOTTOM, false)
+    win.Finish(top - 28, false)
     ns.Log.Add("pin", "warning: %s pinned to the bank alt, %s uses it", tostring(link), tostring(profession))
 end
 
@@ -62,8 +65,12 @@ function UI.Create()
     text:SetPoint("TOPLEFT", 28, -48)
     text:SetWidth(WIDTH - 56)
     text:SetJustifyH("LEFT")
-    W.Button(frame, "OK, keep the pin", 186, close, "MailworthyPinWarningOK"):SetPoint("TOPLEFT", 24, -150)
-    W.Button(frame, "Unpin it", 186, function()
+    local function add(button, point, x, row)
+        button:SetPoint(point, x, -150 - (row - 1) * 28)
+        buttons[#buttons + 1] = { button, point, x, row }
+    end
+    add(W.Button(frame, "OK, keep the pin", 186, close, "MailworthyPinWarningOK"), "TOPLEFT", 24, 1)
+    add(W.Button(frame, "Unpin it", 186, function()
         -- Not mid-send, like every pin change: what is on its way was previewed (Codex review, 2026-11-13).
         if ns.Mailer.Busy() then
             ns.Print(ns.Pins.BUSY)
@@ -73,17 +80,17 @@ function UI.Create()
             ns.Pins.Set(current.itemID, current.link, nil, "pin warning")
         end
         close()
-    end, "MailworthyPinWarningUnpin"):SetPoint("TOPRIGHT", -24, -150)
-    W.Button(frame, "Bank pins here (BH)", 186, function()
+    end, "MailworthyPinWarningUnpin"), "TOPRIGHT", -24, 1)
+    add(W.Button(frame, "Bank pins here (BH)", 186, function()
         if ns.Pins.SetMode(ns.Pins.HERE, "pin warning") then close() end
-    end, "MailworthyPinWarningHere"):SetPoint("TOPLEFT", 24, BOTTOM)
-    W.Button(frame, "Don't show this again", 186, function()
+    end, "MailworthyPinWarningHere"), "TOPLEFT", 24, 2)
+    add(W.Button(frame, "Don't show this again", 186, function()
         ns.Config.Set("hidePinWarning", true)
         -- The button that brings it back, by name (UX review U6, U3).
         ns.Print("Pin warning off. The Mailworthy window and the tooltip still say it."
             .. " Settings > Bags and more > \"Pin warning: off\" brings it back.")
         close()
-    end, "MailworthyPinWarningHide"):SetPoint("TOPRIGHT", -24, BOTTOM)
+    end, "MailworthyPinWarningHide"), "TOPRIGHT", -24, 2)
     frame:Hide()
     return frame
 end

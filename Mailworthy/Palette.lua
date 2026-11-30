@@ -29,6 +29,16 @@ Palette.R = { key = "R", text = "R", label = "Return to sender", bg = { 0.6, 0.2
 Palette.COMMON = { key = "COMMON", label = "Common", bg = { 0.4, 0.4, 0.4 }, fg = { 0.75, 0.75, 0.75 } }
 Palette.NOPRICE = { key = "NOPRICE", label = "No price", bg = { 0.35, 0.35, 0.5 }, fg = { 0.65, 0.65, 0.85 } }
 
+-- A Mailworthy window row's chip for each tag: its letters and a word (UX review M8: these lived in
+-- MailRows beside the colours they go with).
+Palette.CHIP = { AH = "AH auction", DE = "DE disenchant", V = "V vendor", BA = "BA bank", F = "to a friend",
+    R = "back to sender", COMMON = "Common", NOPRICE = "No price" }
+
+--- A chip for an entry: { text, r, g, b } (`text` default: its own from Palette.CHIP).
+function Palette.Chip(entry, text)
+    return { text or Palette.CHIP[entry.key] or entry.label, entry.bg[1], entry.bg[2], entry.bg[3] }
+end
+
 -- The legend's order.
 Palette.ORDER = { "AH", "BA", "BH", "DE", "V", "F", "R" }
 Palette.LEGEND = { AH = "auction", BA = "bank on alt", BH = "bank here", DE = "disenchant", V = "vendor",

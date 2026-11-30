@@ -309,7 +309,7 @@ local function tagText(verdict, item, settings)
     -- ... and its sale rate decided how much of the deposit to count: said after the verdict's sentence.
     local sells = r.saleRate and string.format(" TradeSkillMaster: about %d%% of postings sell.",
         math.max(1, math.floor(r.saleRate * 100 + 0.5))) or ""
-    local unpin = " Ctrl+Alt+click it again to unpin."
+    local unpin = " " .. ns.Pins.PressText() .. " it again to unpin."
     if verdict == "ah" and r.longShot then
         -- Both prices and both outcomes (operator, 2026-11-30: the V tag's line named only the median,
         -- under Auctionator's own line saying 29s).
@@ -545,7 +545,8 @@ function BankAlt.CreateWindow()
     -- One name for it everywhere: "Bank alt summary" (UX review U6; it was "Mailworthy: what to sell").
     -- On the Shell's own strata (it was DIALOG: laid over Settings where there is no room beside it, it
     -- opened behind it, with the controller's highlight on it).
-    summaryWin = W.Shell({ name = "MailworthySummaryFrame", width = 440, height = 286, title = "Bank alt summary" })
+    summaryWin = W.Shell({ name = "MailworthySummaryFrame", width = 440, height = 286, title = "Bank alt summary",
+        refresh = function() BankAlt.RefreshWindow() end })
     frame = summaryWin.frame
     header = W.Label(frame, "GameFontNormal")
     header:SetPoint("TOPLEFT", 24, -50)
@@ -570,7 +571,7 @@ function BankAlt.CreateWindow()
         rows[key] = row
     end
     summaryWin.at(summaryWin.Done("MailworthySummaryDone"), -24, SUMMARY_BOTTOM, "TOPRIGHT") -- "Done", like every window
-    summaryWin.at(W.Button(frame, "Scan details", 120, function() ns.Bags.Scan() end, "MailworthySummaryScan"),
+    summaryWin.at(W.Button(frame, "Scan details", 120, function() ns.Bags.Scan(frame) end, "MailworthySummaryScan"),
         24, SUMMARY_BOTTOM)
     return frame
 end
@@ -597,11 +598,8 @@ end
 --- `opener`: the Mailworthy window whose button opened it (placed beside that), or nil (centred).
 function BankAlt.ShowWindow(opener)
     if not frame then BankAlt.CreateWindow() end
-    ns.Widgets.PlaceBeside(frame, opener)
-    BankAlt.Invalidate()
-    BankAlt.RefreshWindow()
-    frame:Show()
-    frame:Raise()
+    -- Through the Shell's Show: pressed again while open, the controller's highlight still moves to it.
+    summaryWin.Show(opener, function() BankAlt.Invalidate() end)
     ns.Log.Add("bankalt", "summary shown")
 end
 

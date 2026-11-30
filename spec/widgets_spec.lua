@@ -110,6 +110,55 @@ describe("widgets and labels", function()
         _G.GameFontNormal, _G.GameFontNormalSmall = nil, nil
     end)
 
+    -- UX review, 2026-11-30, the mechanical rest (M1, M4, M5, M6).
+    it("Under: the y under a label as it is drawn, never less than the gap the code guessed", function()
+        local W = ns.Widgets
+        local function label(h) return { GetStringHeight = function() return h end } end
+        assert.equal(-78 - 48, W.Under({}, -78, 48), "can't measure: the old gap")
+        assert.equal(-78 - 48, W.Under(label(30), -78, 48), "shorter than the gap: the gap")
+        assert.equal(-78 - 64, W.Under(label(60), -78, 48), "three lines: its height and 4")
+        assert.equal(-78 - 60, W.Under(label(60), -78, 48, 0))
+    end)
+
+    it("FitHost: a button under one of Blizzard's windows takes the width its text needs, never under its least", function()
+        local W = ns.Widgets
+        local text = "Mailworthy: bank"
+        local b = WowStub.newWidget("Button", "MailworthyTestHost")
+        local width
+        rawset(b, "SetWidth", function(_, w) width = w end)
+        assert.equal(b, W.FitHost(b, 170))
+        assert.equal(170, width, "nothing to measure: its least")
+        rawset(b, "GetFontString", function() return { GetUnboundedStringWidth = function() return #text * 8 end } end)
+        W.FitHost(b, 170)
+        assert.equal(170, width, "128 px of text fits")
+        text = "Mailworthy: bank (12) and a glyph"
+        W.FitHost(b, 170)
+        assert.equal(#text * 8 + 24, width)
+    end)
+
+    it("PlaceSegments: side by side from the anchor, skipping what doesn't show", function()
+        local W = ns.Widgets
+        local anchor = WowStub.newWidget("Button", "MailworthyTestAnchor")
+        local a, b, c = WowStub.newWidget("Button"), WowStub.newWidget("Button"), WowStub.newWidget("Button")
+        assert.equal(6 + 44 + 36, W.PlaceSegments({ { a, 44 }, { b, nil }, { c, 36 } }, anchor, "RIGHT", 6))
+        assert.same({ "LEFT", anchor, "RIGHT", 6, 0 }, rawget(a, "points").LEFT)
+        assert.is_nil(rawget(b, "points"))
+        assert.same({ "LEFT", anchor, "RIGHT", 50, 0 }, rawget(c, "points").LEFT)
+    end)
+
+    it("NameAndStatus: the status keeps its own width, the name takes what is left", function()
+        local W = ns.Widgets
+        local frame = WowStub.newWidget("Frame", "MailworthyTestList")
+        local win = { width = 460, at = function(w, x, y, point) w:SetPoint(point or "TOPLEFT", frame, point or "TOPLEFT", x, y) end }
+        local row = { text = WowStub.newWidget("FontString"), status = WowStub.newWidget("FontString") }
+        rawset(row.status, "GetUnboundedStringWidth", function() return 120 end)
+        W.NameAndStatus(win, row, "[Pattern: Robe of the Archmage]", "BA  not in your bags", -80, 90)
+        assert.equal("[Pattern: Robe of the Archmage]", row.text.text)
+        assert.equal("BA  not in your bags", row.status.text)
+        assert.equal(460 - 28 - 24 - 90 - 10 - 120 - 10, rawget(row.text, "w"))
+        assert.same({ "TOPRIGHT", frame, "TOPRIGHT", -24 - 90 - 10, -85 }, rawget(row.status, "points").TOPRIGHT)
+    end)
+
     it("TextHeight: a label's drawn height, nil where the client can't say", function()
         local W = ns.Widgets
         assert.equal(37, W.TextHeight({ GetStringHeight = function() return 36.2 end }))

@@ -268,13 +268,14 @@ function S.LayoutSuggestions(y, n)
     for i = 1, sg.rows do
         local row = rows[i]
         at(row.label, 28, y)
-        local x, by = -24, y - 24
+        local by = W.Under(row.label, y, 24) -- its buttons under the text as drawn (two lines reached them)
+        local x, more = -24, (y - 24) - by
         for _, b in ipairs({ { row.notFor, WIDTH.notFor }, { row.bind, WIDTH.bind }, { row.short, WIDTH.short } }) do
             at(b[1], x, by, "TOPRIGHT")
             x = x - W.WidthOf(b[1], b[2]) - GAP -- as wide as its label made it (Widgets.AutoGrow)
         end
         if sg.one then at(head.notNow, x, by, "TOPRIGHT") end
-        y = y - S.SUGGEST_ROW
+        y = y - S.SUGGEST_ROW - more
     end
     return y - 4
 end

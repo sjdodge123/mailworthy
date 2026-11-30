@@ -700,8 +700,10 @@ function UI.Refresh()
         at(doneButton, -24, y, "TOPRIGHT")
         bottom = y
         if ns.Version.Text() then
-            at(versionLine, 28, y - 26)
-            bottom = y - VERSION_ROW
+            -- Under the Prices line as drawn: on two lines it took the version line's place (UX review M1).
+            local vy = W.Under(pricesLine, y - 6, 20)
+            at(versionLine, 28, vy)
+            bottom = vy - (VERSION_ROW - 26)
         end
     end
     win.Finish(bottom, (view == "pick" and markedPick) or (view ~= "pick" and markedMain))

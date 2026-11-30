@@ -203,7 +203,8 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
     (`Widgets.LabelWidth`) or the rest of its row, never a fixed 140 px;
   - when the text still doesn't fit, **the window gets wider** first. Cutting is the last resort, on
     one line (`SetWordWrap(false)`), with the whole text in that row's tooltip.
-- **Two texts never share space.** A label that can wrap is given the height for it, or kept to one
+- **Two texts never share space.** A label that can wrap is given the height for it (what sits under
+  it is placed with `Widgets.Under`, from its drawn height, never from a guessed gap), or kept to one
   line; a row's two lines never wrap onto each other; a grown chip or switch takes its room from the
   row's flexible column (the item's name), which keeps a least of its own
   (`MailWindow.ChipRoom`).

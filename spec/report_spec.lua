@@ -3,6 +3,35 @@
 -- measures the house cut.
 local loadAddon = require("spec.support.load_addon")
 
+describe("the copy box", function()
+    -- UX review M12: it opened wherever its last anchor left it, beside a window that had since closed.
+    it("opens beside the window that asked, in the middle of the screen without one, and stays put when already open", function()
+        local ns = require("spec.support.load_addon")()
+        ns.Fire("PLAYER_LOGIN")
+        local opener = ns.SettingsUI.Frame()
+        opener:Show()
+        ns.Report.Show("text", "heading", opener)
+        local f = ns.Report.Frame()
+        assert.is_true(f:IsShown())
+        local points = rawget(f, "points")
+        local anchored = false
+        for _, p in pairs(points) do
+            if p[2] == opener then anchored = true end
+        end
+        assert.is_true(anchored, "beside the opener")
+        ns.Report.Show("more", "heading")
+        local still = false
+        for _, p in pairs(rawget(f, "points")) do
+            if p[2] == opener then still = true end
+        end
+        assert.is_true(still, "already open: it stays where it is")
+        assert.equal("more", ns.Report.Text())
+        f:Hide()
+        ns.Report.Show("again", "heading")
+        assert.same({ "CENTER" }, rawget(f, "points").CENTER, "no opener: the middle of the screen")
+    end)
+end)
+
 describe("report", function()
     local ns
     local function has(text, s) assert.truthy(text:find(s, 1, true), "missing: " .. s .. "\n" .. text) end

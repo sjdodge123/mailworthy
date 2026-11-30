@@ -156,7 +156,7 @@ function S.LayoutIdeas(y, n)
         S.at(rows[i].label, 28, y)
         rows[i].label:SetWidth(S.WIDTH - 52 - W.WidthOf(rows[i].notFor, NOT_WIDTH) - 8)
         S.at(rows[i].notFor, -24, y + 2, "TOPRIGHT")
-        y = y - S.IDEA_ROW
+        y = W.Under(rows[i].label, y, S.IDEA_ROW, 8) -- an idea with missing materials is three lines, not two
     end
     return y - 4
 end

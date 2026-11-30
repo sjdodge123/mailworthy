@@ -270,6 +270,7 @@ describe("prices", function()
                 "return {downloadTime=" .. (now - 3 * 86400) .. ",fields={},data={}}")
             assert.equal(3, P.TSMAge())
             assert.equal("TSM realm data 3 days old", P.TSMAgeText())
+
             -- The game gives no realm name (a client patch, 2026-11-20): the realm last seen (Characters.Realm).
             local realm = WowStub.state.realm
             assert.equal(realm, (ns.Characters.Realm())) -- seen once with its name
@@ -288,6 +289,20 @@ describe("prices", function()
             assert.is_nil(P.TSMAge())
             assert.is_nil(P.Lookup(link).age)
             assert.equal("TSM data age unknown (off (/mw feature tsmAge on, then /reload))", P.TSMAgeText())
+        end)
+
+        -- TSM 4.12 (Core/Lib/AppHelper.lua) names the realm's prices AUCTIONDB_REALM_DATA; 4.14 names them
+        -- AUCTIONDB_NON_COMMODITY_DATA. Either gives the age.
+        it("reads the age from the older build's realm data tag too, and from no other block", function()
+            tsm()
+            _G.TSM_APPHELPER_LOAD_DATA = function() end
+            P.WatchTSMData()
+            local now, realm = os.time(), GetRealmName() .. "-" .. UnitFactionGroup("player")
+            _G.TSM_APPHELPER_LOAD_DATA("AUCTIONDB_REALM_HISTORICAL", realm, "return {downloadTime=" .. now .. ",fields={},data={}}")
+            assert.is_nil(P.TSMAge(), "another block's time is not the prices'")
+            _G.TSM_APPHELPER_LOAD_DATA("AUCTIONDB_REALM_DATA", realm,
+                "return {downloadTime=" .. (now - 2 * 86400) .. ",fields={},data={}}")
+            assert.equal(2, P.TSMAge())
         end)
 
         it("with both and TSM's age known: an Auctionator scan older than TSM's data loses to it", function()

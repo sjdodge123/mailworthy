@@ -119,6 +119,12 @@ function Pins.Kind(itemID)
 end
 
 --- Pin an item (kind = Pins.BANK) or clear its pin (kind = nil). Returns the new kind.
+--- Pure: the press that pins and unpins, for a line of chat or a tooltip: both ways in, since a
+--- controller makes it too (UX review M11: "Ctrl+Alt+click again" after an R3 press).
+function Pins.PressText()
+    return "Ctrl+Alt+click (" .. ns.Gamepad.Name(ns.Gamepad.STICK_RIGHT_PRESS) .. " on a controller)"
+end
+
 function Pins.Set(itemID, link, kind, how)
     if not itemID then return nil end
     pins()[itemID] = kind and { kind = kind, link = link, at = time() } or nil
@@ -132,7 +138,7 @@ function Pins.Set(itemID, link, kind, how)
             .. " sends its pins there.", tostring(link)))
     elseif kind == Pins.VENDOR then
         ns.Print(string.format("Vendor pin on %s: it stays for the vendor and shows V, on every character."
-            .. " Ctrl+Alt+click again to unpin.", tostring(link)))
+            .. " %s again to unpin.", tostring(link), Pins.PressText()))
     end
     if kind and kind ~= Pins.BANK and ns.Locks.IsItemLocked(itemID) then
         ns.Print("It is locked on this character too, and a lock wins: it stays here until you unlock it.")

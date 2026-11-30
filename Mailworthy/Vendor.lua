@@ -119,10 +119,9 @@ local RECHECK = {
         local list = owedBack()[itemID]
         return type(list) == "table" and #list > 0
     end,
-    words = { gone = "the slot is empty", different = "a different item is there now", count = "the stack changed",
-        inUse = "in use", noValue = "no vendor buys it", conjured = "conjured", ammo = "ammo for your ranged weapon",
-        locked = "locked", quest = "a quest needs it", owed = "another player mailed it to you" },
+    words = { noValue = "no vendor buys it", owed = "another player mailed it to you" },
 }
+for check, text in pairs(ns.Bags.RECHECK_WORDS) do RECHECK.words[check] = text end -- the shared ones
 
 --- Is this stack still what was listed? (the bag slot re-read right before the sale; Bags.StillThere:
 --- the shared re-check.)
@@ -193,7 +192,8 @@ function Vendor.Create()
     if frame then return frame end
     win = W.Shell({ name = "MailworthyVendorFrame", width = WIDTH, height = 200, title = "Sell to this vendor",
         sub = "These are tagged V: a vendor pays more than the auction house or disenchanting would bring."
-            .. " Lock an item (Alt+click) to keep it off this list." })
+            .. " Lock an item (Alt+click, or " .. ns.Gamepad.Name(ns.Gamepad.STICK_LEFT_PRESS)
+            .. " on a controller) to keep it off this list." })
     frame = win.frame
     listText = W.Label(frame, "GameFontHighlight")
     listText:SetPoint("TOPLEFT", 28, -78)
@@ -209,6 +209,7 @@ function Vendor.Create()
         button = CreateFrame("Button", "MailworthyVendorButton", UIParent, "UIPanelButtonTemplate")
         button:SetParent(merchant)
         button:SetSize(190, 22)
+        W.FitHost(button, 190)
         -- Under the merchant window on the right: its own tabs hang from the bottom-left corner.
         button:SetPoint("TOPRIGHT", merchant, "BOTTOMRIGHT", -6, -3)
         button:SetScript("OnClick", function() Vendor.Toggle("vendor button") end)
@@ -249,7 +250,9 @@ function Vendor.Refresh()
     listText:SetText(table.concat(lines, "\n"))
     sellButton:SetText(selling and "Selling..." or #batch > 0
         and string.format("Sell %d for %s", #batch, money(total)) or "Nothing to sell")
-    local y = -78 - 16 * #lines - 14
+    -- Under the text as it is drawn: a status line of 140 characters is three lines, not one, and ran
+    -- into Sell and Done (UX review M1).
+    local y = W.Under(listText, -78, 16 * #lines, 0) - 14
     win.at(sellButton, 24, y)
     win.at(doneButton, -24, y, "TOPRIGHT")
     win.Finish(y, false)

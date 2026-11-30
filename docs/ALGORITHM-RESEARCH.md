@@ -473,3 +473,27 @@ market value at 28s, the market moved: mailed at one in two. Judgement, not meas
 and using the region's rate for one realm. The own sale rate is the better number where it has
 enough listings behind it, and TSM's public API gives no count of them: left for later.
 
+### 7.8 How TradeSkillMaster gets its numbers (operator: "how does tsm actually scan?")
+
+Read in TSM 4.12.35 (`Core/Lib/AppHelper.lua`, `Core/Service/AuctionDB/Core.lua`, a public mirror):
+
+- **The addon does not scan the auction house for its price data.** Its AuctionDB module has no scan
+  in it: at login it takes whatever the **TSM Desktop Application** wrote to
+  `TradeSkillMaster_AppHelper/AppData.lua`, which calls the global `TSM_APPHELPER_LOAD_DATA(tag, realm or
+  region, data)` once per block. The app downloads those blocks from TSM's servers; without the app the
+  addon prints that it has no pricing data for the realm.
+- The blocks: `AUCTIONDB_REALM_DATA` (per item: minimum buyout, market value, recent value), `..._REALM_
+  SCAN_STAT`, `..._REALM_HISTORICAL`, and for the region `..._REGION_STAT`, `..._REGION_HISTORICAL`,
+  `..._REGION_SALE` (sale average, sale rate, sold per day) and `..._REGION_COMMODITY`. Each starts with
+  its `downloadTime`. A realm can have its prices and no region sale block.
+- So its market value is computed on TSM's servers from their own snapshots of the realm's auctions
+  (the trimming in 7.1), and its sale figures from the sales records players' apps upload from TSM's
+  Accounting. In game, TSM searches the auction house only for what you ask of it (Shopping,
+  Auctioning, Sniper: `LibTSM/Service/AuctionScan.lua`); those searches don't feed its market value.
+- What that means here: TSM's numbers are as old as the last time the desktop app ran and the game
+  was reloaded (the app writes a file the addon reads at login), which is why Mailworthy reads the
+  block's `downloadTime` and uses the market value only inside the age limit. 4.12 names the prices
+  block `AUCTIONDB_REALM_DATA`, 4.14 `AUCTIONDB_NON_COMMODITY_DATA`: Mailworthy takes its age from either
+  (`Prices.TSM_REALM_TAGS`). How TSM's servers get a Forever realm's auctions, and how often, is not
+  in the addon's code and was not looked up.
+

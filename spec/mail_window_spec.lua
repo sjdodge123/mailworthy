@@ -455,6 +455,30 @@ describe("mail window", function()
             assert.is_nil(ns.MailWindow.TooltipItem(), "closed with the window")
         end)
 
+        -- UX review M10: controls that do nothing during a send looked live.
+        it("while a send runs a binding's Skip once and a row's switch are greyed, and back after", function()
+            WowStub.setBag(0, 4, WowStub.item(2840, "Copper Bar", { count = 10, sell = 10, class = 7, subclass = 7 }))
+            prices[WowStub.link(2840, "Copper Bar")] = 900
+            ns.Routes.Add("Bob Surname", 164, { cap = 100000 })
+            _G.MailworthyMailButton:Click()
+            local seg = ns.MailWindow.PickFor(2840, ns.Routes.MINE)
+            assert.is_true(_G.MailworthyMailSkip1:IsEnabled())
+            assert.is_true(seg:IsEnabled())
+            _G.MailworthyMailSend:Click()
+            assert.is_true(ns.Mailer.Busy())
+            assert.is_false(_G.MailworthyMailSkip1:IsEnabled(), "Skip once does nothing mid-send: greyed")
+            for i = 1, ns.MailWindow.MAIL_ROWS do
+                local s = _G["MailworthyMailPick" .. i]
+                if s:IsShown() then assert.is_false(s:IsEnabled(), "segment on row " .. i) end
+            end
+            ns.Mailer.Stop()
+            ns.Fire("MAIL_FAILED")
+            if not ns.Mailer.Busy() then
+                ns.MailWindow.Refresh()
+                if _G.MailworthyMailSkip1:IsShown() then assert.is_true(_G.MailworthyMailSkip1:IsEnabled()) end
+            end
+        end)
+
         it("while a send runs a press changes nothing, and the tooltip says so (Codex review)", function()
             local _, press = ns.MailWindow.TooltipLines({ result = { route = "ah" } }, false, false, "Roknua", true)
             assert.equal(ns.MailWindow.BUSY_LINE, press)
