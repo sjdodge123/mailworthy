@@ -174,6 +174,53 @@ textures / font strings on Blizzard frames kept in our own tables, read-only
   and fails for a window with no walk; with the padkey, nav, ux_views and no_gamepad_taint specs.
   A new window or view adds its walk there; never loosen it to make a change pass.
 
+## Windows and labels (STRICT)
+
+How every Mailworthy window is built and changed (operator, 2026-11-30: "i dont like the ... collapsing
+labels. just make the window wider"; "i dont like the tooltips overlapping here and this window should
+dock to my bank window"; "evaluate and unify any ux gaps and simplify things without removing
+functionality"; "I want future changes to adhere to a similar methodology"). The helpers and which
+window uses what are in `docs/ARCHITECTURE.md` section 3.1.
+
+- **No label is cut with "...".** Pixel widths in the code were written for the game's default font;
+  players run wider ones. A width is a least, never a promise that the text fits:
+  - a button whose text varies, or that sits in a row beside others (a switch's segments), is sized to
+    its text with `Widgets.Grow`, and its neighbours are placed from the width it returns;
+  - a label that names a player, an item, a profession or money takes its own width
+    (`Widgets.LabelWidth`) or the rest of its row, never a fixed 140 px;
+  - when the text still doesn't fit, **the window gets wider** first. Cutting is the last resort, on
+    one line (`SetWordWrap(false)`), with the whole text in that row's tooltip.
+- **Two texts never share space.** A label that can wrap is given the height for it, or kept to one
+  line; a row's two lines never wrap onto each other; a grown chip or switch takes its room from the
+  row's flexible column (the item's name), which keeps a least of its own
+  (`MailWindow.ChipRoom`).
+- **A window that belongs to another window is anchored to it** and moves with it: on its right, on
+  its left when the right has no room, at the screen's edge only with room on neither side
+  (`BankDock`'s `place`; one of our windows opened from another: `Widgets.PlaceBeside`). Anchored
+  only: nothing of ours goes into Blizzard's or a bag addon's frame.
+- **One way to build each thing.** A new window is a `Widgets.Shell` or `Widgets.ListWindow`; a
+  choice between places is the segmented switch the mailbox rows have (the lit segment is where it
+  goes); a toggle that is on is lit green (`Widgets.SetToggled`); a destructive press is a
+  `Widgets.ConfirmButton`; an explanation is a `Widgets.Tip` (shown for the mouse and for the
+  controller's highlight). Don't add a second way; extend the helper.
+- **One name for each thing**, the same on the bag tag, the row's chip, the switch, the tooltip, the
+  settings and in chat. Before naming something, look for the name it already has.
+- **A common action gets a button of its own on the screen where it is needed** (the mail window's
+  Bags button), under the Input rules above; where the controller UI can't have it without a taint
+  risk, the button is not shown there and the reason is written beside the code.
+- **Changing the UI: evaluate, unify, simplify, remove nothing.** Before adding a control, look for
+  the existing one that does the same job in another window and use it. A simplification keeps every
+  function a player has today (same reach by mouse and by controller): say in the PR description
+  what was unified and that nothing was removed. A change to a label a player reads, or to where a
+  control sits, is the operator's pick: show the options (a prototype sheet under `media/` for more
+  than a couple), build what was picked.
+- **A rule about what is mailed or what an item is worth changes only on the operator's pick**, from
+  options that give the numbers for the case that raised it; the pick and its date go beside the code
+  and in `docs/ALGORITHM-RESEARCH.md`, and what the numbers rest on (measured, read in a source, or
+  judgement) is said there.
+- Not seen in game = say so: a layout or a Blizzard call that only the specs have exercised is listed
+  under "Beta unknowns" in README.md with what to check.
+
 ## Critical path (STRICT)
 
 `spec/critical_path_spec.lua` is the shipping gate: a mailbox visit with a realistic
