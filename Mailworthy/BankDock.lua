@@ -13,10 +13,11 @@
 -- same call eats the food or equips the gear. So, in the order a player would worry about it:
 --   * nothing moves without a press, and only what the window lists (the BH tags, valued as the bag tags
 --     are: BankAlt.Settings); a Mailworthy-locked item is never listed (a lock: "stays in my bags"; pick 5A);
---   * before EVERY stack: the bank's own event says it is open, BankFrame is shown, the game says the
---     character bank can be used (C_Bank.CanUseBank) and takes this item (C_Bank.IsItemAllowedInBankType,
---     where the client has it), and combat hasn't started; any of those missing or false and the run stops
---     there, the bank type always passed explicitly. A client without those APIs never deposits;
+--   * before EVERY stack: the bank's own event says it is open, a bank window is shown (Dock.Host:
+--     BankFrame, out of sight too, or the bank window of a bag addon that hides it), the game says the character bank can be
+--     used (C_Bank.CanUseBank) and takes this item (C_Bank.IsItemAllowedInBankType, where the client has
+--     it), and combat hasn't started; any of those missing or false and the run stops there, the bank type
+--     always passed explicitly. A client without those APIs never deposits;
 --   * the slot is re-read right before it moves (Bags.StillThere: same item, same count, not in use, not
 --     locked, no quest's need): anything that changed is skipped;
 --   * a stack that is still in its slot afterwards wasn't taken (the bank is full): the run stops and says
@@ -27,6 +28,15 @@
 -- the mail and vendor buttons; switch bankButton), Triangle with a controller while the bank has focus
 -- (PadKey "bank" set, switch padBank), and /mw bank. The window is one of Mailworthy's own (Nav + PadKey
 -- "settings" set): every control is a button, and a row's two segments are D-pad stops beside it.
+--
+-- With a bag addon that shows its own bank (operator, 2026-11-29: "is the new bank dock not compatible with
+-- bagonator's bank view?" ... "Yes, build it"; BagAddons.BankView, switch bagAddonBank): the game's
+-- BankFrame is out of sight there (Baganator hides it; Bagnon, BetterBags and ArkInventory keep it shown
+-- under a hidden parent), so the dock sits beside the addon's bank window, the button under it (anchored,
+-- on UIParent: nothing of ours goes into the addon's frame; back under BankFrame when the bank closes,
+-- so it never shows with a bank looked at away from a banker), and that window counts as the bank window
+-- on screen. The game's own answers decide as before: the event and C_Bank.CanUseBank. Triangle stays
+-- the addon's there (Baganator binds it on its item buttons): the dock opens by itself.
 local _, ns = ...
 
 local Dock = {}
@@ -36,12 +46,15 @@ Dock.ROWS = 8          -- item rows a page (both lists share them)
 Dock.INTERVAL = 0.25   -- seconds between two stacks
 Dock.WAITS = 8         -- intervals to wait for a stack the game still shows locked (on its way)
 Dock.TAB_GAP = 48      -- the bank's page tabs hang off its top-right corner: the dock starts past them
+Dock.SETTLE = 0.3      -- seconds after the bank opens to look again for a bag addon's bank window
 
 local W = ns.Widgets
 local P = ns.Palette
 local WIDTH, ROW = 440, 30
 local SWITCH = 76 -- the room a row's Here | Alt takes on its right
 local win, frame, button, pager, flip
+local buttonHost       -- the frame the bank button sits under
+local seenHost         -- the bank window the dock and the button last followed
 local rows = {}
 local hereHead, altHead, emptyLabel, statusLabel, freeLabel, depositButton, doneButton
 local open = false     -- the bank is open (BANKFRAME_OPENED .. BANKFRAME_CLOSED)
@@ -72,13 +85,31 @@ local function bankFrame()
     return type(f) == "table" and type(f.IsShown) == "function" and f or nil
 end
 
+--- The bank window: the game's BankFrame when it is on screen, else the one a bag addon shows in its
+--- place (BagAddons.BankView; switch bagAddonBank), else BankFrame shown where nobody sees it (Bagnon,
+--- BetterBags and ArkInventory keep it shown under a hidden parent; so may an addon unknown here): the
+--- frame and whose it is ("Blizzard", "Baganator", ..., "Blizzard, hidden"), or nil. A window, not proof
+--- of a bank: Dock.Blocker asks the game.
+function Dock.Host()
+    local f = bankFrame()
+    local shown = f ~= nil and f:IsShown() == true
+    if shown and f:IsVisible() == true then return f, "Blizzard" end
+    if ns.BagAddons and ns.Features.On("bagAddonBank") then
+        local view, name = ns.BagAddons.BankView()
+        if view then return view, name end
+    end
+    if shown then return f, "Blizzard, hidden" end
+    return nil
+end
+
+Dock.NO_WINDOW = "the bank is open, but no bank window Mailworthy knows is on screen"
+
 --- Why nothing can be deposited right now, or nil when the bank is open and usable: every check must
 --- say yes, and a client that can't answer one never deposits.
 function Dock.Blocker()
     if not open then return "the bank isn't open" end
-    local f = bankFrame()
-    if not f then return "this client has no BankFrame" end
-    if f:IsShown() ~= true then return "the bank isn't open" end
+    if not bankFrame() then return "this client has no BankFrame" end
+    if not Dock.Host() then return Dock.NO_WINDOW end
     local kind, bank = bankType(), rawget(_G, "C_Bank")
     if kind == nil or type(bank) ~= "table" or type(bank.CanUseBank) ~= "function" then
         return "this client can't say whether the bank is usable"
@@ -291,10 +322,11 @@ function Dock.WhyText(item, kind, bankAlt)
     return tostring(r.reason or "bank it here"):gsub("^bank: ", "")
 end
 
---- Pure: the Deposit button's text.
+--- Pure: the Deposit button's text. `blocked`: Dock.Blocker's reason, or nil.
 function Dock.DepositText(stacks, busy, blocked)
     if busy then return "Banking..." end
     if stacks == 0 then return "Nothing to bank" end
+    if blocked == Dock.NO_WINDOW then return "Bank window not found" end
     if blocked then return "Open the bank to deposit" end
     return string.format("Deposit all (%d stack%s)", stacks, stacks == 1 and "" or "s")
 end
@@ -407,6 +439,7 @@ function Dock.Create()
         button:SetParent(bank)
         button:SetSize(170, 22)
         button:SetPoint("TOPLEFT", bank, "BOTTOMLEFT", 6, -3)
+        buttonHost = bank
         button:SetScript("OnClick", function() Dock.Toggle("bank button") end)
         ns.Log.Add("bank", "button created under BankFrame")
     else
@@ -416,10 +449,35 @@ function Dock.Create()
     return frame
 end
 
--- Beside the bank, past its page tabs; where there is no room on its right, at the screen's right edge.
+-- The button under the bank window on screen. Under the game's BankFrame it is its child, as at login.
+-- Under a bag addon's bank window it is only anchored there, on UIParent, and shown by us; when the bank
+-- closes it goes back under BankFrame, hidden with it.
+local function attach(host)
+    if not button then return end
+    local bank = bankFrame()
+    local target = host and host:IsVisible() == true and host or bank
+    if not target or target == buttonHost then return end
+    local ok, err = pcall(function()
+        button:ClearAllPoints()
+        button:SetParent(target == bank and bank or UIParent)
+        button:SetPoint("TOPLEFT", target, "BOTTOMLEFT", 6, -3)
+        button:Show()
+    end)
+    if ok then
+        buttonHost = target
+        ns.Log.Add("bank", "button under %s", target == bank and "BankFrame" or "a bag addon's bank window")
+    else -- tried again at the next refresh; never left floating where the window was
+        buttonHost = nil
+        button:Hide()
+        ns.Log.Add("bank", "the button couldn't be placed: %s", tostring(err))
+    end
+end
+
+-- Beside the bank, past its page tabs (Baganator's bank tabs hang off the same edge); where there is no
+-- room on its right, at the screen's right edge.
 local function place()
     frame:ClearAllPoints()
-    local bank = bankFrame()
+    local bank = Dock.Host()
     if not (bank and bank:IsVisible()) then
         frame:SetPoint("CENTER")
         return "center"
@@ -433,6 +491,18 @@ local function place()
     end
     frame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -16, -120)
     return "screen"
+end
+
+-- Follow the bank window: a bag addon shows its own a moment after the bank's event (Baganator hides
+-- BankFrame on the next frame the first time), so this runs at every refresh and twice after the bank
+-- opens. True when the window changed (the dock, if shown, was put beside the new one).
+local function follow()
+    local host = open and Dock.Host() or nil
+    attach(host)
+    if host == seenHost then return false end
+    seenHost = host
+    if host and frame and frame:IsShown() then place() end
+    return true
 end
 
 local function fillRow(row, item, kind, hold, bankAlt)
@@ -454,6 +524,7 @@ local function fillRow(row, item, kind, hold, bankAlt)
 end
 
 function Dock.Refresh()
+    follow()
     local shown = frame ~= nil and frame:IsShown()
     -- One scan a refresh: for the button's count (while the bank is open) and for the window.
     local items = not moving and ((button and open) or shown) and Dock.Items() or nil
@@ -473,7 +544,8 @@ function Dock.Refresh()
     local y = -98
     altHead:Hide()
     if #listed.here == 0 and first == 0 then -- its own line, above what goes to the bank alt
-        emptyLabel:SetText(Dock.AtBank() and "Nothing in your bags is tagged BH." or "Open your bank to deposit.")
+        emptyLabel:SetText((Dock.AtBank() or Dock.Blocker() == Dock.NO_WINDOW) and "Nothing in your bags is tagged BH."
+            or "Open your bank to deposit.")
         win.at(emptyLabel, 28, y)
         emptyLabel:Show()
         y = y - 20
@@ -523,7 +595,7 @@ function Dock.Refresh()
     else
         freeLabel:Hide()
     end
-    depositButton:SetText(Dock.DepositText(nStacks, moving, Dock.Blocker() ~= nil))
+    depositButton:SetText(Dock.DepositText(nStacks, moving, Dock.Blocker()))
     win.at(depositButton, 24, y)
     win.at(doneButton, -24, y, "TOPRIGHT")
     win.Finish(y, false)
@@ -544,6 +616,7 @@ end
 local function show(source)
     status = nil
     pager.page = 1
+    seenHost = open and Dock.Host() or nil
     local side = place()
     frame:Show()
     frame:Raise()
@@ -566,8 +639,10 @@ end
 function Dock.ReportLines()
     local bank, f = rawget(_G, "C_Bank"), bankFrame()
     local free = Dock.FreeSlots()
-    return { string.format("bank dock: BankFrame %s, C_Bank.CanUseBank %s, bank type %s, open %s, blocker %s, free slots %s, button %s",
-        f and "yes" or "no", type(bank) == "table" and type(bank.CanUseBank) == "function" and "yes" or "no",
+    local _, whose = Dock.Host()
+    return { string.format("bank dock: BankFrame %s, window %s, C_Bank.CanUseBank %s, bank type %s, open %s, blocker %s,"
+        .. " free slots %s, button %s",
+        f and "yes" or "no", whose or "none", type(bank) == "table" and type(bank.CanUseBank) == "function" and "yes" or "no",
         tostring(bankType()), tostring(open), tostring(Dock.Blocker()), free ~= nil and tostring(free) or "unknown",
         button and "yes" or "no"), "bank dock last run: " .. last }
 end
@@ -587,6 +662,12 @@ ns.On("BANKFRAME_OPENED", function()
         if #items.here + #items.alt > 0 then show("the bank opening") end
     end
     Dock.Refresh()
+    -- A bag addon's bank window comes up after this event: look again on the next frame and a moment later.
+    local function again()
+        if open and follow() then Dock.Refresh() end
+    end
+    C_Timer.After(0, again)
+    C_Timer.After(Dock.SETTLE, again)
 end)
 ns.On("BANKFRAME_CLOSED", function()
     open = false

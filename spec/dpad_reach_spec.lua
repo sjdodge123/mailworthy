@@ -470,6 +470,7 @@ describe("D-pad reach in every view", function()
         WowStub.state.professions = { { index = 1, name = "Tailoring", rank = 1, maxRank = 75, skillLine = 197 } }
         ns.BankDock.Frame():Hide()
         BankFrame:Show()
+        WowStub.state.bankOpen = true
         ns.Fire("BANKFRAME_OPENED")
         tick()
         assert.is_true(ns.BankDock.Frame():IsVisible(), "leather a tailor keeps: the dock opens with the bank")

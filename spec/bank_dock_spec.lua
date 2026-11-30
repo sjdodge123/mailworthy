@@ -15,10 +15,12 @@ describe("bank dock", function()
     end
     local function openBank()
         BankFrame:Show()
+        WowStub.state.bankOpen = true
         ns.Fire("BANKFRAME_OPENED")
     end
     local function closeBank()
         BankFrame:Hide()
+        WowStub.state.bankOpen = false
         ns.Fire("BANKFRAME_CLOSED")
     end
     local function run()
@@ -285,6 +287,241 @@ describe("bank dock", function()
         end)
     end)
 
+    -- A bag addon that shows its own bank (operator, 2026-11-29: "is the new bank dock not compatible with
+    -- bagonator's bank view?"). Baganator as its source does it: BankFrame hidden for good, a view named
+    -- Baganator_<type>ViewBankViewFrame<skin> listed in UISpecialFrames, shown on the bank's event (and,
+    -- away from a banker, on a bank it remembers).
+    describe("with Baganator's bank window", function()
+        local view
+        local function anchor(widget) return (rawget(widget, "points") or {}).TOPLEFT end
+        -- The stub answers no sizes: give the screen, Baganator's window and the dock the ones the placing reads.
+        local function measured(widget, right, width)
+            rawset(widget, "GetRight", function() return right end)
+            rawset(widget, "GetWidth", function() return width end)
+            rawset(widget, "GetEffectiveScale", function() return 1 end)
+        end
+        local function openGame() -- the game's side of a bank opening: BankFrame stays hidden
+            WowStub.state.bankOpen = true
+            ns.Fire("BANKFRAME_OPENED")
+        end
+        local function openBaganator()
+            view:Show()
+            openGame()
+        end
+        local function closeBaganator()
+            view:Hide()
+            WowStub.state.bankOpen = false
+            ns.Fire("BANKFRAME_CLOSED")
+        end
+        before_each(function()
+            _G.Baganator = { API = { RegisterCornerWidget = function() end } }
+            view = WowStub.newWidget("Frame", "Baganator_SingleViewBankViewFramedark")
+            _G[view:GetName()] = view
+            view:Hide()
+            table.insert(_G.UISpecialFrames, view:GetName())
+            BankFrame:Hide()
+            measured(UIParent, 1920, 1920)
+            measured(view, 700, 500)
+            measured(ns.BankDock.Frame(), nil, 440)
+        end)
+        after_each(function()
+            for _, key in ipairs({ "GetRight", "GetWidth", "GetEffectiveScale" }) do rawset(UIParent, key, nil) end
+            _G.Baganator, _G[view:GetName()] = nil, nil
+            for i = #_G.UISpecialFrames, 1, -1 do
+                if _G.UISpecialFrames[i] == view:GetName() then table.remove(_G.UISpecialFrames, i) end
+            end
+        end)
+
+        it("Deposit all banks the listed stacks, the dock beside that window and the button under it", function()
+            openBaganator()
+            assert.is_false(BankFrame:IsShown(), "Baganator keeps the game's bank window hidden")
+            local host, whose = ns.BankDock.Host()
+            assert.equal(view, host)
+            assert.equal("Baganator", whose)
+            assert.is_true(ns.BankDock.Frame():IsShown(), "it opens with the bank")
+            assert.equal(view, anchor(ns.BankDock.Frame())[2], "beside Baganator's bank window")
+            local button = ns.BankDock.Button()
+            assert.equal(view, anchor(button)[2], "the button under it")
+            assert.equal(UIParent, button:GetParent(), "anchored only: nothing of ours inside Baganator's frame")
+            assert.is_true(button:IsShown())
+            assert.equal("Mailworthy: bank (3)", button:GetText())
+            assert.equal("Deposit all (3 stacks)", _G.MailworthyBankDeposit:GetText())
+            _G.MailworthyBankDeposit:Click()
+            run()
+            assert.equal(3, #WowStub.state.banked)
+            for _, b in ipairs(WowStub.state.banked) do
+                assert.equal(Enum.BankType.Character, b.bankType, "the bank type is passed explicitly")
+            end
+            assert.equal("Banked 3 stacks.", ns.BankDock.StatusText())
+            assert.truthy(table.concat(ns.BankDock.ReportLines(), "\n"):find("window Baganator", 1, true))
+            closeBaganator()
+            assert.is_false(ns.BankDock.Frame():IsShown(), "it closes with the bank")
+            assert.equal(BankFrame, button:GetParent(), "the button is back under BankFrame, hidden with it")
+            assert.is_false(button:IsVisible())
+        end)
+
+        it("its window alone is no bank: a remembered bank looked at away from a banker never deposits", function()
+            view:Show() -- no event from the game, and the game says the bank can't be used
+            WowStub.state.bankUsable = false
+            ns.BankDock.Toggle("spec")
+            assert.equal("Open the bank to deposit", _G.MailworthyBankDeposit:GetText())
+            assert.equal("the bank isn't open", ns.BankDock.Blocker())
+            assert.is_false(ns.BankDock.Deposit(ns.BankDock.Stacks(ns.BankDock.Items().here)))
+            _G.MailworthyBankDeposit:Click()
+            run()
+            assert.equal(BankFrame, ns.BankDock.Button():GetParent(), "no button under a bank that isn't open")
+            openGame() -- the event, and still unusable
+            assert.equal("the bank can't be used right now", ns.BankDock.Blocker())
+            assert.is_false(ns.BankDock.Deposit(ns.BankDock.Stacks(ns.BankDock.Items().here)))
+            assert.same({}, WowStub.state.banked or {})
+        end)
+
+        it("follows a window that comes up after the bank's event", function()
+            openGame() -- Baganator shows its view a moment later
+            assert.equal(ns.BankDock.NO_WINDOW, ns.BankDock.Blocker())
+            assert.equal("Bank window not found", _G.MailworthyBankDeposit:GetText())
+            assert.is_false(ns.BankDock.Deposit(ns.BankDock.Stacks(ns.BankDock.Items().here)), "no window yet: nothing moves")
+            view:Show()
+            WowStub.runTimers()
+            assert.is_nil(ns.BankDock.Blocker())
+            assert.equal(view, anchor(ns.BankDock.Frame())[2], "moved beside it")
+            assert.equal(view, anchor(ns.BankDock.Button())[2])
+            assert.equal("Deposit all (3 stacks)", _G.MailworthyBankDeposit:GetText())
+        end)
+
+        it("the bank no longer usable mid-run stops it, its window still up (Codex review)", function()
+            openBaganator()
+            _G.MailworthyBankDeposit:Click()
+            WowStub.state.bankUsable = false -- the banker walked off; Baganator still shows its view
+            run()
+            assert.is_true(view:IsVisible())
+            assert.equal(1, #WowStub.state.banked, "the one sent while the bank was usable")
+            assert.truthy(ns.BankDock.StatusText():find("Stopped: the bank can't be used right now", 1, true),
+                ns.BankDock.StatusText())
+        end)
+
+        it("its window closing mid-run stops it, before the bank's event", function()
+            openBaganator()
+            _G.MailworthyBankDeposit:Click()
+            view:Hide()
+            run()
+            assert.equal(1, #WowStub.state.banked, "the one sent before it closed")
+            assert.truthy(ns.BankDock.StatusText():find("Stopped: " .. ns.BankDock.NO_WINDOW, 1, true), ns.BankDock.StatusText())
+        end)
+
+        it("the switch bagAddonBank off, or Baganator not loaded: only the game's own bank window counts", function()
+            ns.HandleSlash("feature bagAddonBank off")
+            openBaganator()
+            assert.is_nil(ns.BankDock.Host())
+            assert.equal(ns.BankDock.NO_WINDOW, ns.BankDock.Blocker())
+            assert.is_false(ns.BankDock.Deposit(ns.BankDock.Stacks(ns.BankDock.Items().here)))
+            ns.HandleSlash("feature bagAddonBank on")
+            assert.is_nil(ns.BankDock.Blocker())
+            _G.Baganator = nil -- a frame with that name, from no addon we know
+            assert.is_nil(ns.BankDock.Host())
+            assert.is_false(ns.BankDock.Deposit(ns.BankDock.Stacks(ns.BankDock.Items().here)))
+            assert.same({}, WowStub.state.banked or {})
+        end)
+
+        it("the game's own bank window wins while it shows", function()
+            BankFrame:Show()
+            openBaganator()
+            local host, whose = ns.BankDock.Host()
+            assert.equal(BankFrame, host)
+            assert.equal("Blizzard", whose)
+            assert.equal(BankFrame, ns.BankDock.Button():GetParent())
+        end)
+    end)
+
+    -- Bagnon, BetterBags and ArkInventory keep BankFrame shown and put it under a hidden parent (their
+    -- source, 2026-11-29): Deposit worked there already; the dock and the button now follow their window.
+    describe("with a bag addon that keeps BankFrame shown but out of sight", function()
+        local hidden, view
+        local function anchor(widget) return (rawget(widget, "points") or {}).TOPLEFT end
+        local function openWith(install)
+            view = WowStub.newWidget("Frame", "SpecBagAddonBank")
+            install(view)
+            BankFrame:SetParent(hidden)
+            BankFrame:Show()
+            view:Show()
+            WowStub.state.bankOpen = true
+            ns.Fire("BANKFRAME_OPENED")
+        end
+        before_each(function()
+            hidden = WowStub.newWidget("Frame", "SpecHiddenParent")
+            hidden:Hide()
+        end)
+        after_each(function()
+            BankFrame:SetParent(UIParent)
+            _G.Bagnon, _G.ArkInventory, _G.ARKINV_Frame3, _G.LibStub = nil, nil, nil, nil
+        end)
+        local function check(whose)
+            assert.is_true(BankFrame:IsShown())
+            assert.is_false(BankFrame:IsVisible(), "shown, under a hidden parent")
+            local host, name = ns.BankDock.Host()
+            assert.equal(view, host)
+            assert.equal(whose, name)
+            assert.equal(view, anchor(ns.BankDock.Button())[2], "the button under the window the player sees")
+            assert.equal(UIParent, ns.BankDock.Button():GetParent())
+            _G.MailworthyBankDeposit:Click()
+            run()
+            assert.equal(3, #WowStub.state.banked)
+            view:Hide() -- the addon's window gone, BankFrame still shown: as before this change
+            local _, fallback = ns.BankDock.Host()
+            assert.equal("Blizzard, hidden", fallback)
+            assert.is_nil(ns.BankDock.Blocker(), "the game's own answers still decide")
+            closeBank()
+            assert.equal(BankFrame, ns.BankDock.Button():GetParent())
+        end
+
+        it("Bagnon: its frame registry's bank frame, once built", function()
+            local built = false
+            openWith(function(v)
+                rawset(v, 0, true) -- a frame, not the registry's placeholder table
+                _G.Bagnon = { Frames = { Get = function(_, id) return id == "bank" and (built and v or { id = "bank" }) or nil end } }
+            end)
+            local _, before = ns.BankDock.Host()
+            assert.equal("Blizzard, hidden", before, "not built yet: no window to follow")
+            built = true
+            WowStub.runTimers()
+            check("Bagnon")
+        end)
+
+        it("ArkInventory: the frame of its bank location", function()
+            openWith(function(v)
+                _G.ArkInventory = { Const = { Location = { Bag = 1, Bank = 3 } } }
+                _G.ARKINV_Frame3 = v
+            end)
+            check("ArkInventory")
+        end)
+
+        it("BetterBags: its bank bag's frame; with its bank bags off there is none", function()
+            local bags = { Bank = nil }
+            _G.LibStub = function(name)
+                return name == "AceAddon-3.0" and { GetAddon = function(_, addon)
+                    return addon == "BetterBags" and { Bags = bags } or nil
+                end } or nil
+            end
+            openWith(function() end)
+            local _, without = ns.BankDock.Host()
+            assert.equal("Blizzard, hidden", without)
+            bags.Bank = { frame = view }
+            WowStub.runTimers()
+            check("BetterBags")
+        end)
+
+        it("no bag addon known here: it deposits as before, the dock where it was", function()
+            openWith(function() end)
+            local host, name = ns.BankDock.Host()
+            assert.equal(BankFrame, host)
+            assert.equal("Blizzard, hidden", name)
+            assert.equal(BankFrame, ns.BankDock.Button():GetParent())
+            _G.MailworthyBankDeposit:Click()
+            run()
+            assert.equal(3, #WowStub.state.banked)
+        end)
+    end)
+
     describe("texts", function()
         it("the button, the Deposit button and the line after a run", function()
             local D = ns.BankDock
@@ -302,7 +539,7 @@ describe("bank dock", function()
         it("the report says what the client's bank answers", function()
             openBank()
             local text = table.concat(ns.BankDock.ReportLines(), "\n")
-            assert.truthy(text:find("BankFrame yes, C_Bank.CanUseBank yes", 1, true), text)
+            assert.truthy(text:find("BankFrame yes, window Blizzard, C_Bank.CanUseBank yes", 1, true), text)
             assert.truthy(text:find("blocker nil", 1, true), text)
             assert.truthy(ns.Report.Build():find("bank dock:", 1, true), "in /mw report")
         end)

@@ -92,7 +92,8 @@ function WowStub.reset()
     _G.MailFrame = WowStub.newWidget("Frame", "MailFrame")
     _G.MerchantFrame = WowStub.newWidget("Frame", "MerchantFrame")
     -- The bank (Forever: one BankFrame, tabs of slots; C_Bank says whether it can be used). Specs set
-    -- state.bankUsable (default true) and state.bankFree (free slots in its one tab; default 20).
+    -- state.bankOpen (the game's bank is open: only then does UseContainerItem bank), state.bankUsable
+    -- (default true) and state.bankFree (free slots in its one tab; default 20).
     _G.BankFrame = WowStub.newWidget("Frame", "BankFrame")
     _G.Enum = type(_G.Enum) == "table" and _G.Enum or {}
     _G.Enum.BankType = { Character = 0, Guild = 1, Account = 2 }
@@ -544,7 +545,10 @@ _G.C_Container = {
     UseContainerItem = function(bag, slot, _, bankType)
         if SendMailFrame:IsShown() then
             attachItem(at(bag, slot))
-        elseif _G.BankFrame:IsShown() and bankType ~= nil and at(bag, slot) then -- a right-click at the bank
+        -- A right-click at the bank. The GAME's bank decides, never a window (Codex review, 2026-11-29: a
+        -- shown BankFrame alone banked here, which could hide an item being used): state.bankOpen, set by
+        -- the specs with the bank's event, and state.bankUsable. Anything else falls through to "used".
+        elseif s().bankOpen and s().bankUsable ~= false and bankType ~= nil and at(bag, slot) then
             -- A full bank takes nothing (the item stays where it is), except a stack that merges into one it
             -- already holds (state.bankMerges[itemID]). state.bankRefuses: the call does nothing at all.
             local item = at(bag, slot)

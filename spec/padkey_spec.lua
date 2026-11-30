@@ -162,6 +162,24 @@ describe("controller bindings", function()
         ns.Fire("BANKFRAME_CLOSED")
     end)
 
+    it("Triangle stays a bag addon's on its own bank window (Baganator binds it on its item buttons)", function()
+        MailFrame:Hide()
+        SendMailFrame:Hide()
+        _G.Baganator = { API = { RegisterCornerWidget = function() end } }
+        local view = WowStub.newWidget("Frame", "Baganator_SingleViewBankViewFramedark")
+        _G[view:GetName()] = view
+        table.insert(_G.UISpecialFrames, view:GetName())
+        view:Show()
+        ns.Fire("BANKFRAME_OPENED")
+        WowStub.state.activeFrame = view
+        tick()
+        assert.equal(view, ns.BankDock.Host(), "the bank window on screen")
+        assert.is_nil(WowStub.state.bindings.PAD4, "not ours to take there")
+        ns.Fire("BANKFRAME_CLOSED")
+        _G.Baganator, _G[view:GetName()] = nil, nil
+        table.remove(_G.UISpecialFrames)
+    end)
+
     it("Triangle at a focused merchant window opens the vendor window; its own switch gives the key back", function()
         MailFrame:Hide()
         SendMailFrame:Hide()
