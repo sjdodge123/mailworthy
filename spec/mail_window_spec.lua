@@ -217,6 +217,37 @@ describe("mail window", function()
             assert.is_true(left >= 40 + 60 + 10 + 100 + 10, "the switch starts after the icon, the name, the chip and their gaps")
         end)
 
+        -- UX review, 2026-11-30: the hint gave way to the pager at 520 wide, so it vanished on long lists.
+        it("the Mailing hint stays when the list has more than a page", function()
+            for i = 1, 12 do
+                WowStub.setBag(1, i, WowStub.item(4000 + i, "Thing " .. i, { count = 5, sell = 5 }))
+                prices[WowStub.link(4000 + i, "Thing " .. i)] = 500
+            end
+            WowStub.state.numSlots[1] = 12
+            _G.MailworthyMailButton:Click()
+            assert.is_true(_G.MailworthyMailPage:IsShown(), "two pages")
+            assert.is_true(ns.MailWindow.HintShown())
+        end)
+
+        -- Codex review, 2026-11-30: with unpriced items and a long shot the total is wider than the window.
+        -- It wraps, and the note and the buttons move down by the line it took; it is never cut.
+        it("a total on two lines pushes the note and the buttons down", function()
+            _G.MailworthyMailButton:Click()
+            local function sendY() return rawget(_G.MailworthyMailSend, "points").TOPLEFT[5] end
+            local one = sendY()
+            local frame = ns.MailWindow.Frame()
+            local height = rawget(frame, "h")
+            assert.equal(0, ns.MailWindow.shared.TotalExtra(), "the stub can't measure: one line")
+            -- a client that measures: two lines of the large font
+            local shared = ns.MailWindow.shared
+            rawset(shared.totalLine, "GetStringHeight", function() return 38 end)
+            ns.MailWindow.Refresh()
+            assert.equal(18, shared.TotalExtra())
+            assert.equal(one - 18, sendY())
+            assert.equal(height + 18, rawget(frame, "h"))
+            rawset(shared.totalLine, "GetStringHeight", nil)
+        end)
+
         it("the window is 640 wide and its buttons sit inside it", function()
             _G.ToggleAllBags = function() end
             _G.MailworthyMailButton:Click()

@@ -73,6 +73,52 @@ describe("widgets and labels", function()
         assert.is_nil(W.LabelWidth(nil))
     end)
 
+    -- UX review, 2026-11-30: "Not for Gladwrap", "Ideas (3)", "More (2/3)" were cut on fixed widths.
+    it("AutoGrow: a button takes the width its label needs after every SetText, and its least again after", function()
+        local W = ns.Widgets
+        local widths = { GameFontNormal = 7, GameFontNormalSmall = 6 } -- pixels per character
+        local font, text, width, cut = "GameFontNormal", "", 124, nil
+        _G.GameFontNormal, _G.GameFontNormalSmall = { name = "GameFontNormal" }, { name = "GameFontNormalSmall" }
+        local fs = {
+            GetUnboundedStringWidth = function() return #text * widths[font] end,
+            SetWidth = function(_, w) cut = w > 0 and w or nil end,
+        }
+        local b = W.Button(_G.UIParent, "", 124, function() end, "MailworthyTestAutoGrow")
+        rawset(b, "GetFontString", function() return fs end)
+        rawset(b, "GetWidth", function() return width end)
+        rawset(b, "SetWidth", function(_, w) width = w end)
+        rawset(b, "SetNormalFontObject", function(_, f) font = f.name end)
+        local function set(t)
+            text = t
+            b:SetText(t)
+        end
+        assert.equal(b, W.AutoGrow(b))
+        assert.equal(124, W.Least(b))
+        set("Not for Bob") -- 77 px: the normal font, its least
+        assert.same({ "GameFontNormal", 124 }, { font, width })
+        set("Not for Gladwrap") -- 112 normal, 96 small: the small font fits the least (124 less its 16 of art)
+        assert.same({ "GameFontNormalSmall", 124 }, { font, width })
+        set("Not for Bartholomeus the Third") -- 180 small: it grows, never cut
+        assert.same({ "GameFontNormalSmall", 180 + W.PAD }, { font, width })
+        assert.is_nil(cut)
+        assert.equal(180 + W.PAD, W.WidthOf(b, 124))
+        set("Not for Bob")
+        assert.same({ "GameFontNormal", 124 }, { font, width }, "back to its least")
+        -- a button that doesn't grow is cut as before; one the client can't measure keeps its default
+        assert.is_nil(W.Least(W.Button(_G.UIParent, "x", 50, function() end, "MailworthyTestNoGrow")))
+        assert.equal(70, W.WidthOf(_G.MailworthyTestNoGrow, 70))
+        _G.GameFontNormal, _G.GameFontNormalSmall = nil, nil
+    end)
+
+    it("TextHeight: a label's drawn height, nil where the client can't say", function()
+        local W = ns.Widgets
+        assert.equal(37, W.TextHeight({ GetStringHeight = function() return 36.2 end }))
+        assert.is_nil(W.TextHeight({ GetStringHeight = function() return 0 end }))
+        assert.is_nil(W.TextHeight({ GetStringHeight = function() error("boom") end }))
+        assert.is_nil(W.TextHeight({}))
+        assert.is_nil(W.TextHeight(nil))
+    end)
+
     it("a binding row names the recipient's skill and the guild", function()
         assert.equal(" |cff888888(guild, skill 120)|r", ns.MailWindow.RouteTags(true, 120))
         assert.equal(" |cff888888(skill 40)|r", ns.MailWindow.RouteTags(false, 40))

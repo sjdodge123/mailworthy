@@ -520,7 +520,11 @@ function UI.Refresh()
     if step == "alt" then backButton:Hide() end
     at(backButton, 24, y)
     stepNote:SetText(step == "done" and "" or string.format("Step %d of 4. Every press saves at once.", i))
-    at(stepNote, 124, y - 6)
+    -- Between Back (24..114, hidden on the first step) and Next (100 wide at the right edge), on one line
+    -- or two: at 124 with no width it ran under Next.
+    local noteX = step == "alt" and 28 or 124
+    at(stepNote, noteX, y - 6)
+    stepNote:SetWidth(WIDTH - noteX - 24 - 100 - 8)
     nextButton:SetText(step == "done" and "Close" or step == "controls" and "Finish" or "Next")
     at(nextButton, -24, y, "TOPRIGHT")
     win.Finish(y, false)

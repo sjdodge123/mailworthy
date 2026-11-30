@@ -192,7 +192,7 @@ function UI.PickLines(item, pad, busy)
     if item.bankRow or item.bankHere then
         line(ns.Routes.MINE, "Here: it stays, to bank on this character")
     else
-        line(ns.Routes.MINE, "Me: " .. ns.Routes.PickLabel(ns.Routes.MINE) .. " (its own rule: keep, sell or bank)")
+        line(ns.Routes.MINE, ns.Routes.PickLabel(ns.Routes.MINE) .. ": its own rule (keep, sell or bank)")
     end
     if item.alt then
         line(ns.Routes.ALT, "Alt: to " .. S.firstName(ns.Config.BankAlt()) .. " (your bank alt)")

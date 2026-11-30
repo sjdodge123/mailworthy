@@ -75,6 +75,9 @@ function S.CreateTo()
         local note = W.Label(frame, "GameFontDisableSmall")
         name:SetWidth(S.WIDTH - 76) -- never past the window's edge
         name:SetJustifyH("LEFT")
+        -- The note is right-aligned on the same line: it takes what the name leaves (UI.Layout), on one line.
+        note:SetJustifyH("RIGHT")
+        if note.SetWordWrap then note:SetWordWrap(false) end
         name:Hide()
         note:Hide()
         S.toLines[i] = { name = name, note = note }

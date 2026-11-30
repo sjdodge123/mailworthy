@@ -145,10 +145,10 @@ function S.CreateSuggestions()
     W.Tip(head.fold, "Fold", "Fold the suggestions to one line, or open them. A suggestion you haven't seen opens them again.")
     head.label = W.Label(frame, "GameFontHighlightSmall")
     head.label:SetJustifyH("LEFT")
-    head.more = W.Button(frame, "More", WIDTH.more, function()
+    head.more = W.AutoGrow(W.Button(frame, "More", WIDTH.more, function()
         page = page + 1
         UI.Refresh(true)
-    end, "MailworthyMailSuggestMore")
+    end, "MailworthyMailSuggestMore"))
     head.notNow = W.Button(frame, "Not now", WIDTH.notNow, function()
         ns.Suggest.NotNow()
         light(nil)
@@ -162,9 +162,11 @@ function S.CreateSuggestions()
         row.label = W.Label(frame, "GameFontHighlightSmall")
         row.label:SetWidth(S.WIDTH - 52)
         row.label:SetJustifyH("LEFT")
-        row.short = W.Button(frame, "This visit", WIDTH.short, function() accept(row, false) end, "MailworthyMailOfferVisit" .. suffix)
+        row.short = W.AutoGrow(W.Button(frame, "This visit", WIDTH.short, function() accept(row, false) end,
+            "MailworthyMailOfferVisit" .. suffix))
         row.bind = W.Button(frame, "Bind", WIDTH.bind, function() accept(row, true) end, "MailworthyMailOfferBind" .. suffix)
-        row.notFor = W.Button(frame, "Not for them", WIDTH.notFor, function() decline(row) end, "MailworthyMailOfferNot" .. suffix)
+        row.notFor = W.AutoGrow(W.Button(frame, "Not for them", WIDTH.notFor, function() decline(row) end,
+            "MailworthyMailOfferNot" .. suffix))
         W.Tip(row.short, "Just for now", function()
             return row.s and row.s.scope == "group" and "Their materials go to them until one of you leaves the group."
                 or "Their materials go to them this visit only."
@@ -260,7 +262,7 @@ function S.LayoutSuggestions(y, n)
         at(head.label, 22 + WIDTH.fold + 6, y - 2)
         at(head.notNow, -24, y + 2, "TOPRIGHT")
         at(head.more, -24 - WIDTH.notNow - GAP, y + 2, "TOPRIGHT")
-        head.label:SetWidth(S.WIDTH - 48 - WIDTH.fold - 6 - WIDTH.notNow - WIDTH.more - 2 * GAP)
+        head.label:SetWidth(S.WIDTH - 48 - WIDTH.fold - 6 - WIDTH.notNow - W.WidthOf(head.more, WIDTH.more) - 2 * GAP)
         y = y - S.SUGGEST_HEAD
     end
     for i = 1, sg.rows do
@@ -269,7 +271,7 @@ function S.LayoutSuggestions(y, n)
         local x, by = -24, y - 24
         for _, b in ipairs({ { row.notFor, WIDTH.notFor }, { row.bind, WIDTH.bind }, { row.short, WIDTH.short } }) do
             at(b[1], x, by, "TOPRIGHT")
-            x = x - (tonumber(b[1]:GetWidth()) or b[2]) - GAP -- Widgets.Fit may have widened it
+            x = x - W.WidthOf(b[1], b[2]) - GAP -- as wide as its label made it (Widgets.AutoGrow)
         end
         if sg.one then at(head.notNow, x, by, "TOPRIGHT") end
         y = y - S.SUGGEST_ROW

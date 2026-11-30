@@ -1354,7 +1354,7 @@ describe("routing priority and row picks", function()
             { key = "g", scope = "guild", to = JOLD, profession = 202 } } }
         local lines = ns.MailWindow.PickLines(item, false, false)
         assert.equal("Where this goes", lines[1])
-        assert.truthy(lines[2]:find("^   Me"))
+        assert.equal("   Me: its own rule (keep, sell or bank)", lines[2], "it read \"Me: Me (its own rule ...)\"")
         assert.truthy(lines[3]:find("^> Friend: to Bob"))
         assert.truthy(lines[4]:find("^   Guild: to Jold"))
         assert.equal("Click a place to send it there.", lines[5])

@@ -32,6 +32,16 @@ describe("mailer", function()
     end)
     after_each(function() _G.Auctionator = nil end)
 
+    -- UX review, 2026-11-30: "Can't send: not in combat." read as the opposite.
+    it("in combat it says so", function()
+        fillBags(2)
+        WowStub.state.inCombat = true
+        assert.equal("you are in combat", ns.Mailer.Blocker("Roknua Themicrulah", ns.Mailer.Plan(items(), "Roknua Themicrulah")))
+        assert.is_false(ns.Mailer.Start(items(), "Roknua Themicrulah"))
+        assert.equal("Can't send: you are in combat.", ns.Mailer.Status())
+        WowStub.state.inCombat = false
+    end)
+
     it("plans 12 stacks per mail", function()
         fillBags(14)
         local plan = ns.Mailer.Plan(items())

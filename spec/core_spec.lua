@@ -22,6 +22,21 @@ describe("core", function()
         assert.equal("Keep Me", MailworthyDB.bankAlt)
     end)
 
+    -- UX review, 2026-11-30: the list in /mw help was typed by hand and had lost bagsButton.
+    it("/mw help lists every switch there is, from the table", function()
+        local ns = loadAddon()
+        _G.SlashCmdList.MAILWORTHY("help")
+        local text = table.concat(WowStub.printed, "\n")
+        local n = 0
+        for key in pairs(ns.Features.DEFAULTS) do
+            n = n + 1
+            assert.truthy(text:find("[<|]" .. key .. "[|>]"), key .. " is missing from /mw help")
+        end
+        assert.is_true(n > 30)
+        assert.is_nil(text:find("{FEATURES}", 1, true))
+        assert.equal(ns.Features.Names("|"), text:match("/mw feature <([^>]+)> on|off"))
+    end)
+
     it("registers /mw and /mailworthy: alone it opens settings, /mw help prints help", function()
         local ns = loadAddon()
         assert.equal("/mw", SLASH_MAILWORTHY1)

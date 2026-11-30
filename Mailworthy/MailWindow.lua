@@ -160,6 +160,9 @@ function UI.Layout(n)
         if i <= (n.to or 0) then
             at(line.name, 50, y + 4)
             at(line.note, -26, y + 2, "TOPRIGHT")
+            -- What the name leaves, so a long note ("Tailoring materials, Leatherworking materials, ...")
+            -- never runs back over it.
+            line.note:SetWidth(math.max(1, S.WIDTH - 50 - 26 - 12 - (W.LabelWidth(line.name) or 200)))
             y = y - 20
         end
     end
@@ -169,7 +172,7 @@ function UI.Layout(n)
     if n.routes > 0 then
         at(S.routesHead, 24, y)
         at(S.friendsButton, -24, y + 4, "TOPRIGHT")
-        at(S.guildButton, -140, y + 4, "TOPRIGHT")
+        at(S.guildButton, -24 - W.WidthOf(S.friendsButton, 110) - 6, y + 4, "TOPRIGHT")
         y = y - 22
         for i, row in ipairs(S.routeRows) do
             if i <= n.routes then
@@ -209,12 +212,13 @@ function UI.Layout(n)
     y = S.LayoutFlip(y, n) -- a row's Here | Alt was saved: what, the whole profession, Undo
 
     at(S.totalLine, 24, y - 2)
-    at(S.totalNote, 24, y - 24)
-    y = y - 50
+    local extra = S.TotalExtra() -- the total on two lines: the note and the buttons move down with it
+    at(S.totalNote, 24, y - 24 - extra)
+    y = y - 50 - extra
     at(S.sendButton, 20, y)
-    at(S.settingsButton, 218, y)
-    at(S.returnButton, 336, y)
-    at(S.bagsButton, 508, y) -- last on the row: hidden (the controller UI, its switch off), it leaves no gap
+    at(S.settingsButton, 264, y)
+    at(S.returnButton, 382, y)
+    at(S.bagsButton, 554, y) -- last on the row: hidden (the controller UI, its switch off), it leaves no gap
     if (n.legend or 0) > 0 then -- the footer under the buttons (Return to sender sits where it was)
         at(S.legend, -24, y - 28, "TOPRIGHT")
         y = y - 14 * n.legend - 10

@@ -338,10 +338,15 @@ local function tagText(verdict, item, settings)
             or "No auction price yet, so the gain is unknown.")
     elseif verdict == "craft" then
         return "Bank it here: " .. ns.MailWindow.WhyKept(r) .. ". It waits in your bank, not your bags, until you craft."
-            .. " (Settings: Keep my professions' materials, per character.)"
+            .. " (Settings > Mailing > Profession materials: Here, Alt or Off for each, per character.)"
     elseif verdict == "friend" then
         return string.format("Goes to %s at the mailbox: %s.", tostring(r.to),
             r.what and (tostring(r.what) .. " binding") or "a binding")
+    elseif verdict == "return" and r.route == "payback" then
+        -- A payback (Paybacks.lua) shares the R tag: it is something this character made, not something
+        -- they mailed, and Return to sender needn't be on.
+        return string.format("Goes back to %s at the mailbox: a payback you picked for them; it counts off what you owe.",
+            tostring(r.to))
     elseif verdict == "return" then
         return string.format("Goes back to %s at the mailbox: they mailed it to you, and Return to sender is on.",
             tostring(r.to))
@@ -528,8 +533,9 @@ function BankAlt.CreateWindow()
     if frame then return frame end
     local W = ns.Widgets
     -- One name for it everywhere: "Bank alt summary" (UX review U6; it was "Mailworthy: what to sell").
-    summaryWin = W.Shell({ name = "MailworthySummaryFrame", width = 440, height = 286, title = "Bank alt summary",
-        strata = "DIALOG" })
+    -- On the Shell's own strata (it was DIALOG: laid over Settings where there is no room beside it, it
+    -- opened behind it, with the controller's highlight on it).
+    summaryWin = W.Shell({ name = "MailworthySummaryFrame", width = 440, height = 286, title = "Bank alt summary" })
     frame = summaryWin.frame
     header = W.Label(frame, "GameFontNormal")
     header:SetPoint("TOPLEFT", 24, -50)
@@ -544,6 +550,11 @@ function BankAlt.CreateWindow()
         row.chip:SetPoint("CENTER", row.chipBg, "CENTER")
         row.text = W.Label(frame, "GameFontHighlight")
         row.text:SetPoint("TOPLEFT", 120, y - 1)
+        -- Up to the value on its right (RefreshWindow gives it what the value leaves), on two lines when it
+        -- must: "12 stacks to sell to a vendor (3 mailed for the auction house)" ran through the value
+        -- and out of the window. Never cut: nothing else on this window says it (Codex review, 2026-11-30).
+        row.text:SetJustifyH("LEFT")
+        if row.text.SetMaxLines then row.text:SetMaxLines(2) end
         row.value = W.Label(frame, "GameFontHighlight")
         row.value:SetPoint("TOPRIGHT", -26, y - 1)
         rows[key] = row
@@ -568,6 +579,7 @@ function BankAlt.RefreshWindow()
         local text, value = ROW_TEXT[key](summary[key])
         row.text:SetText(text)
         row.value:SetText(value)
+        row.text:SetWidth(440 - 120 - 26 - 8 - (ns.Widgets.LabelWidth(row.value) or 0))
     end
     summaryWin.Finish(SUMMARY_BOTTOM, false)
 end

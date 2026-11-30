@@ -192,6 +192,23 @@ describe("bank alt view", function()
         assert.truthy(text:find("[V: Vendor]", 1, true), text)
     end)
 
+    -- UX review, 2026-11-30: a payback shares the R tag, and its tooltip claimed "they mailed it to you, and
+    -- Return to sender is on" for something this character made, with Return to sender off.
+    it("tooltip: a payback says it is a payback, a return that it goes back", function()
+        local function line(result)
+            local lines = ns.BankAlt.TooltipLines({ verdict = "return", result = result, price = {} }, nil, ns.Valuation.Settings(), "full")
+            local out = {}
+            for _, l in ipairs(lines) do out[#out + 1] = l[1] end
+            return table.concat(out, "\n")
+        end
+        local payback = line({ action = "mail", route = "payback", to = "Bob Surname" })
+        assert.truthy(payback:find("Goes back to Bob Surname at the mailbox: a payback you picked for them; it counts off what you owe.",
+            1, true), payback)
+        assert.is_nil(payback:find("Return to sender is on", 1, true))
+        local back = line({ action = "mail", route = "return", to = "Bob Surname" })
+        assert.truthy(back:find("they mailed it to you, and Return to sender is on.", 1, true), back)
+    end)
+
     -- Operator, 2026-11-16: a green tagged DE at a 24s auction price. Auctionator's Selling tab saves the
     -- price of the item being posted without a RegisterForDBUpdate callback (Prices.WatchWrites).
     it("a price Auctionator saves quietly redraws the tags; DE says the auction price it beat", function()

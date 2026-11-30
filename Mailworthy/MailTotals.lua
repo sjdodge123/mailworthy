@@ -116,9 +116,21 @@ end
 function S.CreateTotals()
     S.totalLine = W.Label(S.frame, "GameFontNormalLarge")
     S.totalLine:SetTextColor(0.6, 1, 0.5)
+    -- Inside the borders: with long shots and unpriced items it ran out of the window. It wraps instead,
+    -- and what is under it moves down by the line it took (S.TotalExtra); never cut, nothing else says it.
+    S.totalLine:SetWidth(S.WIDTH - 48)
+    S.totalLine:SetJustifyH("LEFT")
     S.totalNote = W.Label(S.frame, "GameFontHighlightSmall")
     S.totalNote:SetWidth(S.WIDTH - 48)
     S.totalNote:SetJustifyH("LEFT")
+end
+
+local TOTAL_LINE = 20 -- one line of the total, in the large font
+
+--- The height the total line takes past one line (0 where the client can't measure): UI.Layout moves
+--- the note and the button row down by it.
+function S.TotalExtra()
+    return math.max(0, (W.TextHeight(S.totalLine) or 0) - TOTAL_LINE)
 end
 
 --- The total box for a scan. Returns the postage the player can't pay (Mailer.Short), or nil.
