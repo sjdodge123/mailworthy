@@ -235,7 +235,7 @@ Auctionator `Source/Database/Mixin.lua` and `Source/API/v1/README.md` (public co
 Operator: "are there any wow economy white papers with economic models we can study to get a better
 sense of vendor vs auction?" Three research agents read what follows that day. Nothing here was
 checked a second time: open a source before leaning on a number from it. No rule was changed by
-this section; 7.4 lists what it suggests.
+this section; 7.5 lists what it suggests.
 
 ### 7.1 What the tools do
 
@@ -316,10 +316,46 @@ on the Effects of Reserve Prices in Auctions](https://www.cs.princeton.edu/cours
 Ferguson, [Optimal Stopping, ch. 4](https://www.math.ucla.edu/~tom/Stopping/sr4.pdf) (selling with a cost per
 offer); Baye, Morgan, Scholten, [Price Dispersion in the Small and in the Large](https://faculty.haas.berkeley.edu/rjmorgan/Small&Large.pdf)
 (the gap between the two lowest prices: 22% with two sellers, 3.5% with seventeen); Noel, [Edgeworth Price
-Cycles](https://escholarship.org/content/qt64j579g9/qt64j579g9.pdf). No academic study of an MMO auction house's
-undercutting or sell-through was found by that agent.
+Cycles](https://escholarship.org/content/qt64j579g9/qt64j579g9.pdf). The studies of game auction houses themselves are in 7.4.
 
-### 7.4 What it suggests (none built; each is the operator's pick)
+### 7.4 Published studies of game auction houses
+
+- **Marks (2009), a Stanford honors thesis on WoW itself**: 446,880 auctions over 19 days on one
+  realm, outcomes rebuilt from scans every 15 minutes. 63% sold, 37% expired; 97% of sales were
+  buyouts, so the auction house is a posted-price market. For the 50 most-listed trade goods, with the
+  price measured against that day's sold prices: **93% sold at the typical price, 77% one standard
+  deviation above it, 22% three above, and extreme outliers never**. Gear sold 41% of the time. Some
+  sellers post far-overpriced listings on purpose to mislead scanning addons. (Upper bounds: some
+  cancellations were counted as sales; trade goods had no deposit then.)
+- **Drachen et al. (2016), the game Glitch**, the only data with true outcomes: 2.9 million auctions,
+  85% sold within the 3-day listing. Its vendor paid 70% of the usual price, and the single
+  most-listed item sold for more than the vendor only 25% of the time: the vendor check matters most
+  on the most heavily listed cheap goods. About 31% of items had strongly right-skewed prices.
+- A liquid WoW cloth varied 5 to 18% (standard deviation over mean) within a month, more on smaller
+  realms, and realm medians differed by about 1.5x (Kosminsky, 2010): a region-wide price is a poor
+  stand-in. So "one standard deviation above the market" is under about 10 to 18% for a liquid
+  material: Marks's curve falls fast.
+- Phases (TBC Classic scan data, qualitative; Özsoy, 2022): what a raid gates starts very high and
+  decays, cloth and shards spike at each content patch, a new source crashes a price the same day.
+  That thesis uses medians because the lowest buyout carries bait listings.
+- **Nobody has measured** how fast a lowest listing is undercut, how long a spike lasts after the cheap
+  stock is bought, sell-through by listing duration or by units listed, or what a lost deposit does to
+  listing behaviour; and there is no study of a fresh Classic realm's prices.
+
+What this adds for the long shot: for a material people trade every day, a last scan far above the
+recent prices sells at that price almost never unless the market itself moved. The long shot pays
+when the cheap stock really is gone and stays gone until the listing sells, or when the bank alt
+lists under the spike and still clears the cost. That is the case for 7.5's first three items.
+
+Sources: Marks, [Price Dynamics in Virtual World Auctions](https://purl.stanford.edu/pd000kr9463) (2009);
+Drachen, Riley, Baskin, Klabjan, [Going Out of Business: Auction House Behavior in the MMO Glitch](https://arxiv.org/abs/1603.07610);
+Kosminsky, [World of Warcraft: The Viability of MMORPGs as Platforms for Modeling and Evaluating Perfect
+Competition](https://jvwr-ojs-utexas.tdl.org/jvwr/index.php/jvwr/article/view/869) (2010); Özsoy,
+[World of Warcraft: A Correlation Between a Virtual Economy and Real Economy](https://lutpub.lut.fi/handle/10024/164399) (2022).
+Castronova's papers and Lehdonvirta and Castronova's book give the frame (a vendor that buys without
+limit is a price floor and a gold faucet) but no listing-level numbers that agent could open.
+
+### 7.5 What it suggests (none built; each is the operator's pick)
 
 1. **A taller spike needs more.** Instead of a flat 5x: gain if sold >= (2 x sqrt(last scan / median) - 1)
    x cost. A spike of 4x needs 3x the cost, 9x needs 5x, 16x needs 7x.
