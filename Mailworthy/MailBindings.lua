@@ -19,7 +19,8 @@ function S.CreateBindingsHead()
     local frame = S.frame
     S.routesHead = W.Label(frame, "GameFontNormal")
     S.routesHead:SetText("Bindings")
-    S.friendsButton = W.Button(frame, "Mail routing...", 110, function() ns.RoutesUI.Show(frame) end, "MailworthyMailFriends")
+    S.friendsButton = W.AutoGrow(W.Button(frame, "Mail routing...", 110, function() ns.RoutesUI.Show(frame) end,
+        "MailworthyMailFriends"))
     S.guildButton = W.Button(frame, "Guild rules: on", 130, function()
         if ns.Guild.SetUse(false) then
             ns.Print("Guild rules off: your materials no longer follow the guild template. "

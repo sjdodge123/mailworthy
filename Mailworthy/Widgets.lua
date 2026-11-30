@@ -136,16 +136,48 @@ end
 --- the label stops at the edge. Runs after every SetText on our own buttons.
 function Widgets.Fit(b)
     local fs = type(b.GetFontString) == "function" and b:GetFontString() or nil
-    local width = type(b.GetWidth) == "function" and tonumber((b:GetWidth())) or nil
+    local least = Widgets.Least(b)
+    local width = least or (type(b.GetWidth) == "function" and tonumber((b:GetWidth())) or nil)
     if not fs or not width or width <= 0 then return end
     setFonts(b, FONTS[1])
     if type(fs.SetWidth) == "function" then pcall(fs.SetWidth, fs, 0) end
     local normal = textWidth(fs)
     local font = Widgets.FitFont(width, normal)
-    if font == 1 then return end
+    if font == 1 then
+        if least then b:SetWidth(least) end
+        return
+    end
     setFonts(b, FONTS[2])
-    local _, cut = Widgets.FitFont(width, normal, textWidth(fs))
-    if cut and type(fs.SetWidth) == "function" then pcall(fs.SetWidth, fs, width - Widgets.PAD) end
+    local small = textWidth(fs)
+    local _, cut = Widgets.FitFont(width, normal, small)
+    -- A button that grows (Widgets.AutoGrow) is never cut: it takes the width its label needs.
+    if least then
+        b:SetWidth(cut and small and (math.ceil(small) + Widgets.PAD) or least)
+    elseif cut and type(fs.SetWidth) == "function" then
+        pcall(fs.SetWidth, fs, width - Widgets.PAD)
+    end
+end
+
+-- Buttons that grow with their label (AGENTS.md "Windows and labels": a width is a least): a label that
+-- names a player or carries a count ("Not for Gladwrap", "Ideas (3)", "More (2/3)") is never cut. The
+-- window that owns one places its neighbours from Widgets.WidthOf, not from a constant.
+local grows = setmetatable({}, { __mode = "k" }) -- button -> its least width
+
+--- Let one of our buttons (Widgets.Button) grow past `least` (default: its width now) when its label
+--- needs it, after every SetText: the normal font, then the small one, then wider. Returns the button.
+function Widgets.AutoGrow(b, least)
+    grows[b] = tonumber(least) or (type(b.GetWidth) == "function" and tonumber((b:GetWidth()))) or nil
+    if grows[b] then Widgets.Fit(b) end
+    return b
+end
+
+--- A growing button's least width, or nil for a button that doesn't grow.
+function Widgets.Least(b) return grows[b] end
+
+--- A button's width as it is drawn: what it grew to, its least where the client can't say, else `default`.
+function Widgets.WidthOf(b, default)
+    local w = type(b.GetWidth) == "function" and tonumber((b:GetWidth())) or nil
+    return (w and w > 0 and w) or grows[b] or default
 end
 
 --- A button as wide as its label needs (operator, 2026-11-30: "i dont like the ... collapsing labels"):

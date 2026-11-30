@@ -169,7 +169,7 @@ function UI.Layout(n)
     if n.routes > 0 then
         at(S.routesHead, 24, y)
         at(S.friendsButton, -24, y + 4, "TOPRIGHT")
-        at(S.guildButton, -140, y + 4, "TOPRIGHT")
+        at(S.guildButton, -24 - W.WidthOf(S.friendsButton, 110) - 6, y + 4, "TOPRIGHT")
         y = y - 22
         for i, row in ipairs(S.routeRows) do
             if i <= n.routes then
@@ -212,9 +212,9 @@ function UI.Layout(n)
     at(S.totalNote, 24, y - 24)
     y = y - 50
     at(S.sendButton, 20, y)
-    at(S.settingsButton, 218, y)
-    at(S.returnButton, 336, y)
-    at(S.bagsButton, 508, y) -- last on the row: hidden (the controller UI, its switch off), it leaves no gap
+    at(S.settingsButton, 264, y)
+    at(S.returnButton, 382, y)
+    at(S.bagsButton, 554, y) -- last on the row: hidden (the controller UI, its switch off), it leaves no gap
     if (n.legend or 0) > 0 then -- the footer under the buttons (Return to sender sits where it was)
         at(S.legend, -24, y - 28, "TOPRIGHT")
         y = y - 14 * n.legend - 10

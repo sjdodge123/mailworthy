@@ -57,7 +57,7 @@ function W.FlipLine(o)
     local line, flip = {}, nil
     local label = W.Label(o.frame, "GameFontHighlightSmall")
     label:SetJustifyH("LEFT")
-    local allButton = W.Button(o.frame, "", ALL_WIDTH, function() line.All() end, o.name .. "All")
+    local allButton = W.AutoGrow(W.Button(o.frame, "", ALL_WIDTH, function() line.All() end, o.name .. "All"))
     local undoButton = W.Button(o.frame, "Undo", UNDO_WIDTH, function() line.Undo() end, o.name .. "Undo")
     W.Tip(allButton, "The whole profession", function()
         local f = flip
@@ -106,7 +106,6 @@ function W.FlipLine(o)
         end
         local all = W.FlipAllText(flip, flip.profession and ns.Config.ProfessionMode(flip.profession.id))
         label:SetText(text)
-        label:SetWidth(o.width - 48 - UNDO_WIDTH - 12 - (all and (ALL_WIDTH + GAP) or 0))
         label:Show()
         undoButton:Show()
         if all then
@@ -115,6 +114,8 @@ function W.FlipLine(o)
         else
             allButton:Hide()
         end
+        -- The text has what the buttons leave, the All button at the width its profession's name made it.
+        label:SetWidth(o.width - 48 - UNDO_WIDTH - 12 - (all and (W.WidthOf(allButton, ALL_WIDTH) + GAP) or 0))
         return true
     end
 

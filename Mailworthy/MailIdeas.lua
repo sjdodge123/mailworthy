@@ -53,10 +53,10 @@ end
 
 function S.CreateIdeas()
     local frame = S.frame
-    head.fold = W.Button(frame, "Ideas", S.IDEAS_WIDTH, function()
+    head.fold = W.AutoGrow(W.Button(frame, "Ideas", S.IDEAS_WIDTH, function()
         MailworthyDB.ideasOpen = not MailworthyDB.ideasOpen or nil
         UI.Refresh(true)
-    end, "MailworthyMailIdeas")
+    end, "MailworthyMailIdeas"))
     W.Tip(head.fold, "Payback ideas", function()
         local names = {}
         for _, idea in ipairs(shownList) do names[#names + 1] = idea.name end
@@ -71,12 +71,12 @@ function S.CreateIdeas()
         row.label = W.Label(frame, "GameFontHighlightSmall")
         row.label:SetJustifyH("LEFT")
         row.label:SetWidth(S.WIDTH - 52 - NOT_WIDTH - 8)
-        row.notFor = W.Button(frame, "Not for them", NOT_WIDTH, function()
+        row.notFor = W.AutoGrow(W.Button(frame, "Not for them", NOT_WIDTH, function()
             if not row.idea or not shownFor then return end
             ns.Paybacks.Decline(shownFor, row.idea.itemID)
             ns.Log.Add("ui", "payback idea declined: %s for %s", tostring(row.idea.itemID), tostring(shownFor))
             UI.Refresh(true)
-        end, "MailworthyMailIdeaNot" .. i)
+        end, "MailworthyMailIdeaNot" .. i))
         W.Tip(row.notFor, "Not for them", "Never suggest this item for this player again.")
         row.label:Hide()
         row.notFor:Hide()
@@ -135,12 +135,15 @@ function S.FillIdeas(_, _, shown)
     shown.ideas = { rows = n, folded = folded }
 end
 
+--- The Ideas button's width as drawn ("Ideas (3)", "Gladwrap (3)"): the owed line leaves it room.
+function S.IdeasWidth() return W.WidthOf(head.fold, S.IDEAS_WIDTH) end
+
 --- Place the block from `y` down (MailBanners); returns the y under it.
 function S.LayoutIdeas(y, n)
     local b = n.ideas
     if not b then return y end
     if n.owedY then -- on the owed notice's line, left of Ledger...
-        S.at(head.fold, -24 - S.LEDGER_WIDTH - 4, n.owedY, "TOPRIGHT")
+        S.at(head.fold, -24 - S.LedgerWidth() - 4, n.owedY, "TOPRIGHT")
     else -- no owed line (the ledger switched off since): a line of its own
         S.at(head.fold, -24, y, "TOPRIGHT")
         y = y - 26
@@ -151,6 +154,7 @@ function S.LayoutIdeas(y, n)
     y = y - S.IDEA_HEAD
     for i = 1, b.rows do
         S.at(rows[i].label, 28, y)
+        rows[i].label:SetWidth(S.WIDTH - 52 - W.WidthOf(rows[i].notFor, NOT_WIDTH) - 8)
         S.at(rows[i].notFor, -24, y + 2, "TOPRIGHT")
         y = y - S.IDEA_ROW
     end

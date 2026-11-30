@@ -141,13 +141,14 @@ end
 function S.CreateButtons()
     local frame = S.frame
     -- Send; while a run is on, the same button is Stop (QoL pass, 2026-11-09).
-    S.sendButton = W.Button(frame, "Send", 190, function()
+    -- 236 wide: "Send to Bartholomeus, Gladwrap" and "Postage: 1g 2s 40c, keeps 5s" were cut at 190.
+    S.sendButton = W.Button(frame, "Send", 236, function()
         if ns.Mailer.Busy() then UI.Stop() else UI.Send() end
     end, "MailworthyMailSend")
     S.settingsButton = W.Button(frame, "Settings...", 110, function() ns.SettingsUI.Show(frame) end,
         "MailworthyMailSettings")
     S.returnButton = W.Button(frame, "Return to sender", 164, function() UI.ToggleReturns() end, "MailworthyMailReturn")
-    S.bagsButton = W.Button(frame, "Bags", 112, function() UI.ToggleBags() end, "MailworthyMailBags")
+    S.bagsButton = W.Button(frame, "Bags", 66, function() UI.ToggleBags() end, "MailworthyMailBags")
     W.Tip(S.bagsButton, "Bags", "Opens or closes your bags.")
     S.bagsButton:Hide()
 end

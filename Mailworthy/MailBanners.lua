@@ -25,7 +25,7 @@ local function banner(def)
     local b = { def = def, buttons = {} }
     local used = 0
     for i, spec in ipairs(def.buttons or {}) do
-        b.buttons[i] = W.Button(S.frame, spec[1], spec[2], spec[3], spec[4])
+        b.buttons[i] = W.AutoGrow(W.Button(S.frame, spec[1], spec[2], spec[3], spec[4]))
         b.buttons[i]:Hide()
         used = used + spec[2] + (i > 1 and GAP or 0)
     end
@@ -54,12 +54,18 @@ local function placeBanner(b, y)
     local x = -24
     for i = #b.buttons, 1, -1 do
         S.at(b.buttons[i], x, y + b.def.buttonY, "TOPRIGHT")
-        x = x - b.def.buttons[i][2] - GAP
+        x = x - W.WidthOf(b.buttons[i], b.def.buttons[i][2]) - GAP
     end
+    -- The text has what the buttons, at the width they grew to, leave (the owed line sets its own).
+    if not b.def.ownLabel then b.label:SetWidth(S.WIDTH - 48 + (x + 24) - (#b.buttons > 0 and 8 or 0)) end
     return y - b.def.height
 end
 
+
 local stale, owed, setup
+
+--- The width of the owed line's Ledger... button as drawn (MailIdeas puts Ideas left of it).
+function S.LedgerWidth() return W.WidthOf(owed.buttons[1], S.LEDGER_WIDTH) end
 local meter = {}  -- bg, paid, next (textures), pays (label)
 local METER_WIDTH, METER_HEIGHT = 56, 8
 local OWED_WIDTH = 140 -- the notice's text at its least; the meter starts after it
@@ -71,7 +77,7 @@ function S.CreateBanners()
         { "Setup", 70, function() ns.SetupUI.Show(S.frame) end, "MailworthyMailSetupStart" },
         { "Not now", 76, function() ns.SetupUI.Dismiss() end, "MailworthyMailSetupNot" } } })
     stale = banner({ height = 32, labelY = 0, buttonY = 0 })
-    owed = banner({ height = 28, labelY = -5, buttonY = 0, buttons = {
+    owed = banner({ height = 28, labelY = -5, buttonY = 0, ownLabel = true, buttons = {
         { "Ledger...", S.LEDGER_WIDTH, function() ns.LedgerUI.Show(S.frame) end, "MailworthyMailLedger" } } })
     owed.label:SetWidth(OWED_WIDTH)
     if owed.label.SetWordWrap then owed.label:SetWordWrap(false) end
@@ -203,8 +209,8 @@ function S.LayoutBanners(y, n)
             meter.next:SetWidth(math.max(1, nextW))
             if nextW <= 0 then meter.next:Hide() end
             S.at(meter.pays, x + METER_WIDTH + 6, y - 5)
-            meter.pays:SetWidth(S.WIDTH - 24 - (x + METER_WIDTH + 6) - 6 - S.LEDGER_WIDTH
-                - (n.ideas and (S.IDEAS_WIDTH + GAP) or 0))
+            meter.pays:SetWidth(math.max(1, S.WIDTH - 24 - (x + METER_WIDTH + 6) - 6 - S.LedgerWidth()
+                - (n.ideas and (S.IdeasWidth() + GAP) or 0)))
         else
             owed.label:SetWidth(OWED_WIDTH)
         end
