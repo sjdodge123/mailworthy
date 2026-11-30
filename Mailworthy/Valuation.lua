@@ -509,7 +509,8 @@ end
 ---     counted as spent, it gains at least LONG_SHOT times what a failed listing costs (deposit + postage)
 ---     over the vendor, and at least the usual threshold.
 --- Returns { unit (the last scan's price it is listed against), gain (if it sells there), cost (if it
---- doesn't), median, days (the median it is valued at otherwise, and its days) }, or nil.
+--- doesn't), median, days (the median it is valued at otherwise, and its days), atMedian (the gain the
+--- median gives it: what the verdict's own `gain` was) }, or nil.
 function Valuation.LongShot(item, price, r, settings)
     if type(price) ~= "table" or price.failed or price.ah == nil or type(r) ~= "table" then return nil end
     if (r.scans or 1) < 2 or r.ahUnit == nil or r.deposit == nil then return nil end
@@ -523,7 +524,7 @@ function Valuation.LongShot(item, price, r, settings)
     local cost = r.deposit + (r.postage or 0)
     local gain = math.floor(unit * n * (1 - settings.cut)) - cost - (r.vendor or 0)
     if gain < Valuation.LONG_SHOT * cost or gain < (r.threshold or 0) then return nil end
-    return { unit = unit, gain = gain, cost = cost, median = r.ahUnit, days = r.scans }
+    return { unit = unit, gain = gain, cost = cost, median = r.ahUnit, days = r.scans, atMedian = r.gain }
 end
 
 --- The minimum gain in force: the setting, grown with the server's age from RAID_DAY on
@@ -813,12 +814,17 @@ function Valuation.Evaluate(item, price, settings)
     -- with Enchanting, a green or blue piece that only a vendor would buy, or that has no auction price, and
     -- is worth less than the cap (the higher of its auction and vendor price) stays to be disenchanted here
     -- (tag DE). What the auction house or a disenchant sale pays more for still goes (profit first).
+    -- A long shot is still a piece the median says only a vendor would buy: me first, it stays to be
+    -- disenchanted here too (Codex review, 2026-11-30: it went to the auction house past this keep, and
+    -- from there an Enchanting binding could take it).
     if (Valuation.Is(r, K.notWorth) or (r.action == "mail" and r.route == Valuation.NO_PRICE)
+            or (r.action == "mail" and r.longShot ~= nil)
             or Valuation.Is(r, K.noPrice) or Valuation.Is(r, K.uncommon))
         and Valuation.DisenchantsHere(item, price, settings) then
         -- `was`: the verdict it replaces, so the price rules still read it (Routes.PriceKeep: a class
         -- binding never takes an unpriced green, picked or not; Codex review, 2026-11-14).
-        return keep(K.deHere, { vendor = r.vendor, ahUnit = r.ahUnit, gain = r.gain, deHere = true,
+        return keep(K.deHere, { vendor = r.vendor, ahUnit = r.ahUnit, gain = r.gain or (r.longShot and r.longShot.atMedian),
+            deHere = true,
             neededBy = "Enchanting", was = { action = r.action, route = r.route, reason = r.reason, kind = r.kind } })
     end
     local kept = Valuation.ProfessionsOn(settings)

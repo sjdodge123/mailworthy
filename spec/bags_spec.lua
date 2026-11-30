@@ -159,7 +159,8 @@ describe("bag scan", function()
         assert.equal("ah", linen.result.route)
         assert.is_nil(linen.result.to)
         assert.is_nil(linen.result.gain, "no gain the rule stands behind")
-        assert.same({ unit = 600, gain = 11400 - 150 - 200, cost = 150, median = 30, days = 3 }, linen.result.longShot)
+        assert.same({ unit = 600, gain = 11400 - 150 - 200, cost = 150, median = 30, days = 3, atMedian = 280 },
+            linen.result.longShot)
         local t = result.totals
         assert.equal(before.gain, t.gain, "the total's gain is what it was")
         assert.equal(before.unpriced, t.unpriced, "it has a price: never counted as unpriced")
@@ -173,6 +174,12 @@ describe("bag scan", function()
         assert.truthy(report:find("long shot: at the last scan's 6s each it gains 1g 10s 50c (needs 5x the 1s 50c a failed "
             .. "listing costs)", 1, true), report)
         assert.equal("ah", ns.Valuation.Verdict(linen, false), "tagged AH in the bags")
+        -- Codex review, 2026-11-30: pinned to bank here, then Alt on its row: banked on the bank alt at what
+        -- the median says, never totalled as "no price yet" (the scan is today's).
+        local alt = ns.Routes.ToBankAlt(linen, result.settings, linen.price)
+        assert.equal("bank", alt.route)
+        assert.equal(280, alt.gain)
+        assert.is_nil(alt.longShot, "banked, not listed: no long shot")
     end)
 
     it("with TSM too, the workings say when TSM's price beat Auctionator's (2026-11-17)", function()

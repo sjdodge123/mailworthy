@@ -280,7 +280,9 @@ describe("valuation", function()
                 assert.is_nil(r.to)
                 assert.equal(300, r.ahUnit, "still valued at the median")
                 -- deposit floor(250 x 5%) x 12 = 1s 44c, postage 30c; 2900 x 0.95 = 2755
-                assert.same({ unit = 2900, gain = 2755 - 174 - 250, cost = 174, median = 300, days = 3 }, r.longShot)
+                -- at the median: 285 - 72 (half the deposit) - 30 - 250 = -67
+                assert.same({ unit = 2900, gain = 2755 - 174 - 250, cost = 174, median = 300, days = 3, atMedian = -67 },
+                    r.longShot)
                 assert.is_nil(r.gain, "no gain the rule stands behind: the totals don't count it")
                 assert.equal("ah", V.Verdict({ result = r, quality = 1, vendor = 250 }, false))
             end)
@@ -341,7 +343,23 @@ describe("valuation", function()
             it("twenty Linen at 60c over a 40c median: 7s 90c for a 1s 50c risk", function()
                 local r = V.Evaluate(item(), { ah = 60, age = 0, history = hist(60, 40, 40) }, S)
                 assert.equal("mail", r.action)
-                assert.same({ unit = 60, gain = 1140 - 150 - 200, cost = 150, median = 40, days = 3 }, r.longShot)
+                assert.same({ unit = 60, gain = 1140 - 150 - 200, cost = 150, median = 40, days = 3, atMedian = 470 }, r.longShot)
+            end)
+
+            -- Codex review, 2026-11-30: me first. An enchanter's cheap green is disenchanted here, spike or not.
+            it("never past an enchanter's own keep: a cheap green stays to be disenchanted here", function()
+                local green = trinket({ quality = 2, classID = 4 })
+                local own = V.Settings(nil, false)
+                own.professions = { { skillLine = V.ENCHANTING, rank = 50 } }
+                local r = V.Evaluate(green, spike(), own)
+                assert.equal("keep", r.action)
+                assert.is_true(V.Is(r, V.K.deHere))
+                assert.equal("Enchanting", r.neededBy)
+                assert.equal(-67, r.gain, "the median's gain, as before the rule")
+                assert.equal("ah", r.was.route)
+                assert.equal("mail", V.Evaluate(green, spike(), S).action, "no Enchanting here: the long shot goes")
+                own.professionModes = { [V.ENCHANTING] = "off" }
+                assert.equal("mail", V.Evaluate(green, spike(), own).action, "Enchanting switched Off: like anyone's")
             end)
         end)
 
