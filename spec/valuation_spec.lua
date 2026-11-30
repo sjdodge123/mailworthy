@@ -228,7 +228,10 @@ describe("valuation", function()
         it("one spike in the latest scan doesn't make a dud mailworthy; a drop is believed", function()
             -- 20 Linen Cloth: 40c each is "not worth it" (PLAN's example), 60c mails.
             assert.equal("keep", V.Evaluate(item(), { ah = 40, age = 0 }, S).action)
-            assert.equal("keep", V.Evaluate(item(), { ah = 60, age = 0, history = hist(60, 40, 40) }, S).action)
+            -- 50c today over a 40c median: valued at 40c, and no long shot (below: Valuation.LongShot)
+            local spike = V.Evaluate(item(), { ah = 50, age = 0, history = hist(50, 40, 40) }, S)
+            assert.equal("keep", spike.action)
+            assert.equal(40, spike.ahUnit)
             local r = V.Evaluate(item(), { ah = 70, age = 0, history = hist(70, 60, 65) }, S)
             assert.equal("mail", r.action)
             assert.equal(65, r.ahUnit)
@@ -252,6 +255,94 @@ describe("valuation", function()
                 { ah = 270, age = 0, history = hist(530, 600, 500) }, S)
             assert.equal(270, r.ahUnit)
             assert.equal(530, r.median)
+        end)
+
+        -- operator, 2026-11-30, on an item tagged V at a 3s median while Auctionator's last scan said 29s:
+        -- "the current price is 29s, it might be worth the risk to ah it"; picked "Long shot to AH".
+        describe("a long shot (Valuation.LongShot)", function()
+            -- The operator's item: one of it, vendor 2s 50c; 29s today, 3s on the two days before.
+            local function trinket(o)
+                local t = item({ link = "[Trinket]", itemID = 9999, count = 1, vendor = 250, classID = 15 })
+                for k, v in pairs(o or {}) do t[k] = v end
+                return t
+            end
+            local function spike(o)
+                local p = { ah = 2900, age = 0, history = hist(2900, 300, 300) }
+                for k, v in pairs(o or {}) do p[k] = v end
+                return p
+            end
+
+            it("goes to the auction house when the last scan pays 5x what a failed listing costs", function()
+                local r = V.Evaluate(trinket(), spike(), S)
+                assert.equal("mail", r.action)
+                assert.equal("ah", r.route)
+                assert.equal("auction house: a long shot", r.reason)
+                assert.is_nil(r.to)
+                assert.equal(300, r.ahUnit, "still valued at the median")
+                -- deposit floor(250 x 5%) x 12 = 1s 44c, postage 30c; 2900 x 0.95 = 2755
+                assert.same({ unit = 2900, gain = 2755 - 174 - 250, cost = 174, median = 300, days = 3 }, r.longShot)
+                assert.is_nil(r.gain, "no gain the rule stands behind: the totals don't count it")
+                assert.equal("ah", V.Verdict({ result = r, quality = 1, vendor = 250 }, false))
+            end)
+
+            it("not when the spike pays less than that, and the reason it stays is the median's", function()
+                -- 4s 50c today: 427 - 174 - 250 = 3c
+                local r = V.Evaluate(trinket(), spike({ ah = 450, history = hist(450, 300, 300) }), S)
+                assert.equal("keep", r.action)
+                assert.is_true(V.Is(r, V.K.notWorth))
+                assert.is_nil(r.longShot)
+                -- exactly 5x: 174 x 5 = 870 over the vendor's 250 and the cost's 174 = 1294 after the cut
+                local need = math.ceil((870 + 174 + 250) / 0.95)
+                assert.equal("mail", V.Evaluate(trinket(), spike({ ah = need, history = hist(need, 300, 300) }), S).action)
+                assert.equal("keep", V.Evaluate(trinket(), spike({ ah = need - 2, history = hist(need - 2, 300, 300) }), S).action)
+            end)
+
+            it("only on a scan from today or yesterday, with an age", function()
+                assert.equal("mail", V.Evaluate(trinket(), spike({ age = 1 }), S).action)
+                assert.equal("keep", V.Evaluate(trinket(), spike({ age = 2 }), S).action)
+                local r = V.Evaluate(trinket(), spike(), S)
+                assert.is_nil(V.LongShot(trinket(), { ah = 2900, history = hist(2900, 300, 300) }, r, S), "no age: unknown")
+            end)
+
+            it("an inexact last scan loses 10% first; a failed price call is never one", function()
+                local r = V.Evaluate(trinket(), spike({ exact = false }), S)
+                assert.equal(2610, r.longShot.unit)
+                assert.equal(270, r.longShot.median)
+                assert.equal("keep", V.Evaluate(trinket(), spike({ failed = true }), S).action)
+            end)
+
+            it("never past a keep that comes first: a lock, a quest, vendor trash, a profession's material", function()
+                assert.is_true(V.Is(V.Evaluate(trinket({ locked = true }), spike(), S), V.K.locked))
+                assert.is_true(V.Is(V.Evaluate(trinket({ questFor = "A Quest" }), spike(), S), V.K.questNeeds))
+                assert.is_true(V.Is(V.Evaluate(trinket({ quality = 0 }), spike(), S), V.K.trash))
+                assert.is_true(V.Is(V.Evaluate(trinket({ bound = true }), spike(), S), V.K.soulbound))
+            end)
+
+            it("not in a glut, and never without the median lowering the price", function()
+                local r = V.Evaluate(trinket(), spike(), S)
+                assert.is_nil(V.LongShot(trinket(), spike(), { scans = 1, ahUnit = 2900, deposit = 144, postage = 30, vendor = 250 }, S),
+                    "the last scan is the price: the normal rule already decided")
+                r.liquidity = { glut = true }
+                assert.is_nil(V.LongShot(trinket(), spike(), r, S), "a flooded market")
+                assert.is_nil(V.LongShot(trinket(), nil, r, S))
+                assert.is_nil(V.LongShot(trinket(), spike({ ah = 300 }), r, S), "not above the median")
+            end)
+
+            it("is listed now, never banked for a later phase", function()
+                local dust = item({ link = "[Strange Dust]", itemID = 10940, subclassID = 12, count = 1, vendor = 250 })
+                local early = V.Settings(nil, false)
+                early.serverDay = 5
+                local r = V.Evaluate(dust, spike(), early)
+                assert.equal("mail", r.action)
+                assert.equal("ah", r.route, "the spike is today's")
+                assert.is_nil(r.listRoute)
+            end)
+
+            it("twenty Linen at 60c over a 40c median: 7s 90c for a 1s 50c risk", function()
+                local r = V.Evaluate(item(), { ah = 60, age = 0, history = hist(60, 40, 40) }, S)
+                assert.equal("mail", r.action)
+                assert.same({ unit = 60, gain = 1140 - 150 - 200, cost = 150, median = 40, days = 3 }, r.longShot)
+            end)
         end)
 
         it("the age gate still uses the last scan's age", function()

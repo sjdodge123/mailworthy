@@ -98,7 +98,10 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   **This character is my bank alt**: the tags, tooltips and summary come on. Each account
   keeps its own price scans, and the "Mailed for" tooltip line stays on the sending account.
 - **No math needed:** prices are Auctionator's last scan, held down by the 3-day median
-  when the last scan is a spike (one empty market can't flip a verdict), half the deposit counts (the game refunds it on a sale), a flooded
+  when the last scan is a spike (one empty market can't flip a verdict; but when today's or yesterday's
+  scan would pay at least five times what a failed listing costs, the item goes anyway as an **AH long
+  shot**: its row says "up to", the tooltip gives both prices and what you lose if it doesn't sell,
+  and the total doesn't count it), half the deposit counts (the game refunds it on a sale), a flooded
   market is valued at its floor, an item with no auction price yet goes to the bank alt to wait
   for one (grey junk stays for the vendor, with an auction price too: what the vendor's own sell-junk button sells is tagged **V**, never **AH**), recipes go to the friend bound to their
   profession (one you already know is never kept for you: it goes on like any item), and the rule knows the realm's launch day: before the first raids enchanting materials, herbs

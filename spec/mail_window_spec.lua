@@ -50,6 +50,30 @@ describe("mail window", function()
         assert.equal("Send to Roknua", text("MailworthyMailSend"))
     end)
 
+    -- operator, 2026-11-30: "the current price is 29s, it might be worth the risk to ah it" (Valuation.LongShot).
+    it("a long shot's row says so: its chip, \"up to\" on its gain, both prices in its tooltip", function()
+        local UI = ns.MailWindow
+        local shot = { unit = 2900, gain = 2331, cost = 174, median = 300, days = 3 }
+        local r = { action = "mail", route = "ah", longShot = shot }
+        assert.equal("AH long shot", UI.ChipFor(r)[1])
+        assert.equal("|cffaaaaaaup to|r +23s 31c", UI.GainText(r))
+        assert.equal("+1s", UI.GainText({ action = "mail", route = "ah", gain = 100 }))
+        assert.equal("", UI.GainText({ action = "mail", route = "noprice" }))
+        assert.equal("BA pinned", UI.ChipFor({ action = "mail", route = "bank", pinned = true, longShot = shot })[1])
+        local where = UI.TooltipLines({ result = r }, false, false, "Roknua Themicrulah")
+        assert.equal("Mailing to Roknua. A long shot: 29s each at the last scan, 3s at the 3-day median. If it doesn't sell,"
+            .. " the listing costs 1s 74c.", where)
+        -- on the row: Linen at 6s today over a 30c median
+        local rows = { { rawDay = 9, maxSeen = 600 }, { rawDay = 8, maxSeen = 30 }, { rawDay = 7, maxSeen = 28 } }
+        _G.Auctionator.Database = { GetPriceHistory = function(_, key) return key == "2589" and rows or nil end }
+        _G.Auctionator.Utilities = { BasicDBKeyFromLink = function(l) return l:match("item:(%d+)") end }
+        prices[WowStub.link(2589, "Linen Cloth")] = 600
+        _G.MailworthyMailButton:Click()
+        assert.truthy(UI.RowFor(2589), "listed under Mailing")
+        assert.equal(2, #rowNames("MailworthyMailRow", UI.MAIL_ROWS))
+        assert.truthy(UI.Texts().total:find("1 long shot (up to +1g 10s 50c)", 1, true), UI.Texts().total)
+    end)
+
     -- operator, 2026-11-30: "id like an open bags button on this screen".
     describe("the Bags button", function()
         local toggled
@@ -277,6 +301,13 @@ describe("mail window", function()
         assert.equal("after the 5% AH cut, 24h deposits and 90c postage", note)
         line = ns.MailWindow.TotalText({ priced = true, settings = S, totals = { gain = 902, unpriced = 0, postage = 0 } })
         assert.equal("+9s 2c more than vendoring", line)
+        -- long shots (Valuation.LongShot) are beside the gain, never in it
+        line = ns.MailWindow.TotalText({ priced = true, settings = S,
+            totals = { gain = 902, unpriced = 0, postage = 0, longShots = 1, longGain = 2331 } })
+        assert.equal("+9s 2c more than vendoring, 1 long shot (up to +23s 31c)", line)
+        line = ns.MailWindow.TotalText({ priced = true, settings = S,
+            totals = { gain = 902, unpriced = 1, postage = 0, longShots = 2, longGain = 5000 } })
+        assert.equal("+9s 2c more than vendoring, 1 with no price yet, 2 long shots (up to +50s)", line)
         line, note = ns.MailWindow.TotalText({ priced = false, settings = S, totals = { items = 1, postage = 30 } })
         assert.equal("1 item to mail", line)
         assert.equal("No Auctionator: white items and staple trade goods go. Postage 30c.", note)

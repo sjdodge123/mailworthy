@@ -63,6 +63,12 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
         where = where .. string.format(" Your %s uses it, but the pin wins (Settings > Pinned items: Bank here keeps it).",
             tostring(r.pinConflict))
     end
+    -- A long shot (Valuation.LongShot): both prices, and what it costs if it doesn't sell.
+    if r.longShot and not r.to then
+        where = where .. string.format(" A long shot: %s each at the last scan, %s at the %d-day median. If it doesn't sell,"
+            .. " the listing costs %s.", S.money(r.longShot.unit), S.money(r.longShot.median), r.longShot.days,
+            S.money(r.longShot.cost))
+    end
     return where, busy and UI.BUSY_LINE or (verb .. " to lock: it stays in your bags and is never mailed."), pick
 end
 

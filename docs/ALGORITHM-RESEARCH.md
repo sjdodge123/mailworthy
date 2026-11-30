@@ -88,6 +88,19 @@ listing competes with today and what Auctionator shows, so it wins when lower; t
 still caps an empty-market spike. A below-market undercut now keeps the item for one scan,
 the cautious direction.
 
+**Revised 2026-11-30** (operator, on an item tagged V: vendor 2s 50c, 3-day median 3s, Auctionator's
+last scan 29s: "not sure i agree with this logic, the current price is 29s, it might be worth the risk
+to ah it"; picked "Long shot to AH" over "trust today's scan" and "keep the rule"): the median still
+values the item, but the cap protected against a loss that is small and known. A listing that fails
+costs the deposit and the postage (1s 74c there) and the item can still be vendored; a spike that
+holds pays many times that (23s). So an item the median says isn't worth it is mailed for the auction
+house anyway, as a **long shot**, when the last scan is at most a day old, the market isn't a glut, and
+selling at the last scan's price would gain at least **5x** what a failed listing costs, with the whole
+deposit counted (`Valuation.LongShot`, `LONG_SHOT`, `LONG_SHOT_AGE`). Read as odds: worth it when the
+spike holds more than about one time in six. It is listed now (never banked for a later phase), labelled
+on its row ("AH long shot", "up to +23s"), and its gain stays out of the total, which counts only what
+the rule stands behind. The 5x and the one day are judgement, not measured: no sale data here.
+
 ### 4.2 HIGH: a fresh-realm default for unpriced white trade goods
 
 In the first weeks almost nothing has a price even with Auctionator installed, and
