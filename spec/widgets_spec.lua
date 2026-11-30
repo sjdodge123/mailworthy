@@ -129,11 +129,16 @@ describe("widgets and labels", function()
         assert.equal(b, W.FitHost(b, 170))
         assert.equal(170, width, "nothing to measure: its least")
         rawset(b, "GetFontString", function() return { GetUnboundedStringWidth = function() return #text * 8 end } end)
-        W.FitHost(b, 170)
+        -- after every SetText, by the hook FitHost installed (Codex review: the spec called FitHost again
+        -- instead, and passed with the hook gone)
+        b:SetText(text)
         assert.equal(170, width, "128 px of text fits")
         text = "Mailworthy: bank (12) and a glyph"
-        W.FitHost(b, 170)
-        assert.equal(#text * 8 + 24, width)
+        b:SetText(text)
+        assert.equal(#text * 8 + 24, width, "a longer text: the button follows")
+        text = "Mailworthy: bank"
+        b:SetText(text)
+        assert.equal(170, width, "and back to its least")
     end)
 
     it("PlaceSegments: side by side from the anchor, skipping what doesn't show", function()
@@ -157,6 +162,13 @@ describe("widgets and labels", function()
         assert.equal("BA  not in your bags", row.status.text)
         assert.equal(460 - 28 - 24 - 90 - 10 - 120 - 10, rawget(row.text, "w"))
         assert.same({ "TOPRIGHT", frame, "TOPRIGHT", -24 - 90 - 10, -85 }, rawget(row.status, "points").TOPRIGHT)
+        -- Codex review, 2026-11-30: a status wider than what is left overlapped the name's least 60 px
+        rawset(row.status, "GetUnboundedStringWidth", function() return 270 end)
+        W.NameAndStatus(win, row, "[Pattern: Robe of the Archmage]", string.rep("x", 45), -80, 90)
+        local room = 460 - 28 - 24 - 90 - 10 - 10
+        assert.equal(60, rawget(row.text, "w"), "the name keeps its least")
+        assert.equal(room - 60, rawget(row.status, "w"), "the status is the one that is cut")
+        assert.is_true(28 + rawget(row.text, "w") + 10 <= 460 - 24 - 90 - 10 - rawget(row.status, "w"), "they never overlap")
     end)
 
     it("TextHeight: a label's drawn height, nil where the client can't say", function()

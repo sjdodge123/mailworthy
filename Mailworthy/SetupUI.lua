@@ -484,6 +484,10 @@ function UI.Create()
         x = x + W.WidthOf(b, 100) + 4
         stepButtons[s] = b
     end
+    -- Tabs that grew past the window: the window gets wider with them (AGENTS: widen first; Codex review,
+    -- 2026-11-30: in a wide font "4 Controls" ended outside the 460 px frame).
+    UI.TabsWidth = x - 4 + 24
+    if UI.TabsWidth > WIDTH then frame:SetWidth(UI.TabsWidth) end
     for _, s in ipairs(all) do
         heads[s] = views.Add(s, W.Label(frame, "GameFontNormal"))
         heads[s]:SetText(HEAD[s][1])

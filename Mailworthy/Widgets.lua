@@ -250,10 +250,15 @@ end
 function Widgets.NameAndStatus(win, row, name, status, y, buttonWidth)
     row.text:SetText(name)
     row.status:SetText(status)
-    local statusWidth = Widgets.LabelWidth(row.status) or 150
+    -- The name keeps 60 px: a status wider than what is left is the one that is cut, on one line, and the
+    -- two never overlap (Codex review, 2026-11-30).
+    local room = win.width - 28 - 24 - buttonWidth - 10 - 10
+    local statusWidth = math.min(Widgets.LabelWidth(row.status) or 150, math.max(1, room - 60))
+    row.status:SetWidth(statusWidth)
+    if type(row.status.SetWordWrap) == "function" then pcall(row.status.SetWordWrap, row.status, false) end
     win.at(row.status, -24 - buttonWidth - 10, y - 5, "TOPRIGHT")
     win.at(row.text, 28, y - 5)
-    row.text:SetWidth(math.max(60, win.width - 28 - 24 - buttonWidth - 10 - statusWidth - 10))
+    row.text:SetWidth(room - statusWidth)
 end
 
 --- A label's own width on one line (nil where the client can't measure).

@@ -471,12 +471,24 @@ describe("mail window", function()
                 local s = _G["MailworthyMailPick" .. i]
                 if s:IsShown() then assert.is_false(s:IsEnabled(), "segment on row " .. i) end
             end
-            ns.Mailer.Stop()
-            ns.Fire("MAIL_FAILED")
-            if not ns.Mailer.Busy() then
-                ns.MailWindow.Refresh()
-                if _G.MailworthyMailSkip1:IsShown() then assert.is_true(_G.MailworthyMailSkip1:IsEnabled()) end
+            -- The run ends (one mail to the bank alt, one to Bob): the window redraws by itself and both are
+            -- live again (Codex review, 2026-11-30: the spec refreshed by hand and checked only one).
+            for _ = 1, 4 do
+                if not ns.Mailer.Busy() then break end
+                WowStub.runTimers()
+                ns.Fire("MAIL_SEND_SUCCESS")
+                WowStub.runTimers()
             end
+            assert.is_false(ns.Mailer.Busy())
+            assert.is_true(_G.MailworthyMailSkip1:IsShown())
+            assert.is_true(_G.MailworthyMailSkip1:IsEnabled(), "Skip once is live again")
+            -- an item with a switch still in the bags: mail something else in, then check its segments
+            WowStub.setBag(0, 5, WowStub.item(2841, "Bronze Bar", { count = 10, sell = 10, class = 7, subclass = 7 }))
+            prices[WowStub.link(2841, "Bronze Bar")] = 900
+            ns.Fire("BAG_UPDATE_DELAYED")
+            local again = ns.MailWindow.PickFor(2841, ns.Routes.MINE)
+            assert.truthy(again, "a new item with a switch")
+            assert.is_true(again:IsEnabled(), "its segments are live")
         end)
 
         it("while a send runs a press changes nothing, and the tooltip says so (Codex review)", function()
