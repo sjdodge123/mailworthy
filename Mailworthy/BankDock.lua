@@ -46,12 +46,16 @@ Dock.ROWS = 8          -- item rows a page (both lists share them)
 Dock.INTERVAL = 0.25   -- seconds between two stacks
 Dock.WAITS = 8         -- intervals to wait for a stack the game still shows locked (on its way)
 Dock.TAB_GAP = 48      -- the bank's page tabs hang off its top-right corner: the dock starts past them
+Dock.LEFT_GAP = 8      -- between the bank window and the dock on its left (no tabs on that side)
 Dock.SETTLE = 0.3      -- seconds after the bank opens to look again for a bag addon's bank window
 
 local W = ns.Widgets
 local P = ns.Palette
-local WIDTH, ROW = 440, 30
-local SWITCH = 76 -- the room a row's Here | Alt takes on its right
+-- 580 wide (operator, 2026-11-30: a reason wrapped onto its item's name at 440, "H..." for Here): a row's
+-- two lines each stay on one line, and its switch is as wide as its labels need (W.Grow).
+local WIDTH, ROW = 580, 30
+local SEG_MIN = { 44, 36 } -- Here, Alt: the least each takes, and its width where the client can't measure
+local SEG_GAP = 6          -- between a row and its switch
 local win, frame, button, pager, flip
 local buttonHost       -- the frame the bank button sits under
 local seenHost         -- the bank window the dock and the button last followed
@@ -322,6 +326,12 @@ function Dock.WhyText(item, kind, bankAlt)
     return tostring(r.reason or "bank it here"):gsub("^bank: ", "")
 end
 
+--- Pure: a row's tooltip: its reason in full (the row cuts a long one at its edge), then what a press does.
+function Dock.RowTip(item, kind, bankAlt)
+    return Dock.WhyText(item, kind, bankAlt) .. "\n"
+        .. (kind == "here" and "Press: bank just this item." or "Flip it to Here to bank it on this character.")
+end
+
 --- Pure: the Deposit button's text. `blocked`: Dock.Blocker's reason, or nil.
 function Dock.DepositText(stacks, busy, blocked)
     if busy then return "Banking..." end
@@ -361,7 +371,7 @@ end
 local function createRow(i)
     local row = { segs = {} }
     local b = CreateFrame("Button", "MailworthyBankRow" .. i, frame)
-    b:SetSize(WIDTH - 32 - SWITCH, ROW - 2)
+    b:SetHeight(ROW - 2)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     local bg = b:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
@@ -372,29 +382,40 @@ local function createRow(i)
     row.icon:SetPoint("LEFT", 8, 0)
     row.name = W.Label(b, "GameFontHighlight")
     row.name:SetPoint("TOPLEFT", 40, -2)
-    row.name:SetWidth(WIDTH - 32 - SWITCH - 44)
     row.name:SetJustifyH("LEFT")
     row.why = W.Label(b, "GameFontHighlightSmall")
     row.why:SetPoint("BOTTOMLEFT", 40, 2)
-    row.why:SetWidth(WIDTH - 32 - SWITCH - 44)
     row.why:SetJustifyH("LEFT")
+    -- One line each: a long reason is cut at the row's edge, never wrapped onto the name above it
+    -- (operator, 2026-11-30: "i dont like the tooltips overlapping here"); the row's tooltip has it whole.
+    for _, label in ipairs({ row.name, row.why }) do
+        if label.SetWordWrap then label:SetWordWrap(false) end
+    end
     b:SetScript("OnClick", function()
         if row.item and row.kind == "here" and not moving then Dock.Deposit(Dock.Stacks({ row.item })) end
     end)
-    W.Tip(b, nil, function()
+    W.Tip(b, function() return row.item and (tostring(row.item.link):match("%[(.-)%]") or "") or "" end, function()
         if not row.item then return "" end
-        return row.kind == "here" and "Press: bank just this item." or "Flip it to Here to bank it on this character."
+        return Dock.RowTip(row.item, row.kind, ns.Config.BankAlt())
     end)
+    local x = SEG_GAP
     for j, state in ipairs({ ns.Routes.MINE, ns.Routes.ALT }) do
-        local seg = W.Button(frame, j == 1 and "Here" or "Alt", j == 1 and 38 or 30, function() choose(row.item, state) end,
+        local seg = W.Button(frame, j == 1 and "Here" or "Alt", SEG_MIN[j], function() choose(row.item, state) end,
             "MailworthyBankRow" .. i .. (j == 1 and "Here" or "Alt"))
         seg:SetHeight(20)
-        seg:SetPoint("LEFT", b, "RIGHT", j == 1 and 6 or 44, 0)
+        local width = W.Grow(seg, SEG_MIN[j])
+        seg:SetPoint("LEFT", b, "RIGHT", x, 0)
+        x = x + width
         seg:Hide()
         W.Tip(seg, nil, j == 1 and "Here: bank it on this character (BH). Remembered until you change it."
             or "Alt: mail it to your bank alt (BA) at the mailbox. Remembered until you change it.")
         row.segs[j] = seg
     end
+    -- The row takes what the switch leaves: 16 px each side of the window, the switch at the right edge.
+    local width = WIDTH - 32 - x
+    b:SetWidth(width)
+    row.name:SetWidth(width - 44)
+    row.why:SetWidth(width - 44)
     b:Hide()
     rows[i] = row
 end
@@ -473,8 +494,10 @@ local function attach(host)
     end
 end
 
--- Beside the bank, past its page tabs (Baganator's bank tabs hang off the same edge); where there is no
--- room on its right, at the screen's right edge.
+-- Docked to the bank window (operator, 2026-11-30: "this window should dock to my bank window"): on its
+-- right, past its page tabs (Baganator's bank tabs hang off the same edge); with no room there, on its
+-- left; with room on neither side, at the screen's right edge. Anchored to the bank window, so it moves
+-- with it.
 local function place()
     frame:ClearAllPoints()
     local bank = Dock.Host()
@@ -483,11 +506,18 @@ local function place()
         return "center"
     end
     local right, screen = bank:GetRight(), UIParent:GetRight()
+    local left = type(bank.GetLeft) == "function" and bank:GetLeft() or nil
     local fScale, bScale, uiScale = frame:GetEffectiveScale(), bank:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if right and screen and fScale and bScale and uiScale and fScale > 0
-        and W.Side(0, right * bScale / fScale, frame:GetWidth(), screen * uiScale / fScale, Dock.TAB_GAP) == "right" then
-        frame:SetPoint("TOPLEFT", bank, "TOPRIGHT", Dock.TAB_GAP, 0)
-        return "right"
+    if right and screen and fScale and bScale and uiScale and fScale > 0 then
+        local k, width, screenWidth = bScale / fScale, frame:GetWidth(), screen * uiScale / fScale
+        if W.Side(0, right * k, width, screenWidth, Dock.TAB_GAP) == "right" then
+            frame:SetPoint("TOPLEFT", bank, "TOPRIGHT", Dock.TAB_GAP, 0)
+            return "right"
+        end
+        if left and W.Side(left * k, screenWidth, width, screenWidth, Dock.LEFT_GAP) == "left" then
+            frame:SetPoint("TOPRIGHT", bank, "TOPLEFT", -Dock.LEFT_GAP, 0)
+            return "left"
+        end
     end
     frame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -16, -120)
     return "screen"

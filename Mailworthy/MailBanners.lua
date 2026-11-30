@@ -62,7 +62,8 @@ end
 local stale, owed, setup
 local meter = {}  -- bg, paid, next (textures), pays (label)
 local METER_WIDTH, METER_HEIGHT = 56, 8
-local OWED_WIDTH = 140 -- the notice's text; the meter starts after it
+local OWED_WIDTH = 140 -- the notice's text at its least; the meter starts after it
+local OWED_MAX = 300   -- ... and at its most: a longer one is cut there, so the meter keeps its place on the line
 S.LEDGER_WIDTH, S.IDEAS_WIDTH = 70, 70 -- the line's two buttons (MailIdeas places its own)
 
 function S.CreateBanners()
@@ -187,7 +188,10 @@ function S.LayoutBanners(y, n)
         -- and Ledger... on the right.
         local m = S.owedMeter
         if m then
-            local x = 24 + OWED_WIDTH + 6
+            -- The text at its own width (operator, 2026-11-30: "You owe Gladwrap 2g 6..." in 140 px).
+            local textWidth = math.min(OWED_MAX, math.max(OWED_WIDTH, (W.LabelWidth(owed.label) or 0) + 2))
+            owed.label:SetWidth(textWidth)
+            local x = 24 + textWidth + 6
             S.at(meter.bg, x, y - 8)
             meter.bg:SetWidth(METER_WIDTH)
             local paidW = m.total > 0 and math.floor(METER_WIDTH * m.paid / m.total) or 0
@@ -201,6 +205,8 @@ function S.LayoutBanners(y, n)
             S.at(meter.pays, x + METER_WIDTH + 6, y - 5)
             meter.pays:SetWidth(S.WIDTH - 24 - (x + METER_WIDTH + 6) - 6 - S.LEDGER_WIDTH
                 - (n.ideas and (S.IDEAS_WIDTH + GAP) or 0))
+        else
+            owed.label:SetWidth(OWED_WIDTH)
         end
         n.owedY = y -- MailIdeas puts its Ideas button on this line
         y = placeBanner(owed, y)

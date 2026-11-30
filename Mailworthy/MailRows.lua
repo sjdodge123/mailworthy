@@ -184,9 +184,23 @@ end
 -- The switch: one segment per state, at most UI.SEGMENTS; with more states the last segment stands for
 -- the rest (the lit one of them, else the first), and pressing it while lit moves on among them.
 UI.SEGMENTS = 4
-local SEG_WIDTH = { Here = 38, Alt = 30, Me = 30, Friend = 46, Guild = 42 }
-local SEG_OTHER = 46 -- a payback's first name
-local PICK_WIDTH = 56 -- the room the single pick button took: a wider switch takes it from the row's text
+-- A segment is as wide as its label needs (W.Grow; operator, 2026-11-30: "i dont like the ... collapsing
+-- labels"): these are the least it takes, and its width where the client can't measure text.
+local SEG_WIDTH = { Here = 44, Alt = 36, Me = 34, Friend = 52, Guild = 48 }
+local SEG_OTHER = 52 -- a payback's first name
+local SWITCH_ROOM = 110 -- a Mailing row's room for its switch, left of the gain: a wider one takes it from the name
+local NAME_WIDTH, CHIP_WIDTH = 240, 100 -- a Mailing row's item name and its chip
+local NAME_MIN = 60 -- the least the name keeps when a wide switch and a long chip take its room
+local STAY_NAME, STAY_REASON = 220, 236 -- a Staying row's item name, and where its reason starts
+
+--- Pure: a Mailing row's chip and name widths: the chip as wide as its text needs (`wanted`), never under
+--- CHIP_WIDTH, taking the room from the name, which gives `switchExtra` to the switch first and never
+--- goes under NAME_MIN. Returns chipWidth, nameWidth.
+function UI.ChipRoom(wanted, switchExtra)
+    local spare = math.max(0, NAME_WIDTH - NAME_MIN - (switchExtra or 0))
+    local chipExtra = math.min(spare, math.max(0, (wanted or 0) - CHIP_WIDTH))
+    return CHIP_WIDTH + chipExtra, NAME_WIDTH - (switchExtra or 0) - chipExtra
+end
 
 --- Pure: the states a row's switch shows, a segment each (none: no switch), and whether the last one
 --- stands for more than one state.
@@ -382,28 +396,38 @@ local function createSwitch(row, parent, name, height)
 end
 
 --- A row's switch for its item: a segment per place it can go (a binding that could take it; the bank
---- alt, a banked row), the one it goes to now lit. `place(button, x, width)`: put a segment `x` from the
---- switch's left edge. Returns the switch's width (0: no switch).
-local function fillSwitch(row, item, place)
+--- alt, a banked row), the one it goes to now lit, each as wide as its label. Returns the switch's width
+--- (0: no switch); placeSwitch puts it on the row.
+local function fillSwitch(row, item)
     local states, more = UI.SegmentStates(item)
-    local x = 0
+    local total = 0
     for j, seg in ipairs(row.segs or {}) do
         local state = states[j]
         seg.state, seg.more = state, state ~= nil and more and j == UI.SEGMENTS or nil
         if state then
             local text = UI.SegmentText(item, state)
-            local width = SEG_WIDTH[text] or SEG_OTHER
-            seg.button:SetWidth(width)
             seg.button:SetText(text .. (seg.more and "+" or ""))
+            seg.width = W.Grow(seg.button, SEG_WIDTH[text] or SEG_OTHER)
             W.SetToggled(seg.button, state == (item.pickState or ns.Routes.MINE))
-            place(seg.button, x, width)
             seg.button:Show()
-            x = x + width
+            total = total + seg.width
         else
+            seg.width = nil
             seg.button:Hide()
         end
     end
-    return x
+    return total
+end
+
+-- The shown segments side by side, the first one's left edge `x` from the row's `point` edge.
+local function placeSwitch(row, point, x)
+    for _, seg in ipairs(row.segs or {}) do
+        if seg.width then
+            seg.button:ClearAllPoints()
+            seg.button:SetPoint("LEFT", row.button, point, x, 0)
+            x = x + seg.width
+        end
+    end
 end
 
 local function createMailRows()
@@ -418,11 +442,11 @@ local function createMailRows()
         row.icon:SetPoint("LEFT", 8, 0)
         row.name = W.Label(b, "GameFontHighlight")
         row.name:SetPoint("LEFT", 40, 0)
-        row.name:SetWidth(200)
+        row.name:SetWidth(NAME_WIDTH)
         row.name:SetJustifyH("LEFT")
         row.chipBg = b:CreateTexture(nil, "BORDER")
-        row.chipBg:SetSize(84, 16)
-        row.chipBg:SetPoint("LEFT", 250, 0)
+        row.chipBg:SetSize(CHIP_WIDTH, 16)
+        row.chipBg:SetPoint("LEFT", 40 + NAME_WIDTH + 10, 0)
         row.chip = W.Label(b, "GameFontHighlightSmall")
         row.chip:SetPoint("CENTER", row.chipBg, "CENTER")
         row.gain = W.Label(b, "GameFontHighlight")
@@ -446,11 +470,11 @@ local function createStayRows()
         row.lit = litTexture(b)
         row.name = W.Label(b, "GameFontHighlightSmall")
         row.name:SetPoint("LEFT", 8, 0)
-        row.name:SetWidth(220)
+        row.name:SetWidth(STAY_NAME)
         row.name:SetJustifyH("LEFT")
         row.reason = W.Label(b, "GameFontHighlightSmall")
-        row.reason:SetPoint("LEFT", 236, 0)
-        row.reason:SetWidth(186)
+        row.reason:SetPoint("LEFT", STAY_REASON, 0)
+        row.reason:SetWidth(S.WIDTH - 32 - STAY_REASON - 8)
         row.reason:SetJustifyH("LEFT")
         row.reason:SetTextColor(0.55, 0.75, 1)
         b:SetScript("OnClick", function() toggleLock(row) end)
@@ -528,18 +552,19 @@ local function fillMailRow(row, item)
     row.chip:SetText(to and ((route == "payback" and "PB back to " or route == "return" and "back to " or "to ") .. to) or chip[1])
     row.chipBg:SetColorTexture(chip[2], chip[3], chip[4], 0.9)
     row.gain:SetText(item.result.gain and ("+" .. S.money(item.result.gain)) or "")
-    -- The switch sits where the pick button did, left of the gain; one wider than that button takes
-    -- its room from the item's name and moves the chip with it.
-    local states = UI.SegmentStates(item)
-    local total = 0
-    for _, state in ipairs(states) do total = total + (SEG_WIDTH[UI.SegmentText(item, state)] or SEG_OTHER) end
-    local extra = math.max(0, total - PICK_WIDTH)
-    row.name:SetWidth(200 - extra)
-    row.chipBg:SetPoint("LEFT", 250 - extra, 0)
-    fillSwitch(row, item, function(button, x)
-        button:ClearAllPoints()
-        button:SetPoint("LEFT", row.button, "LEFT", 340 - extra + x, 0)
-    end)
+    -- The switch sits left of the gain; what a wide one needs past its room comes off the item's name,
+    -- and so does what the chip's text needs past its own ("PB back to <name>" ran past it). The name
+    -- keeps NAME_MIN: the chip grows only by what is left of the name's room, and starts where the name
+    -- ends (Codex review, 2026-11-30: a wide switch and a long chip slid the chip over the name and icon).
+    local total = fillSwitch(row, item)
+    local spare = NAME_WIDTH - NAME_MIN
+    local switchExtra = math.min(spare, math.max(0, total - SWITCH_ROOM))
+    local chipWidth, nameWidth = UI.ChipRoom((W.LabelWidth(row.chip) or 0) + 12, switchExtra)
+    row.chipBg:SetWidth(chipWidth)
+    row.name:SetWidth(nameWidth)
+    local chipX = 40 + nameWidth + 10
+    row.chipBg:SetPoint("LEFT", chipX, 0)
+    placeSwitch(row, "LEFT", chipX + chipWidth + 10)
 end
 
 local function fillStayRow(row, item)
@@ -547,14 +572,10 @@ local function fillStayRow(row, item)
     local reason = UI.StayText(item.result)
     if ns.Valuation.Is(item.result, ns.Valuation.K.locked) then reason = UI.LOCKED_COLOR .. reason .. "|r" end
     row.reason:SetText(reason)
-    local states = UI.SegmentStates(item)
-    local total = 0
-    for _, state in ipairs(states) do total = total + (SEG_WIDTH[UI.SegmentText(item, state)] or SEG_OTHER) end
-    row.reason:SetWidth(186 - math.max(0, total - PICK_WIDTH))
-    fillSwitch(row, item, function(button, x, width)
-        button:ClearAllPoints()
-        button:SetPoint("RIGHT", row.button, "RIGHT", -4 - (total - x) + width, 0)
-    end)
+    -- The switch at the row's right edge; the reason has the rest of the row.
+    local total = fillSwitch(row, item)
+    row.reason:SetWidth(S.WIDTH - 32 - STAY_REASON - 8 - (total > 0 and total + 6 or 0))
+    placeSwitch(row, "RIGHT", -4 - total)
 end
 
 local function pageLabel(button, list, rows)
