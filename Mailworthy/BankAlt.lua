@@ -301,21 +301,31 @@ local function tagText(verdict, item, settings)
     -- can be told apart (operator, 2026-11-30: "3s each (3-day median)" under Auctionator's 29s).
     local basis = (r.scans or 1) > 1 and string.format(" (%d-day median%s)", r.scans,
         (p.ah and unit and p.ah > unit) and ("; the last scan says " .. money(p.ah)) or "") or ""
+    -- TradeSkillMaster's market value lowered the price (Valuation.TSM), as the median does.
+    if r.tsmCap then
+        basis = string.format(" (TradeSkillMaster's market value%s)", p.ah and unit and p.ah > unit
+            and ("; the last scan says " .. money(p.ah)) or "")
+    end
+    -- ... and its sale rate decided how much of the deposit to count: said after the verdict's sentence.
+    local sells = r.saleRate and string.format(" TradeSkillMaster: about %d%% of postings sell.",
+        math.max(1, math.floor(r.saleRate * 100 + 0.5))) or ""
     local unpin = " Ctrl+Alt+click it again to unpin."
     if verdict == "ah" and r.longShot then
         -- Both prices and both outcomes (operator, 2026-11-30: the V tag's line named only the median,
         -- under Auctionator's own line saying 29s).
         local shot = r.longShot
-        return string.format("A long shot, %s to sell: the last scan says %s each%s, the %d-day median %s%s. If it sells:"
+        return string.format("A long shot, %s to sell: the last scan says %s each%s, %s %s%s. If it sells:"
             .. " %s more than a vendor. If it doesn't, the listing costs %s (the %dh deposit%s).",
-            ns.Valuation.ChanceText(shot.chance), money(shot.last), ageText(p.age), shot.days, money(shot.median),
+            ns.Valuation.ChanceText(shot.chance), money(shot.last), ageText(p.age), ns.Valuation.UsualLabel(r),
+            money(shot.median),
             shot.unit ~= shot.last and string.format("; with %d listed it is counted at %s", shot.listed or 0, money(shot.unit))
                 or "", money(shot.gain), money(shot.cost),
             ns.Valuation.DURATION_HOURS[settings.duration], (r.postage or 0) > 0 and " and postage" or "")
+            .. (shot.moved and " TradeSkillMaster's market value is up there too: the market moved." or "") .. sells
     elseif verdict == "ah" then
         return string.format("Auction price today: %s each%s%s. After the %d%% cut and the %dh deposit: %s more than a vendor.",
             money(unit), basis, ageText(p.age), math.floor(settings.cut * 100 + 0.5),
-            ns.Valuation.DURATION_HOURS[settings.duration], money(r.gain))
+            ns.Valuation.DURATION_HOURS[settings.duration], money(r.gain)) .. sells
     elseif verdict == "v" and r.vendorPin then
         return string.format("Vendor it (%s): you pinned it for the vendor (Settings > Pinned items lists them).%s", money(r.vendor),
             r.bound and " Soulbound, so it can't be mailed, but a vendor buys it." or "") .. unpin
@@ -372,7 +382,7 @@ local function tagText(verdict, item, settings)
         return string.format("Auction price today: %s each%s%s. After the %d%% cut and the deposit that's %s, "
             .. "so sell it to a vendor (%s).", money(unit), basis, ageText(p.age), math.floor(settings.cut * 100 + 0.5),
             (r.gain or 0) > 0 and ("under your " .. money(r.threshold) .. " minimum gain") or "less than a vendor pays",
-            money(r.vendor))
+            money(r.vendor)) .. sells
     end
     return string.format("Worth no more than a vendor today: sell it (%s).", money(r.vendor))
 end

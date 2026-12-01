@@ -397,7 +397,8 @@ Not built:
 
 5. Learn the sale chance from this account's own listings (sold against expired).
 6. With TradeSkillMaster installed, key into what it has and Auctionator hasn't (7.6): its market
-   value as the check on a bait listing, its region sale rate as the chance.
+   value as the check on a bait listing, its region sale rate as the chance. **Built 2026-11-30**
+   (7.7).
 
 ### 7.6 What Auctionator and TradeSkillMaster keep (operator: "does auctionator itself have any metrics ... market averages or anti-bait metrics?", "same goes for trade skill master")
 
@@ -433,3 +434,42 @@ which `Prices.lua` already calls). It has what Auctionator lacks:
 The region sale figures need TSM's desktop app, and were reported missing on Season of Discovery and
 Hardcore; whether Forever has them is not known (a README "Beta unknown" before anything leans on
 them). With both addons installed Mailworthy today asks TSM only when its data is fresher.
+
+### 7.7 TradeSkillMaster's numbers in every auction verdict (built 2026-11-30)
+
+Operator: "can we build out the tsm data integrations so that our recommendations are more
+accurate?"; of three reaches (long shot only, every auction verdict, show only): **every auction
+verdict**. Then: "read the tsm addon code if you need to". Read in TSM 4.12.35 on a public mirror:
+
+- Its sources are registered in `TradeSkillMaster.lua`: `DBMarket`, `DBMinBuyout`, `DBRecent`,
+  `DBHistorical`, `DBRegionMarketAvg`, `DBRegionHistorical`, `DBRegionSaleAvg`, `DBRegionSaleRate`,
+  `DBRegionSoldPerDay`, and from its Accounting `SaleRate` (this account's sales over its sales plus
+  failed auctions, 180 days), `NumExpires`, `AvgSell`.
+- `LibTSM/Service/CustomPrice.lua` rounds every custom price (`floor(x + 0.5)`) and returns nothing at
+  0 or under. A sale rate asked for as it is comes back 1 or nothing, so the rates are asked for as
+  `DBRegionSaleRate*1000` (the region figures are stored times 1000 and divided on the way out).
+- `Core/Service/AuctionDB/Core.lua` loads realm, region and region-sale data in separate blocks, each
+  only when the desktop app supplied it: a realm can have a market value and no sale rate.
+
+What the verdicts do with them (`Prices.TSMSignals`, `Valuation.TSM`):
+
+| TSM's number | Where | Effect |
+|---|---|---|
+| Market value | every auction verdict, while TSM's realm data is within the age limit | caps the unit price, as the 3-day median does: the lowest of last scan, median and market value |
+| Region sale rate | every auction verdict | the deposit counted is deposit x (1 - rate) in place of the flat half (a glut still counts it whole) |
+| Region sale rate | the long shot | the chance at the usual price in place of one in two; the deposit is lost (1 - rate) / rate times as often as the item sells |
+| Market value | the long shot | up at the price (within 10%): the market moved, the chance is the sale rate itself; under it: five more days of history that never reached the price |
+| 60-day price, units sold a day, own sale rate | `/mw scan` only | shown, decide nothing yet |
+
+One price for an item wherever a rule reads one (`Valuation.UnitPrice`): the verdict, a binding's price
+cap, an Enchanting binding's Gear switch and disenchant-here all see the capped price, so TSM's value
+can change what such a rule does with an item, as any price does, and the preview shows it. The mail
+ledger's values are not touched. A TSM call that raises, on any of its sources or in its validity
+check, drops everything of TSM's for that item, a price of its that had just won included.
+
+The same item three ways (vendor 2s 50c, last scan 29s, two earlier days at 3s): without TSM, a
+long shot at 8%; with TSM's market value at 3s 20c, 3.6%, it stays (a leftover listing); with TSM's
+market value at 28s, the market moved: mailed at one in two. Judgement, not measured: the five days,
+and using the region's rate for one realm. The own sale rate is the better number where it has
+enough listings behind it, and TSM's public API gives no count of them: left for later.
+

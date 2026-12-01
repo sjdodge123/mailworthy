@@ -54,7 +54,7 @@ describe("mail window", function()
     it("a long shot's row says so: its chip, \"up to\" on its gain, both prices in its tooltip", function()
         local UI = ns.MailWindow
         local shot = { unit = 2900, last = 2900, chance = 0.0804, gain = 2331, cost = 174, median = 300, days = 3 }
-        local r = { action = "mail", route = "ah", longShot = shot }
+        local r = { action = "mail", route = "ah", scans = 3, longShot = shot }
         assert.equal("AH long shot", UI.ChipFor(r)[1])
         assert.equal("|cffaaaaaaup to|r +23s 31c", UI.GainText(r))
         assert.equal("+1s", UI.GainText({ action = "mail", route = "ah", gain = 100 }))
@@ -64,11 +64,15 @@ describe("mail window", function()
         assert.equal("Mailing to Roknua. A long shot, about 8% to sell: 29s each at the last scan, 3s at the 3-day median."
             .. " If it doesn't sell, the listing costs 1s 74c.", where)
         -- few listed: the chance and the gain are for a lower price than the last scan's, and the line says which
-        local thin = { action = "mail", route = "ah", longShot = { unit = 9327, last = 290000, chance = 0.0448, gain = 8580,
-            cost = 174, median = 300, days = 3, listed = 1 } }
+        local thin = { action = "mail", route = "ah", scans = 3, longShot = { unit = 9327, last = 290000, chance = 0.0448,
+            gain = 8580, cost = 174, median = 300, days = 3, listed = 1 } }
         assert.equal("Mailing to Roknua. A long shot, about 4% to sell: 29g each at the last scan (1 listed: counted at"
             .. " 93s 27c), 3s at the 3-day median. If it doesn't sell, the listing costs 1s 74c.",
             (UI.TooltipLines({ result = thin }, false, false, "Roknua Themicrulah")))
+        -- lowered by TradeSkillMaster's market value, not by a median: the line names that
+        local byTSM = { action = "mail", route = "ah", scans = 1, tsmCap = { market = 300, was = 2900 }, longShot = shot }
+        assert.truthy((UI.TooltipLines({ result = byTSM }, false, false, "Roknua Themicrulah"))
+            :find("29s each at the last scan, 3s at TradeSkillMaster's market value.", 1, true))
         -- on the row: Linen at 6s today over a 30c median
         local rows = { { rawDay = 9, maxSeen = 600 }, { rawDay = 8, maxSeen = 30 }, { rawDay = 7, maxSeen = 28 } }
         _G.Auctionator.Database = { GetPriceHistory = function(_, key) return key == "2589" and rows or nil end }

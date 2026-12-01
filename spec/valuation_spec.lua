@@ -447,6 +447,158 @@ describe("valuation", function()
             end)
         end)
 
+        -- operator, 2026-11-30: "can we build out the tsm data integrations so that our recommendations are more
+        -- accurate?"; pick: "Every AH verdict". Prices.TSMSignals fills `price.tsm`.
+        describe("TradeSkillMaster's numbers (Valuation.TSM)", function()
+            local function tsm(o)
+                local t = { current = true }
+                for k, v in pairs(o or {}) do t[k] = v end
+                return t
+            end
+
+            it("its market value only while its data is current, its sale rate between 0 and 1, nothing after a failed call", function()
+                assert.same({ market = 50, saleRate = 0.3 }, V.TSM({ ah = 70, tsm = tsm({ market = 50, saleRate = 0.3 }) }))
+                assert.same({ saleRate = 0.3 }, V.TSM({ ah = 70, tsm = { market = 50, saleRate = 0.3, current = false } }),
+                    "old realm data: its market value doesn't count; the region's sale rate does")
+                assert.same({ saleRate = 1 }, V.TSM({ ah = 70, tsm = tsm({ saleRate = 1.4 }) }))
+                assert.is_nil(V.TSM({ ah = 70, tsm = tsm({ saleRate = 0 }) }))
+                assert.is_nil(V.TSM({ ah = 70, tsm = tsm({ market = 0 }) }))
+                assert.is_nil(V.TSM({ ah = 70, failed = true, tsm = tsm({ market = 50 }) }))
+                assert.is_nil(V.TSM({ ah = 70 }))
+                assert.is_nil(V.TSM({ ah = 70, tsm = "junk" }))
+                assert.is_nil(V.TSM(nil))
+            end)
+
+            it("its market value caps the price like the median does, and only ever lowers it", function()
+                local r = V.Evaluate(item(), { ah = 70, age = 0, tsm = tsm({ market = 50 }) }, S)
+                assert.equal(50, r.ahUnit)
+                assert.same({ market = 50, was = 70 }, r.tsmCap)
+                assert.equal(950 - 60 - 30, r.ahNet)
+                r = V.Evaluate(item(), { ah = 70, age = 0, tsm = tsm({ market = 90 }) }, S)
+                assert.equal(70, r.ahUnit, "a market value above the last scan changes nothing")
+                assert.is_nil(r.tsmCap)
+                r = V.Evaluate(item(), { ah = 70, age = 0, tsm = { market = 50, current = false } }, S)
+                assert.equal(70, r.ahUnit, "TSM's data past the age limit: not used")
+                -- under the median too: the lowest of the three
+                r = V.Evaluate(item(), { ah = 70, age = 0, history = hist(70, 60, 65), tsm = tsm({ market = 62 }) }, S)
+                assert.equal(62, r.ahUnit)
+                assert.equal(65, r.tsmCap.was)
+                -- a verdict it flips: 20 Linen at 70c mails (10s 40c net of the half deposit), at TSM's 40c it stays
+                assert.equal("mail", V.Evaluate(item(), { ah = 70, age = 0 }, S).action)
+                assert.equal("keep", V.Evaluate(item(), { ah = 70, age = 0, tsm = tsm({ market = 40, saleRate = 0.5 }) }, S).action)
+            end)
+
+            -- Codex review, 2026-11-30: the verdict used TSM's capped price while a binding's cap and its Gear
+            -- switch read the uncapped one. One price for an item, wherever a rule reads it.
+            it("a binding's cap and the disenchant-here rule read the same capped price as the verdict", function()
+                local ns = loadAddon()
+                local R, Val = ns.Routes, ns.Valuation
+                local price = { ah = 900, age = 0, tsm = tsm({ market = 200 }) }
+                local green = { link = "[Green Ring]", itemID = 6360, count = 1, stacks = 1, quality = 2, classID = 4, vendor = 100 }
+                local unit, capUnit = R.Units(green, price, Val.Settings(nil, false))
+                assert.same({ 200, 200 }, { unit, capUnit })
+                price.tsm = nil
+                assert.same({ 900, 900 }, { R.Units(green, price, Val.Settings(nil, false)) })
+                -- an enchanter's own keep: under the 10s cap at TSM's 2s, over it at the last scan's 12s
+                local own = Val.Settings(nil, false)
+                own.professions = { { skillLine = Val.ENCHANTING, rank = 50 } }
+                assert.is_false(Val.DisenchantsHere(green, { ah = 1200, age = 0 }, own))
+                assert.is_true(Val.DisenchantsHere(green, { ah = 1200, age = 0, tsm = tsm({ market = 200 }) }, own))
+            end)
+
+            it("its sale rate says how much of the deposit to count, in place of the flat half", function()
+                assert.equal(0.5, V.DepositShare(nil, false, S))
+                assert.equal(1 - 0.8, V.DepositShare(0.8, false, S))
+                assert.equal(1, V.DepositShare(0.8, true, S), "a glut counts it whole, as before")
+                -- 20 Linen: deposit floor(200 x 5%) x 12 = 1s 20c
+                local often = V.Evaluate(item(), { ah = 44, age = 0, tsm = tsm({ saleRate = 0.9 }) }, S)
+                assert.equal(120, often.deposit)
+                assert.equal(12, often.depositCounted)
+                assert.equal(0.9, often.saleRate)
+                assert.equal("mail", often.action)
+                local seldom = V.Evaluate(item(), { ah = 44, age = 0, tsm = tsm({ saleRate = 0.1 }) }, S)
+                assert.equal(108, seldom.depositCounted)
+                assert.equal("keep", seldom.action, "836 - 108 - 30 - 200 = 4s 98c: under the 5s it needs")
+                local half = V.Evaluate(item(), { ah = 44, age = 0 }, S)
+                assert.equal(60, half.depositCounted)
+                assert.equal("mail", half.action, "without TSM: as before")
+                assert.is_nil(half.saleRate)
+            end)
+
+            it("a long shot: the sale rate is the chance at the usual price, and the deposit is lost that much more often", function()
+                local L = V.Settings(nil, false)
+                L.minGain = 100
+                local trinket = item({ link = "[Trinket]", itemID = 9999, count = 1, vendor = 250, classID = 15 })
+                local function spike(t) return { ah = 2900, age = 0, history = hist(2900, 300, 300), tsm = t } end
+                -- sells nine times in ten at the usual price: (2 x 0.9 / sqrt(9.67)) / 4 = 14.5%
+                local r = V.Evaluate(trinket, spike(tsm({ saleRate = 0.9 })), L)
+                assert.equal("mail", r.action)
+                assert.equal(0.9, r.longShot.sells)
+                assert.is_true(math.abs(r.longShot.chance - 0.1447) < 0.0005)
+                assert.equal(math.floor(r.longShot.chance * (2505 - 144 * 0.1 / 0.9)) - 30, r.longShot.expected)
+                -- sells one time in twenty: the deposit is lost nineteen times for every sale
+                r = V.Evaluate(trinket, spike(tsm({ saleRate = 0.05 })), L)
+                assert.equal("keep", r.action)
+                assert.is_nil(r.longShot)
+                -- never divides by nothing
+                r = V.Evaluate(trinket, spike(tsm({ saleRate = 0.0001 })), L)
+                assert.equal("keep", r.action)
+            end)
+
+            it("a long shot: TSM's market value up at the price means the market moved, not a leftover listing", function()
+                local L = V.Settings(nil, false)
+                L.minGain = 100
+                local trinket = item({ link = "[Trinket]", itemID = 9999, count = 1, vendor = 250, classID = 15 })
+                -- twenty flat days say no (1.5%); TSM's market value at 28s says the price is real
+                local days = { 2900 }
+                for _ = 1, 20 do days[#days + 1] = 300 end
+                local flat = { ah = 2900, age = 0, history = hist(unpack(days)) }
+                assert.equal("keep", V.Evaluate(trinket, flat, L).action)
+                flat.tsm = tsm({ market = 2800 })
+                local r = V.Evaluate(trinket, flat, L)
+                assert.equal("mail", r.action)
+                assert.is_true(r.longShot.moved)
+                assert.equal(0.5, r.longShot.chance)
+                assert.equal(300, r.ahUnit, "still valued at the median")
+                assert.is_nil(r.tsmCap)
+                -- TSM's market value down at the median: it agrees with the twenty days
+                flat.tsm = tsm({ market = 310 })
+                assert.equal("keep", V.Evaluate(trinket, flat, L).action)
+                -- and it settles a short history: two days alone mail it (8%), with TSM's 3s 20c beside them
+                -- (seven days against, 3.6%) it stays
+                local short = { ah = 2900, age = 0, history = hist(2900, 300, 300) }
+                assert.equal("mail", V.Evaluate(trinket, short, L).action)
+                short.tsm = tsm({ market = 320 })
+                assert.equal("keep", V.Evaluate(trinket, short, L).action)
+            end)
+
+            it("a long shot when TSM's market value is what lowered the price (no history from Auctionator)", function()
+                local L = V.Settings(nil, false)
+                L.minGain = 100
+                local trinket = item({ link = "[Trinket]", itemID = 9999, count = 1, vendor = 250, classID = 15 })
+                -- 29s at the last scan, 3s by TSM's market value: a leftover listing. TSM's value counts as
+                -- five days that never reached it: (2 x 0.161) / 7 = 4.6%, 78c expected: it stays
+                local r = V.Evaluate(trinket, { ah = 2900, age = 0, tsm = tsm({ market = 300 }) }, L)
+                assert.equal("keep", r.action)
+                assert.equal(300, r.ahUnit)
+                assert.same({ market = 300, was = 2900 }, r.tsmCap)
+                -- 10g at the last scan over TSM's 3s: under 1%, but of 9g 47s: worth a 30c stamp
+                r = V.Evaluate(trinket, { ah = 100000, age = 0, tsm = tsm({ market = 300 }) }, L)
+                assert.equal("mail", r.action)
+                assert.same({ 0, 0 }, { r.longShot.seen, r.longShot.of }, "no days of Auctionator's own")
+                assert.equal(V.LONG_SHOT_TSM_DAYS, r.longShot.tsmDays, "TSM's weight is counted apart, never as observed days")
+                assert.is_true(math.abs(r.longShot.chance - 2 * 0.5 / math.sqrt(100000 / 300) / 7) < 0.0005)
+                assert.equal("TradeSkillMaster's market value", V.UsualLabel(r))
+                -- Codex review, 2026-11-30: one price for an item wherever a rule reads one
+                assert.same({ 300, 1, nil, nil, { market = 300, was = 100000 } },
+                    { V.UnitPrice({ ah = 100000, age = 0, tsm = tsm({ market = 300 }) }) })
+                assert.same({ 100000, 1 }, { V.UnitPrice({ ah = 100000, age = 0 }) })
+                assert.same({ nil, 0 }, { V.UnitPrice({ tsm = tsm({ market = 300 }) }) }, "no auction price: nothing to cap")
+                assert.equal("the 3-day median", V.UsualLabel({ scans = 3 }))
+                assert.equal("the 1-day median", V.UsualLabel(nil))
+            end)
+        end)
+
         it("the age gate still uses the last scan's age", function()
             assert.equal("staple trade good (price 8 days old)",
                 V.Evaluate(item(), { ah = 40, age = 8, history = hist(40, 60, 65) }, S).reason)

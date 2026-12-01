@@ -121,7 +121,16 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   for less when few are listed) times the gain less the deposit, less the postage (`Valuation.LongShot`; operator,
   2026-11-30: "the current price is 29s, it might be worth the risk to ah it", pick "Long shot to AH"; then, on the
   four refinements of docs/ALGORITHM-RESEARCH.md 7.5, "can you do 1-4?"); never past a hard
-  keep, a profession's keep, vendor trash or a failed price call. Grey junk stays, with an auction price too when a vendor buys it
+  keep, a profession's keep, vendor trash or a failed price call. With TradeSkillMaster installed, beside Auctionator
+  or alone, its other numbers go into every auction verdict (`Prices.TSMSignals`, `Valuation.TSM`; operator,
+  2026-11-30: "can we build out the tsm data integrations so that our recommendations are more accurate?", pick
+  "Every AH verdict"): its market value caps the price like the median does (only while its realm data is within
+  the age limit), its sale rate says how much of the deposit counts in place of the flat half, and in a long shot
+  the sale rate is the chance at the usual price and the market value tells a leftover listing from a market that
+  moved. They change what an item is worth, never past a keep; and, like any price, what a price rule then does with it
+  (a binding's cap and an Enchanting binding's Gear switch read the same capped price: `Valuation.UnitPrice`),
+  always as the preview shows. A number TSM doesn't give leaves that part as without it, and a TSM call that
+  fails counts as TSM not installed, its price included (`/mw feature tsmSignals`). Grey junk stays, with an auction price too when a vendor buys it
   (vendor trash: what the merchant's Sell All Junk button sells, `Valuation.IsVendorTrash`; operator,
   2026-11-20: "Those items shouldnt be suggested to AH even if the price is favorable. those dont
   sell"), an item whose price call failed stays, and the hard keeps above come first.
@@ -230,7 +239,7 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
 `spec/critical_path_spec.lua` is the shipping gate: a mailbox visit with a realistic
 bag, by mouse and by controller, with and without Auctionator, with a binding, with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
-left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a hunter's
+left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a hunter's
 ammo, with a guild
 template (on and off), with Return to sender (on a main and on the bank alt), with the 5s
 money reserve (before Send and mid-run), with no realm name from the game (`Characters.Realm`: the

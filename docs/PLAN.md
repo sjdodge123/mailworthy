@@ -162,6 +162,8 @@ a       = the last scan's price, or the median of the last 3 scanned days' highe
           buyout (Auctionator's history) when that is lower (a spike); -10% when inexact
 deposit = floor(v * n * 0.05) * 12      -- 24h listing (x1 / x4 for 2h / 8h)
 counted = deposit * relistFactor        -- 0.5: the game refunds it on a sale; a glut counts it in full
+                                        -- with TradeSkillMaster's sale rate: deposit * (1 - rate)
+a       = min(a, TSM's market value)    -- with TradeSkillMaster, while its realm data is within the age limit
 ahNet   = a * n * (1 - cut) - counted - postage
 deNet   = d * n - postage               -- only when disenchant is enabled and the item can be disenchanted
 postage = 30c x stacks                  -- 30c per attached stack, so no batching needed
@@ -171,10 +173,12 @@ mail    = best - vendor >= max(minGain, vendor * minGainPct)
 long shot (2026-11-30): not mailed by the line above, the median lowered `a`, the last scan is a day
           old at most, no glut:
   p        = median * (lastScan / median) ^ (listed / (listed + n))   -- few listed: nearer the median
-  guess    = 0.5 / sqrt(p / median)                                   -- a taller spike sells less often
+  sells    = TSM's sale rate, else 0.5
+  guess    = sells / sqrt(p / median)                                 -- a taller spike sells less often
   chance   = (daysThatReachedP + 2 * guess) / (earlierScannedDays + 2)
+             -- TSM's market value under p: 5 more days against; up at p: chance = sells (the market moved)
   sold     = p * n * (1 - cut) - vendor
-  expected = chance * (sold - deposit) - postage
+  expected = chance * (sold - deposit * (1 - sells) / sells) - postage
   mail (route ah, "a long shot", no gain counted) when expected >= the threshold
 ```
 

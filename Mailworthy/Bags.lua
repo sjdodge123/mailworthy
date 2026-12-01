@@ -697,7 +697,11 @@ local function workings(item, settings)
     end
     if p and p.ah then
         local text = "AH " .. money(r.ahUnit or p.ah) .. " each"
-        if (r.scans or 1) > 1 then
+        if r.tsmCap then
+            -- TSM's market value is the price: never presented as the median (Codex review, 2026-11-30).
+            text = text .. string.format(" (TSM's market value; last scan %s%s)", money(p.ah),
+                (r.scans or 1) > 1 and string.format(", %d-day median %s", r.scans, money(r.tsmCap.was)) or "")
+        elseif (r.scans or 1) > 1 then
             text = text .. string.format(" (%d-day median; last scan %s)", r.scans, money(p.ah))
         elseif r.median then
             text = text .. string.format(" (last scan; %d-day median %s)", r.medianDays or 0, money(r.median))
@@ -718,9 +722,28 @@ local function workings(item, settings)
         if L.glut then text = text .. " (glut: floor price, deposit counted lost)" end
         parts[#parts + 1] = text
     end
+    -- TradeSkillMaster's numbers for the item (Prices.TSMSignals), and which of them the verdict used.
+    local tsm = p and type(p.tsm) == "table" and p.tsm or nil
+    if tsm then
+        local bits = {}
+        if tsm.market then
+            bits[#bits + 1] = "market value " .. money(tsm.market) .. ((r.tsmCap and " (caps the price)")
+                or (not tsm.current and (tsm.age and (" (" .. tsm.age .. " days old: not used)") or " (age unknown: not used)"))
+                or "")
+        end
+        if tsm.saleRate then
+            bits[#bits + 1] = string.format("%d%% of postings sell in the region", math.floor(tsm.saleRate * 100 + 0.5))
+        end
+        if tsm.ownRate then bits[#bits + 1] = string.format("yours %d%%", math.floor(tsm.ownRate * 100 + 0.5)) end
+        if tsm.soldPerDay then bits[#bits + 1] = string.format("%.1f sold a day", tsm.soldPerDay) end
+        if tsm.historical then bits[#bits + 1] = "60-day price " .. money(tsm.historical) end
+        if #bits > 0 then parts[#parts + 1] = "TSM: " .. table.concat(bits, ", ") end
+    end
     if r.ahNet then
         local deposit = money(r.deposit)
-        if r.depositCounted ~= r.deposit then deposit = deposit .. " counted " .. money(r.depositCounted) end
+        if r.depositCounted ~= r.deposit then
+            deposit = deposit .. " counted " .. money(r.depositCounted) .. (r.saleRate and " (by TSM's sale rate)" or "")
+        end
         parts[#parts + 1] = string.format("AH net %s (cut %d%%, deposit %s, postage %s)", money(r.ahNet),
             math.floor(settings.cut * 100 + 0.5), deposit, money(r.postage))
     end
@@ -729,10 +752,13 @@ local function workings(item, settings)
     if r.gain then parts[#parts + 1] = string.format("gain %s (needs %s)", money(r.gain), money(r.threshold)) end
     if r.longShot then
         local shot = r.longShot
-        parts[#parts + 1] = string.format("long shot: last scan %s each%s, sells %s (%d of %d earlier days reached it): "
+        parts[#parts + 1] = string.format("long shot: last scan %s each%s, sells %s (%d of %d earlier days reached it%s): "
             .. "gains %s if it does, a failed listing costs %s, expected %s (needs %s)", money(shot.last),
             shot.unit ~= shot.last and string.format(" counted as %s (%d listed)", money(shot.unit), shot.listed or 0) or "",
-            ns.Valuation.ChanceText(shot.chance), shot.seen, shot.of, money(shot.gain), money(shot.cost),
+            ns.Valuation.ChanceText(shot.chance), shot.seen, shot.of,
+            (shot.moved and "; TSM's market value did: the market moved")
+                or (shot.tsmDays and string.format("; TSM's market value didn't: counted as %d more", shot.tsmDays)) or "",
+            money(shot.gain), money(shot.cost),
             money(shot.expected), money(r.threshold))
     end
     if r.to then

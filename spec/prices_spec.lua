@@ -186,11 +186,16 @@ describe("prices", function()
             assert.equal("Auctionator", P.Source())
             assert.equal("Auctionator + TSM (whichever is fresher per item)", P.SourceText())
             values["DBMinBuyout i:2589"] = 9999
-            local p = P.Lookup(link)
+            local p = P.LookupPrice(link)
             assert.equal("Auctionator", p.source)
             assert.equal(40, p.ah, "Auctionator's day-old price, TSM's age unknown")
             assert.is_nil(p.over)
-            assert.same({}, calls, "TSM isn't asked when nothing it says could win")
+            assert.same({}, calls, "TSM isn't asked for a price when nothing it says could win")
+            -- operator, 2026-11-30 ("Every AH verdict"): its other numbers are asked for, and only those
+            p = P.Lookup(link)
+            assert.equal(40, p.ah, "the price is still Auctionator's")
+            for _, c in ipairs(calls) do assert.is_nil(c:find("^DBMinBuyout "), c) end
+            assert.is_true(#calls > 0)
         end)
 
         it("with both: TSM prices what Auctionator has no price for, or only one past the age limit", function()
@@ -316,7 +321,7 @@ describe("prices", function()
         it("prices an item by its TSM item string: the lower of DBMinBuyout and DBMarket", function()
             tsm()
             values["DBMinBuyout i:2589"], values["DBMarket i:2589"] = 45, 60
-            local p = P.Lookup(link)
+            local p = P.LookupPrice(link)
             assert.equal("TSM", p.source)
             assert.equal(45, p.ah)
             assert.equal(45, p.minBuyout)
@@ -382,13 +387,132 @@ describe("prices", function()
             local asked, answer = 0, false
             api.IsCustomPriceValid = function() asked = asked + 1 return answer end
             api.GetCustomPriceValue = function() return nil, "No value was returned" end -- no data
-            assert.is_true(P.Lookup(link).failed)
-            assert.is_true(P.Lookup(link).failed)
+            assert.is_true(P.LookupPrice(link).failed)
+            assert.is_true(P.LookupPrice(link).failed)
             assert.equal(4, asked, "a no is asked again (both sources, twice)")
             answer = true
-            assert.is_nil(P.Lookup(link).failed)
-            assert.is_nil(P.Lookup(link).failed)
+            assert.is_nil(P.LookupPrice(link).failed)
+            assert.is_nil(P.LookupPrice(link).failed)
             assert.equal(6, asked, "a yes is kept")
+        end)
+
+        -- operator, 2026-11-30: "can we build out the tsm data integrations so that our recommendations are
+        -- more accurate?" (pick: "Every AH verdict"). TSM's other numbers ride along with the price.
+        describe("its other numbers (Prices.TSMSignals)", function()
+            local function allValid(api)
+                api.IsCustomPriceValid = function() return true end
+            end
+
+            it("market value, 60-day price, sale rates and units sold a day, the rates asked for times 1000", function()
+                allValid(tsm())
+                values["DBMinBuyout i:2589"], values["DBMarket i:2589"] = 45, 60
+                values["DBHistorical i:2589"] = 52.4
+                values["DBRegionSaleRate*1000 i:2589"] = 125   -- TSM rounds a custom price to a whole number:
+                values["DBRegionSoldPerDay*1000 i:2589"] = 2400 -- a rate asked for as it is comes back 1 or nothing
+                values["SaleRate*1000 i:2589"] = 1200           -- more sold than posted: no more than all of them
+                local t = P.Lookup(link).tsm
+                assert.same({ market = 60, historical = 52, saleRate = 0.125, soldPerDay = 2.4, ownRate = 1, current = false },
+                    t, "TSM's age unknown: its market value is there, but not current")
+                local market = 0
+                for _, c in ipairs(calls) do
+                    if c == "DBMarket i:2589" then market = market + 1 end
+                end
+                assert.equal(1, market, "the market value its price already asked for isn't asked for again")
+                assert.equal("DBRegionSaleRate*1000", P.TSM_SIGNALS.saleRate)
+            end)
+
+            it("with Auctionator pricing the item too; current only while TSM's realm data is within the age limit", function()
+                allValid(tsm())
+                auctionator({})
+                values["DBMarket i:2589"], values["DBRegionSaleRate*1000 i:2589"] = 38, 800
+                local p = P.Lookup(link)
+                assert.equal("Auctionator", p.source)
+                assert.equal(40, p.ah)
+                assert.equal(38, p.tsm.market)
+                assert.equal(0.8, p.tsm.saleRate)
+                assert.is_false(p.tsm.current)
+                P.TSMAge = function() return 2 end
+                assert.is_true(P.Lookup(link).tsm.current)
+                assert.equal(2, P.Lookup(link).tsm.age)
+                P.TSMAge = function() return 9 end
+                assert.is_false(P.Lookup(link).tsm.current, "older than the 7-day limit")
+            end)
+
+            it("nothing known is no table; a source TSM doesn't have is asked once; a call that raises is no TSM at all", function()
+                local api = tsm() -- only DBMinBuyout, DBMarket and DBRecent are sources here
+                auctionator({})
+                assert.is_nil(P.Lookup(link).tsm)
+                assert.equal(5, #calls, "each of the five asked once")
+                assert.is_nil(P.Lookup(link).tsm)
+                assert.equal(6, #calls, "the four that aren't sources here aren't asked a second time: only DBMarket")
+                values["DBMarket i:2589"] = 38
+                assert.same({ market = 38, current = false }, P.Lookup(link).tsm)
+                api.GetCustomPriceValue = function() error("boom") end
+                local p = P.Lookup(link)
+                assert.is_nil(p.tsm, "as if TSM weren't installed")
+                assert.equal(40, p.ah, "Auctionator's price stands")
+            end)
+
+            -- Codex review, 2026-11-30: "a TSM call that fails counts as TSM not installed" held for the first
+            -- call only. A raise after TSM's price had won left that price standing, and a raise in the
+            -- validity check kept the numbers already read.
+            it("a raise on a later call drops everything of TSM's: Auctionator's own result stands", function()
+                local api = tsm()
+                allValid(api)
+                auctionator({})
+                P.TSMAge = function() return 0 end -- fresher than Auctionator's day-old scan: TSM's price wins
+                values["DBMinBuyout i:2589"], values["DBMarket i:2589"] = 20, 25
+                assert.equal("TSM", P.Lookup(link).source)
+                local get = api.GetCustomPriceValue
+                api.GetCustomPriceValue = function(source, itemString)
+                    if source == "DBRegionSaleRate*1000" then error("boom") end
+                    return get(source, itemString)
+                end
+                local p = P.Lookup(link)
+                assert.equal("Auctionator", p.source, "TSM's price doesn't stand either")
+                assert.equal(40, p.ah)
+                assert.is_nil(p.tsm)
+            end)
+
+            it("a raise in TSM's validity check drops the numbers already read", function()
+                local api = tsm()
+                auctionator({})
+                values["DBMarket i:2589"] = 20
+                api.IsCustomPriceValid = function() error("boom") end
+                local p = P.Lookup(link)
+                assert.equal(40, p.ah)
+                assert.is_nil(p.tsm, "the market value read before the raise isn't kept")
+                assert.same({ nil, true }, { P.TSMSignals(link) })
+            end)
+
+            it("a source TSM doesn't have is asked again a minute later (it may register one late)", function()
+                tsm()
+                auctionator({})
+                P.Lookup(link)
+                local n = #calls
+                P.Lookup(link)
+                assert.equal(n + 1, #calls, "within the minute: only DBMarket")
+                local t = _G.GetTime
+                _G.GetTime = function() return (t and t() or 0) + P.TSM_SIGNAL_RETRY + 1 end
+                P.Lookup(link)
+                _G.GetTime = t
+                assert.equal(n + 1 + 5, #calls, "a minute on: all five again")
+            end)
+
+            it("the switch tsmSignals off: never asked; the report says what TSM answers here", function()
+                allValid(tsm())
+                auctionator({})
+                values["DBMarket i:2589"] = 38
+                assert.equal(38, P.Lookup(link).tsm.market)
+                local report = table.concat(P.ReportLines(), "\n")
+                assert.truthy(report:find("TSM numbers (on): answered for DBMarket 1, DBHistorical 0, DBRegionSaleRate*1000 0, "
+                    .. "DBRegionSoldPerDay*1000 0, SaleRate*1000 0 of 1 item lookup(s) this session", 1, true), report)
+                ns.HandleSlash("feature tsmSignals off")
+                local before = #calls
+                assert.is_nil(P.Lookup(link).tsm)
+                assert.equal(before, #calls)
+                ns.HandleSlash("feature tsmSignals on")
+            end)
         end)
 
         it("prices the disenchant tables' materials, so a green gets a disenchant value with TSM alone", function()
