@@ -27,7 +27,8 @@ function UI.List() return win and win.entries or {} end
 --- A row's line as drawn (nil when the row is hidden), for specs.
 function UI.RowLine(i)
     local row = win and win.rows[i]
-    return row and row.text:IsShown() and row.text:GetText() or nil
+    if not (row and row.text:IsShown()) then return nil end
+    return row.text:GetText() .. "  " .. tostring(row.status:GetText())
 end
 function UI.Hint() return hint and hint:GetText() end
 
@@ -40,7 +41,7 @@ function UI.RowText(e, where)
         count = "|cffff8040not in your bags|r"
     end
     local pin = where and ns.Palette.Letters(where) or "|cffaaaaaaunpinned|r"
-    return (e.link or e.name) .. "  " .. pin .. "  " .. count
+    return (e.link or e.name) .. "  " .. pin .. "  " .. count, (e.link or e.name), pin .. "  " .. count
 end
 
 --- Pure: the line under the rows: how an item gets pinned (the window only unpins, and undoes).
@@ -110,15 +111,17 @@ function UI.Create()
             row.text:SetWidth(WIDTH - 56 - 100)
             row.text:SetJustifyH("LEFT")
             if type(row.text.SetWordWrap) == "function" then pcall(row.text.SetWordWrap, row.text, false) end
+            row.status = W.Label(w.frame, "GameFontHighlight") -- its own label: never the part that is cut
+            row.status:SetJustifyH("RIGHT")
             row.button = W.Button(w.frame, "Unpin", 90, function() press(row) end, "MailworthyPinsUnpin" .. i)
-            row.widgets = { row.text, row.button }
+            row.widgets = { row.text, row.status, row.button }
             return row
         end,
         list = UI.Entries,
         fillRow = function(row, e, y)
-            row.text:SetText(UI.RowText(e, e.kind and ns.Pins.Palette(e.itemID) or nil))
+            local _, name, status = UI.RowText(e, e.kind and ns.Pins.Palette(e.itemID) or nil)
             row.button:SetText(e.kind and "Unpin" or "Pin")
-            win.at(row.text, 28, y - 5)
+            W.NameAndStatus(win, row, name, status, y, 90)
             win.at(row.button, -24, y, "TOPRIGHT")
         end,
         below = function(w, y)

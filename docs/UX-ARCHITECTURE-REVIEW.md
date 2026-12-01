@@ -215,22 +215,22 @@ game. The rules this review turned into are in AGENTS.md "Windows and labels".
   and BH); "Settings: Keep my professions' materials" (now a switch per profession).
 - `/mw help`'s list of switches is built from the table (a hand-typed copy had lost `bagsButton`).
 
-### Mechanical, not built yet
+### Mechanical, second batch (built the same day; operator: "build the rest of the mechanical ux fixes")
 
-| # | What | Where |
+| # | What | Built as |
 |---|---|---|
-| M1 | Measure wrapped labels (`Widgets.TextHeight`) instead of guessed gaps: a binding's line onto its cap line, the vendor window's status onto Sell / Done, the Prices line onto the version line, a profession's note in Setup, the pin warning's text onto its buttons, idea and suggestion rows | RoutesUI, Vendor, SettingsUI, SetupUI, PinWarning, MailIdeas, MailSuggestions |
-| M2 | One "label, then buttons from the right edge" helper for the mail window's six hand-placed rows; its two right edges (616 and 620) become one | Mail*.lua |
-| M3 | The mail window on `Widgets.Pager` like every other list | MailRows |
-| M4 | One host button builder for the buttons under the mail, merchant and bank windows, sized to their text ("Mailworthy: sell V (12)" with a controller glyph crosses the art) | MailButton, Vendor, BankDock |
-| M5 | One segmented switch (`Widgets.Segments` on `Grow`) for the rows' switch, the dock's, Here / Alt / Off in Settings and Setup, and 2h / 8h / 24h | MailRows, BankDock, SettingsUI, SetupUI |
-| M6 | Locked items and Pinned items are one window twice; the status ("not in your bags") in its own label so the cut never eats it | LocksUI, PinsUI |
-| M7 | Part paid 150 wide ("Part paid: 1g 49s 37c" is cut at 120); the routing list's Guild rules toggle 140 like its twins; Setup's step tabs sized to their text | LedgerUI, RoutesUI, SetupUI |
-| M8 | One tag table: each tag's letters, colour, chip, legend word and one-line meaning in `Palette`, read by chips, legend, summary, Send-by-tag tips and tooltips (written again in eight places today) | Palette and its readers |
-| M9 | Other duplicates: why pins bank here (four renderings), three tooltip post-call installers, the setup blurb (five times, two wordings), Here / Alt / Off explained four times, the re-check words (twice), long shot and pin conflict (two sentence builders each: a mail-window row shows both) | several |
-| M10 | Controls that do nothing during a send look live (a binding's Skip once, the switch segments): grey them as Return to sender is | MailBindings, MailRows |
-| M11 | "L3" / "R3" typed beside drawn glyphs (an Xbox pad reads "[A] ... or L3"); three modifier-click hints with no controller twin (the vendor window's sub line, two pin texts) | SetupUI, Vendor, Pins, BankAlt |
-| M12 | Windows shown by hand miss "already open: the controller still moves to it": the summary, the guild view, the vendor window; the report box has no opener | BankAlt, RoutesUI, Vendor, Report |
+| M1 | Measure wrapped labels instead of guessed gaps | `Widgets.TextHeight` / `Under`: a binding's first line and its cap line (Mail routing), the vendor window's text and Sell / Done, the Prices line and the version line (Settings), a profession's note (Setup), the pin warning's text and its buttons, idea rows and suggestion rows (mail window). Not done: the smaller ones the review listed (Settings' bank alt line and hints, the guild view's lines, the ledger's first line, Setup's suggestion label and mouse lines) |
+| M2 | One "label, then buttons from the right edge" helper; one right edge | One edge: every button of the mail window ends 24 px from the border (some ended at 20), and the bottom row runs from 24 to 616. No helper: after the first batch each of those rows already places from its buttons' real widths |
+| M3 | The mail window on `Widgets.Pager` | Done; `MailWindow.shared.pages` stays the page each list is on |
+| M4 | One builder for the buttons under the mail, merchant and bank windows, sized to their text | `Widgets.FitHost` on all three (they keep their own creation: each has its own parent and anchor) |
+| M5 | One segmented switch for every switch | `Widgets.PlaceSegments` for the two that size to their labels (the mailbox rows', the bank dock's). Settings' and Setup's Here / Alt / Off and 2h / 8h / 24h are not cut at any font (the review's own measure) and look different on purpose today: changing them is D11 |
+| M6 | Locked items and Pinned items: the status in its own label | `Widgets.NameAndStatus` in both: the status keeps its width, the name takes the rest. The two files are still two |
+| M7 | Part paid, the routing list's Guild rules toggle, Setup's step tabs | Part paid and the tabs grow with their text; the toggle is 140 like its twins |
+| M8 | One tag table | A chip's words are in `Palette` beside its letters and colour (`Palette.CHIP`, `Palette.Chip`); the mailbox chips are built from it. Same words as before. The Send-by-tag labels, the scan's route names and the summary's row texts still have their own words: aligning those renames things (W5) |
+| M9 | Other duplicates | The re-check words once (`Bags.RECHECK_WORDS`: the vendor window and the bank dock each had the table), the Setup tooltip once (`SetupUI.TIP`). Not done: why pins bank here (four renderings), the three tooltip post-call installers, Here / Alt / Off explained four times, the long shot's and the pin conflict's two sentence builders |
+| M10 | Controls that do nothing during a send look live | A binding's Skip once and the rows' switch segments are greyed while a send runs |
+| M11 | Keys typed beside drawn glyphs; modifier clicks with no controller twin | Setup's controller lines draw L3 and R3; the vendor window's sub line, a vendor pin's chat line and the pin tooltip name the controller's press (`Pins.PressText`) |
+| M12 | Windows shown by hand | The bank alt summary and the guild view go through the Shell's `Show`; the copy box takes an opener (`Report.Show(text, heading, opener)`, `Bags.Scan(opener)`) and otherwise opens in the middle. The vendor window is a toggle (a second press closes it), so it had nothing to gain |
 
 ### Wording (the operator's pick)
 

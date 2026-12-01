@@ -59,14 +59,19 @@ function Report.Create()
     return reportFrame
 end
 
---- Show text in the copy box.
-function Report.Show(text, heading)
+--- Show text in the copy box. `opener`: the Mailworthy window whose button asked: the box opens beside
+--- it; without one it opens in the middle of the screen, never beside a window that has since closed
+--- (UX review M12); already open, it stays where it is.
+function Report.Show(text, heading, opener)
     if not reportFrame then Report.Create() end
     reportText = text
     reportHeading:SetText(heading or "Mailworthy report")
     reportBox:SetText(text)
+    local wasShown = reportFrame:IsShown()
+    if opener or not wasShown then ns.Widgets.PlaceBeside(reportFrame, opener) end
     reportFrame:Show()
     reportFrame:Raise()
+    if wasShown then ns.Nav.Raise(reportFrame) end
 end
 
 function Report.Text() return reportText end

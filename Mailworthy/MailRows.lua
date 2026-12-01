@@ -19,19 +19,20 @@ local P = ns.Palette
 
 -- The chips on the Mailing rows: { text, r, g, b }, each in its bag tag's colour with its letters
 -- (Palette.lua: the tag, the glow, the chip and the tooltip agree; operator, 2026-11-13).
-local function paletteChip(text, entry) return { text, entry.bg[1], entry.bg[2], entry.bg[3] } end
+-- Each tag's own chip comes from Palette (its words beside its letters and colour); the ones below it
+-- are this window's variations on a tag.
 UI.CHIPS = {
-    ah = paletteChip("AH auction", P.AH),
-    longshot = paletteChip("AH long shot", P.AH), -- the last scan far over the median (Valuation.LongShot)
-    de = paletteChip("DE disenchant", P.DE),
-    common = paletteChip("Common", P.COMMON),
-    bank = paletteChip("BA bank", P.BA), -- mailed to the bank alt to bank there
-    noprice = paletteChip("No price", P.NOPRICE), -- no auction price yet: the bank alt holds it (2026-11-08)
-    vendor = paletteChip("V vendor", P.V), -- a V item mailed because "Send: V" is on
-    friend = paletteChip("to a friend", P.F), -- the chip says "to <first name>", in F's colour
-    ["return"] = paletteChip("back to sender", P.R), -- the chip says "back to <first name>", in R's colour
-    payback = paletteChip("PB payback", P.R), -- a payback (Paybacks.lua): "PB back to <first name>", in R's colour
-    pinned = paletteChip("BA pinned", P.BA), -- a bank pin (Pins.lua) to the bank alt: its tag and glow's colour
+    ah = P.Chip(P.AH),
+    longshot = P.Chip(P.AH, "AH long shot"), -- the last scan far over the median (Valuation.LongShot)
+    de = P.Chip(P.DE),
+    common = P.Chip(P.COMMON),
+    bank = P.Chip(P.BA), -- mailed to the bank alt to bank there
+    noprice = P.Chip(P.NOPRICE), -- no auction price yet: the bank alt holds it (2026-11-08)
+    vendor = P.Chip(P.V), -- a V item mailed because "Send: V" is on
+    friend = P.Chip(P.F), -- the chip says "to <first name>", in F's colour
+    ["return"] = P.Chip(P.R), -- the chip says "back to <first name>", in R's colour
+    payback = P.Chip(P.R, "PB payback"), -- a payback (Paybacks.lua): "PB back to <first name>", in R's colour
+    pinned = P.Chip(P.BA, "BA pinned"), -- a bank pin (Pins.lua) to the bank alt: its tag and glow's colour
 }
 
 --- The chip for a result: a pinned item's own, else its route's.
@@ -420,6 +421,8 @@ local function fillSwitch(row, item)
             seg.width = W.Grow(seg.button, SEG_WIDTH[text] or SEG_OTHER)
             W.SetToggled(seg.button, state == (item.pickState or ns.Routes.MINE))
             seg.button:Show()
+            -- While a send runs a press does nothing (choose): greyed, not live-looking (UX review M10).
+            if ns.Mailer.Busy() then seg.button:Disable() else seg.button:Enable() end
             total = total + seg.width
         else
             seg.width = nil
@@ -431,13 +434,11 @@ end
 
 -- The shown segments side by side, the first one's left edge `x` from the row's `point` edge.
 local function placeSwitch(row, point, x)
+    local list = {}
     for _, seg in ipairs(row.segs or {}) do
-        if seg.width then
-            seg.button:ClearAllPoints()
-            seg.button:SetPoint("LEFT", row.button, point, x, 0)
-            x = x + seg.width
-        end
+        if seg.width then list[#list + 1] = { seg.button, seg.width } end
     end
+    W.PlaceSegments(list, row.button, point, x)
 end
 
 local function createMailRows()
@@ -507,18 +508,19 @@ end
 
 -- A list's pager: "<" and "2/5  >", each a button (QoL pass, 2026-11-09: two-way; forward-only
 -- before). Past the last page comes the first, before the first the last.
+-- Widgets.Pager, as every other list (UX review M3: this window kept a copy of it). S.pages stays the
+-- page each list is on (a lock, a pick and a fresh open set it); the pager turns it and draws it.
+local pagers = {}
 local function pageButton(name, list)
-    local function turn(by)
-        local rows = list == "mail" and UI.MAIL_ROWS or UI.STAY_ROWS
+    local p
+    p = W.Pager(S.frame, name, function()
         local items = S.result and S.result[list == "mail" and "mail" or "keep"] or {}
-        local count = math.max(1, math.ceil(#items / rows))
-        S.pages[list] = (S.pages[list] - 1 + by) % count + 1
+        S.pages[list] = p.Clamp(#items, list == "mail" and UI.MAIL_ROWS or UI.STAY_ROWS)
         UI.Refresh(true)
-    end
-    local b = W.Button(S.frame, "", 70, function() turn(1) end, name)
-    b:Hide()
-    W.PagerBack(S.frame, b, name .. "Back", function() turn(-1) end)
-    return b
+    end)
+    p.next:Hide()
+    pagers[list] = p
+    return p.next
 end
 
 --- At login: both lists, their headings and pagers.
@@ -598,13 +600,11 @@ local function fillStayRow(row, item)
 end
 
 local function pageLabel(button, list, rows)
-    local count = math.ceil(#list / rows)
-    if count <= 1 then
-        button:Hide()
-        return
-    end
-    button:SetText(string.format("%d/%d  >", math.min(S.pages[button == S.mailPage and "mail" or "stay"], count), count))
-    button:Show()
+    local key = button == S.mailPage and "mail" or "stay"
+    local p = pagers[key]
+    p.page = S.pages[key]
+    S.pages[key] = p.Clamp(#list, rows)
+    p.Update()
 end
 
 --- Is the "press an item to keep it in your bags" hint showing (specs)?

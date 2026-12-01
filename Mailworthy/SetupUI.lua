@@ -25,6 +25,8 @@ local UI = {}
 ns.SetupUI = UI
 
 UI.STEPS = { "alt", "professions", "routing", "controls", "done" }
+-- What the Setup buttons say it is (the mail window's and the bank dock's: one sentence, said once).
+UI.TIP = "Four steps: your bank alt, what you are leveling, your friends and guild, and the presses worth knowing."
 UI.STEP_TEXT = { alt = "1 Bank alt", professions = "2 Professions", routing = "3 Friends", controls = "4 Controls" }
 UI.CHOICES, UI.PROFESSIONS, UI.SUGGESTIONS = 5, 5, 3
 
@@ -239,7 +241,7 @@ local function fillProfessions(y)
             y = y - ROW
             r.note:SetText(UI.ProfessionNote(p))
             at(r.note, 28, y)
-            y = y - 30
+            y = W.Under(r.note, y, 30) -- First Aid's note with its nudge is three lines
         else
             r.label:Hide()
             r.note:Hide()
@@ -383,9 +385,11 @@ function UI.ControlsText(pad)
     local lines
     if pad then
         lines = {
-            "|cffffd100Keep an item in your bags (lock):|r " .. glyph(G.FACE_BOTTOM) .. " on its row, or L3 on it in a bag.",
+            "|cffffd100Keep an item in your bags (lock):|r " .. glyph(G.FACE_BOTTOM) .. " on its row, or "
+                .. glyph(G.STICK_LEFT_PRESS) .. " on it in a bag.",
             "|cffffd100Bank it here or on the alt:|r " .. glyph(G.FACE_LEFT) .. " on its row moves the Here | Alt switch.",
-            "|cffffd100Always bank an item (pin):|r R3 on it in a bag. Again: always vendor it.",
+            "|cffffd100Always bank an item (pin):|r " .. glyph(G.STICK_RIGHT_PRESS)
+                .. " on it in a bag. Again: always vendor it.",
             "|cffffd100Skip the bank alt this visit:|r Skip once, on its To: line.",
             "|cffffd100Everything else|r says what it does when the highlight is on it.",
         }
@@ -470,11 +474,20 @@ function UI.Create()
     frame = win.frame
     views = W.Views()
     local all = { "alt", "professions", "routing", "controls", "done" }
+    -- Each as wide as its text needs, one after another ("2 Professions" dropped to the small font
+    -- beside three tabs in the normal one, and was cut in a wider font).
+    local x = 24
     for i, s in ipairs({ "alt", "professions", "routing", "controls" }) do
-        local b = views.Add(all, W.Button(frame, UI.STEP_TEXT[s], 100, function() UI.SetStep(s) end, "MailworthySetupStep" .. i))
-        at(b, 24 + (i - 1) * 104, -44)
+        local b = views.Add(all, W.AutoGrow(W.Button(frame, UI.STEP_TEXT[s], 100, function() UI.SetStep(s) end,
+            "MailworthySetupStep" .. i)))
+        at(b, x, -44)
+        x = x + W.WidthOf(b, 100) + 4
         stepButtons[s] = b
     end
+    -- Tabs that grew past the window: the window gets wider with them (AGENTS: widen first; Codex review,
+    -- 2026-11-30: in a wide font "4 Controls" ended outside the 460 px frame).
+    UI.TabsWidth = x - 4 + 24
+    if UI.TabsWidth > WIDTH then frame:SetWidth(UI.TabsWidth) end
     for _, s in ipairs(all) do
         heads[s] = views.Add(s, W.Label(frame, "GameFontNormal"))
         heads[s]:SetText(HEAD[s][1])

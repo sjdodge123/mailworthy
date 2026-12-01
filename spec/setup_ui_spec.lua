@@ -33,6 +33,13 @@ describe("quick setup", function()
     end)
 
     describe("the way in", function()
+        -- Codex review, 2026-11-30: tabs that grow with their text could end outside the window. The window
+        -- takes the width they need, never less than its own.
+        it("the step tabs sit inside the window: one after another, the window as wide as they need", function()
+            assert.equal(460, ns.SetupUI.TabsWidth, "four tabs at their least, 4 apart, 24 each side")
+            assert.equal(24 + 3 * 104, rawget(_G.MailworthySetupStep4, "points").TOPLEFT[4])
+        end)
+
         it("the mail window's title bar has Setup; with nothing set up a notice points at it, once", function()
             mailbox()
             assert.is_true(_G.MailworthyMailSetup:IsShown(), "always there")

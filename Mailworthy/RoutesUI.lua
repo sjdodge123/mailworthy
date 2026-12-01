@@ -41,7 +41,7 @@ local GUILD_TOP = -138   -- the first rule row in the guild view
 local LIST_TOP = -72
 UI.TITLE = { routing = "Mail routing", guild = "Guild materials" }
 UI.SUB = "Where your mail goes, in order: your bindings, the guild's rules, then the bank alt."
-local GUILD_TEXT_WIDTH = WIDTH - 56 - 120 - 90 - 12 -- the list's guild line, left of its two buttons
+local GUILD_TEXT_WIDTH = WIDTH - 56 - 140 - 90 - 12 -- the list's guild line, left of its two buttons
 
 local W = ns.Widgets
 
@@ -203,14 +203,20 @@ local function createBindingRows()
     end, "MailworthyFriendsAdd")
 end
 
+-- Places a binding's row; returns the height its first line took past one line (0 where the client can't
+-- measure): a line on two ("... to Bob (you've received 12g 40s more from them)") landed on the cap line
+-- and its - / + (UX review M1).
 local function placeRow(row, y)
     at(row.text, 28, y - 4)
     at(row.remove, -24, y, "TOPRIGHT")
+    local extra = (y - 4 - 24) - W.Under(row.text, y - 4, 24)
+    y = y - extra
     at(row.cap, 28, y - 28)
     at(row.capDown, 252, y - 24)
     at(row.capUp, 282, y - 24)
     at(row.scope, -24, y - 24, "TOPRIGHT")
     at(row.gear, 24, y - 24 - GEAR_LINE)
+    return extra
 end
 
 -- "Guild rules: on / off" (or "Use guild rules"), in the guild view and on the list's guild line.
@@ -310,7 +316,7 @@ function UI.Create()
     guildLine = W.Label(frame, "GameFontHighlight")
     guildLine:SetWidth(GUILD_TEXT_WIDTH)
     guildLine:SetJustifyH("LEFT")
-    guildListToggle = W.Button(frame, "", 120, toggleGuildRules, "MailworthyFriendsListGuildRules")
+    guildListToggle = W.Button(frame, "", 140, toggleGuildRules, "MailworthyFriendsListGuildRules") -- 140, as its twins
     W.Tip(guildListToggle, nil, "Turn the guild's rules on or off for your materials: they apply after your own bindings.")
     guildButton = W.Button(frame, "Guild...", 90, function() UI.OpenGuild(true) end, "MailworthyFriendsGuild")
     W.Tip(guildButton, nil, "The guild's template and its rules; the guild master and officers edit it here.")
@@ -385,7 +391,6 @@ local function fillRows(list, top, kindOf, emptyText)
         row.kind, row.key = kind, key
         show(row.widgets, false)
         if r then
-            placeRow(row, y)
             if row.kind == "draft" then
                 local me = tostring(r.to):lower() == tostring(ns.PlayerName()):lower()
                 row.text:SetText(ns.Routes.What(r) .. " |cffffd100to " .. withMark(r.to) .. "|r"
@@ -413,7 +418,8 @@ local function fillRows(list, top, kindOf, emptyText)
                 row.gear:Show()
             end
             shown = shown + 1
-            y = y - BIND_ROW - (gear and GEAR_LINE or 0)
+            local extra = placeRow(row, y) -- once its text is set: a first line on two lines takes more
+            y = y - BIND_ROW - (gear and GEAR_LINE or 0) - extra
         end
     end
     if #list == 0 then
@@ -740,10 +746,8 @@ end
 --- The guild view (/mw guild, the settings' Guild button). `opener` as for UI.Show.
 function UI.ShowGuild(opener)
     if not frame then UI.Create() end
-    W.PlaceBeside(frame, opener)
-    UI.OpenGuild(false)
-    frame:Show()
-    frame:Raise()
+    -- Through the Shell's Show: already open, the controller's highlight still moves to it.
+    win.Show(opener, function() UI.OpenGuild(false) end)
 end
 
 function UI.Toggle()

@@ -197,6 +197,28 @@ function Widgets.Grow(b, min)
     return width
 end
 
+--- A button of ours under one of Blizzard's windows (the Mailworthy button at the mailbox, "Mailworthy:
+--- sell V (12)" at a merchant, "Mailworthy: bank (12)" at the bank: UIPanelButtonTemplate, created on
+--- UIParent, not by Widgets.Button): as wide as its text needs in its own font after every SetText,
+--- never under `least` (UX review M4: with a count and a controller glyph the text crossed the art).
+function Widgets.FitHost(b, least)
+    local function fit(self)
+        local fs = type(self.GetFontString) == "function" and self:GetFontString() or nil
+        local w = fs and textWidth(fs) or nil
+        self:SetWidth(math.max(least, w and (math.ceil(w) + 24) or least))
+    end
+    if type(hooksecurefunc) == "function" then pcall(hooksecurefunc, b, "SetText", fit) end
+    fit(b)
+    return b
+end
+
+--- The y under a label that may wrap: `y` less its drawn height and `gap`, never less than `least` (the
+--- gap the code guessed before: where the client can't measure, the layout is as it was).
+function Widgets.Under(fs, y, least, gap)
+    local h = Widgets.TextHeight(fs)
+    return y - math.max(least, h and (h + (gap or 4)) or least)
+end
+
 --- A label's height as drawn, wrapped lines and all (nil where the client can't measure): what sits under
 --- a label that may wrap is placed from this, not from a guessed gap.
 function Widgets.TextHeight(fs)
@@ -204,6 +226,39 @@ function Widgets.TextHeight(fs)
     local ok, h = pcall(fs.GetStringHeight, fs)
     h = ok and tonumber(h) or nil
     return h and h > 0 and math.ceil(h) or nil
+end
+
+--- A switch's segments side by side: each `{ button, width }` whose button shows is anchored by its LEFT
+--- to `anchor`'s `point`, the first `x` from it, the next where the one before ends. One placer for the
+--- mailbox rows' switch and the bank dock's (UX review M5). Returns the x past the last one.
+function Widgets.PlaceSegments(segments, anchor, point, x)
+    for _, seg in ipairs(segments) do
+        local button, width = seg[1], seg[2]
+        if button and width then
+            button:ClearAllPoints()
+            button:SetPoint("LEFT", anchor, point, x, 0)
+            x = x + width
+        end
+    end
+    return x
+end
+
+--- A list row's name and its status ("x9 in your bags", "not in your bags"): the status in its own
+--- label, right-aligned left of the row's button at its own width, the name on one line in what is left.
+--- One line holding both was cut from the right, and the cut ate the status: the reason the window
+--- exists (UX review M6). `row.text` and `row.status` are labels of `win.frame`.
+function Widgets.NameAndStatus(win, row, name, status, y, buttonWidth)
+    row.text:SetText(name)
+    row.status:SetText(status)
+    -- The name keeps 60 px: a status wider than what is left is the one that is cut, on one line, and the
+    -- two never overlap (Codex review, 2026-11-30).
+    local room = win.width - 28 - 24 - buttonWidth - 10 - 10
+    local statusWidth = math.min(Widgets.LabelWidth(row.status) or 150, math.max(1, room - 60))
+    row.status:SetWidth(statusWidth)
+    if type(row.status.SetWordWrap) == "function" then pcall(row.status.SetWordWrap, row.status, false) end
+    win.at(row.status, -24 - buttonWidth - 10, y - 5, "TOPRIGHT")
+    win.at(row.text, 28, y - 5)
+    row.text:SetWidth(room - statusWidth)
 end
 
 --- A label's own width on one line (nil where the client can't measure).

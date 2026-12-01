@@ -209,9 +209,7 @@ function Dock.Stacks(items)
 end
 
 -- The dock's words for Bags.StillThere's checks (the log shows them).
-local RECHECK = { looseLink = true, words = { gone = "the slot is empty", different = "a different item is there now",
-    count = "the stack changed", inUse = "in use", conjured = "conjured", ammo = "ammo for your ranged weapon",
-    locked = "locked", quest = "a quest needs it" } }
+local RECHECK = { looseLink = true, words = ns.Bags.RECHECK_WORDS }
 
 --- Is this stack still what was listed? (the bag slot re-read right before it moves.)
 function Dock.StillThere(stack)
@@ -398,20 +396,19 @@ local function createRow(i)
         if not row.item then return "" end
         return Dock.RowTip(row.item, row.kind, ns.Config.BankAlt())
     end)
-    local x = SEG_GAP
+    local placed = {}
     for j, state in ipairs({ ns.Routes.MINE, ns.Routes.ALT }) do
         local seg = W.Button(frame, j == 1 and "Here" or "Alt", SEG_MIN[j], function() choose(row.item, state) end,
             "MailworthyBankRow" .. i .. (j == 1 and "Here" or "Alt"))
         seg:SetHeight(20)
-        local width = W.Grow(seg, SEG_MIN[j])
-        seg:SetPoint("LEFT", b, "RIGHT", x, 0)
-        x = x + width
+        placed[j] = { seg, W.Grow(seg, SEG_MIN[j]) }
         seg:Hide()
         W.Tip(seg, nil, j == 1 and "Here: bank it on this character (BH). Remembered until you change it."
             or "Alt: mail it to your bank alt (BA) at the mailbox. Remembered until you change it.")
         row.segs[j] = seg
     end
     -- The row takes what the switch leaves: 16 px each side of the window, the switch at the right edge.
+    local x = W.PlaceSegments(placed, b, "RIGHT", SEG_GAP)
     local width = WIDTH - 32 - x
     b:SetWidth(width)
     row.name:SetWidth(width - 44)
@@ -450,8 +447,7 @@ function Dock.Create()
     local setupButton = W.Button(frame, "Setup", 64, function() ns.SetupUI.Toggle(frame) end, "MailworthyBankSetup")
     setupButton:SetPoint("TOPRIGHT", -40, -14)
     ns.Nav.Skip(setupButton) -- for the mouse; the controller: Settings > Bags and more > Quick setup...
-    W.Tip(setupButton, "Quick setup", "Four steps: your bank alt, what you are leveling, your friends and guild, and the"
-        .. " presses worth knowing.")
+    W.Tip(setupButton, "Quick setup", function() return ns.SetupUI.TIP end)
     frame:HookScript("OnHide", function() flip.Set(nil) end)
     -- The way in at the bank: created on UIParent, then parented (MailButton's reason).
     local bank = bankFrame()
@@ -459,6 +455,7 @@ function Dock.Create()
         button = CreateFrame("Button", "MailworthyBankButton", UIParent, "UIPanelButtonTemplate")
         button:SetParent(bank)
         button:SetSize(170, 22)
+        W.FitHost(button, 170)
         button:SetPoint("TOPLEFT", bank, "BOTTOMLEFT", 6, -3)
         buttonHost = bank
         button:SetScript("OnClick", function() Dock.Toggle("bank button") end)

@@ -106,7 +106,8 @@ function UI.Create()
             row.detail:SetJustifyH("LEFT")
             row.paid = W.Button(w.frame, "Mark paid", 100, function() markPaid(row) end, "MailworthyLedgerPaid" .. i)
             row.less = W.Button(w.frame, "-", 24, function() stepPart(row, -1) end, "MailworthyLedgerPartLess" .. i)
-            row.part = W.Button(w.frame, "Part paid", 120, function() partPaid(row) end, "MailworthyLedgerPart" .. i)
+            -- It grows with the amount ("Part paid: 1g 49s 37c" was cut at 120); "-" sits left of what it took.
+            row.part = W.AutoGrow(W.Button(w.frame, "Part paid", 120, function() partPaid(row) end, "MailworthyLedgerPart" .. i))
             row.more = W.Button(w.frame, "+", 24, function() stepPart(row, 1) end, "MailworthyLedgerPartMore" .. i)
             row.widgets = { row.text, row.detail, row.paid, row.less, row.part, row.more }
             return row
@@ -133,7 +134,9 @@ function UI.Create()
             win.at(row.paid, -24, y, "TOPRIGHT")
             win.at(row.more, -24, y - 24, "TOPRIGHT")
             win.at(row.part, -24 - 24 - 4, y - 24, "TOPRIGHT")
-            win.at(row.less, -24 - 24 - 4 - 120 - 4, y - 24, "TOPRIGHT")
+            local partWidth = W.WidthOf(row.part, 120)
+            win.at(row.less, -24 - 24 - 4 - partWidth - 4, y - 24, "TOPRIGHT")
+            row.detail:SetWidth(WIDTH - 56 - 196 - (partWidth - 120))
         end,
         -- The hint on its own line under the list (the bottom row holds Export, the pager and Done).
         below = function(w, y)

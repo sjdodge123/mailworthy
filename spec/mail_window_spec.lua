@@ -455,6 +455,42 @@ describe("mail window", function()
             assert.is_nil(ns.MailWindow.TooltipItem(), "closed with the window")
         end)
 
+        -- UX review M10: controls that do nothing during a send looked live.
+        it("while a send runs a binding's Skip once and a row's switch are greyed, and back after", function()
+            WowStub.setBag(0, 4, WowStub.item(2840, "Copper Bar", { count = 10, sell = 10, class = 7, subclass = 7 }))
+            prices[WowStub.link(2840, "Copper Bar")] = 900
+            ns.Routes.Add("Bob Surname", 164, { cap = 100000 })
+            _G.MailworthyMailButton:Click()
+            local seg = ns.MailWindow.PickFor(2840, ns.Routes.MINE)
+            assert.is_true(_G.MailworthyMailSkip1:IsEnabled())
+            assert.is_true(seg:IsEnabled())
+            _G.MailworthyMailSend:Click()
+            assert.is_true(ns.Mailer.Busy())
+            assert.is_false(_G.MailworthyMailSkip1:IsEnabled(), "Skip once does nothing mid-send: greyed")
+            for i = 1, ns.MailWindow.MAIL_ROWS do
+                local s = _G["MailworthyMailPick" .. i]
+                if s:IsShown() then assert.is_false(s:IsEnabled(), "segment on row " .. i) end
+            end
+            -- The run ends (one mail to the bank alt, one to Bob): the window redraws by itself and both are
+            -- live again (Codex review, 2026-11-30: the spec refreshed by hand and checked only one).
+            for _ = 1, 4 do
+                if not ns.Mailer.Busy() then break end
+                WowStub.runTimers()
+                ns.Fire("MAIL_SEND_SUCCESS")
+                WowStub.runTimers()
+            end
+            assert.is_false(ns.Mailer.Busy())
+            assert.is_true(_G.MailworthyMailSkip1:IsShown())
+            assert.is_true(_G.MailworthyMailSkip1:IsEnabled(), "Skip once is live again")
+            -- an item with a switch still in the bags: mail something else in, then check its segments
+            WowStub.setBag(0, 5, WowStub.item(2841, "Bronze Bar", { count = 10, sell = 10, class = 7, subclass = 7 }))
+            prices[WowStub.link(2841, "Bronze Bar")] = 900
+            ns.Fire("BAG_UPDATE_DELAYED")
+            local again = ns.MailWindow.PickFor(2841, ns.Routes.MINE)
+            assert.truthy(again, "a new item with a switch")
+            assert.is_true(again:IsEnabled(), "its segments are live")
+        end)
+
         it("while a send runs a press changes nothing, and the tooltip says so (Codex review)", function()
             local _, press = ns.MailWindow.TooltipLines({ result = { route = "ah" } }, false, false, "Roknua", true)
             assert.equal(ns.MailWindow.BUSY_LINE, press)

@@ -53,6 +53,12 @@ end
 Bags.RECHECKS = { "gone", "different", "count", "inUse", "bound", "noValue", "conjured", "ammo", "locked", "quest",
     "owed" }
 
+-- The words the vendor window and the bank dock share for Bags.StillThere's checks (UX review M9: each
+-- had its own copy of the same table).
+Bags.RECHECK_WORDS = { gone = "the slot is empty", different = "a different item is there now",
+    count = "the stack changed", inUse = "in use", conjured = "conjured", ammo = "ammo for your ranged weapon",
+    locked = "locked", quest = "a quest needs it" }
+
 --- Is this bag stack ({ bag, slot, itemID, link, count }) still exactly what was listed, and may it
 --- still go? Returns true, or false and the caller's words for the first check that failed.
 --- `how`:
@@ -914,14 +920,15 @@ function Bags.Report(result)
     return table.concat(lines, "\n")
 end
 
-function Bags.Scan()
+--- `opener`: the Mailworthy window whose button asked (the copy box opens beside it), or nil.
+function Bags.Scan(opener)
     local result = Bags.Evaluate()
     local t = result.totals
     ns.Log.Add("scan", "%d to mail (%d stacks, %d mails, gain %s), %d kept, prices %s", #result.mail, t.stacks,
         t.mails, money(t.gain), #result.keep, result.priced and tostring(result.source) or "none")
     ns.Print(string.format("would mail %d items (%d stacks, %d mail(s)), %s more than vendoring; keeps %d. Details in the window.",
         t.items, t.stacks, t.mails, money(t.gain), #result.keep))
-    ns.Report.Show(Bags.Report(result), "Mailworthy scan (sends nothing)")
+    ns.Report.Show(Bags.Report(result), "Mailworthy scan (sends nothing)", opener)
     return result
 end
 

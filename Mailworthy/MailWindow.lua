@@ -106,8 +106,7 @@ function UI.Create()
     -- and the top row's Up-to-Send shortcut (Codex review, 2026-11-29). The controller opens it from
     -- Settings > Bags and more > Quick setup..., or the first-time notice.
     ns.Nav.Skip(S.setupButton)
-    W.Tip(S.setupButton, "Quick setup", "Four steps: your bank alt, what you are leveling, your friends and guild, and the"
-        .. " presses worth knowing.")
+    W.Tip(S.setupButton, "Quick setup", function() return ns.SetupUI.TIP end)
     S.CreateTo()
     S.CreateBanners()
     S.CreateBindingsHead()
@@ -177,8 +176,8 @@ function UI.Layout(n)
         for i, row in ipairs(S.routeRows) do
             if i <= n.routes then
                 at(row.text, 28, y - 5)
-                at(row.skip, -102, y, "TOPRIGHT")
-                at(row.remove, -20, y, "TOPRIGHT")
+                at(row.skip, -106, y, "TOPRIGHT")
+                at(row.remove, -24, y, "TOPRIGHT")
                 y = y - S.ROUTE_ROW
             end
         end
@@ -215,10 +214,10 @@ function UI.Layout(n)
     local extra = S.TotalExtra() -- the total on two lines: the note and the buttons move down with it
     at(S.totalNote, 24, y - 24 - extra)
     y = y - 50 - extra
-    at(S.sendButton, 20, y)
-    at(S.settingsButton, 264, y)
-    at(S.returnButton, 382, y)
-    at(S.bagsButton, 554, y) -- last on the row: hidden (the controller UI, its switch off), it leaves no gap
+    at(S.sendButton, 24, y) -- from 24 to 616: the margins the rest of the window keeps
+    at(S.settingsButton, 268, y)
+    at(S.returnButton, 386, y)
+    at(S.bagsButton, 550, y) -- last on the row: hidden (the controller UI, its switch off), it leaves no gap
     if (n.legend or 0) > 0 then -- the footer under the buttons (Return to sender sits where it was)
         at(S.legend, -24, y - 28, "TOPRIGHT")
         y = y - 14 * n.legend - 10

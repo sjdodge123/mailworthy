@@ -44,6 +44,18 @@ describe("the pinned items window", function()
         assert.truthy(ns.PinsUI.RowLine(1):find(P.Letters(P.BH), 1, true), "this character banks its pins here: BH")
     end)
 
+    -- UX review M6 / M11: the status has its own label (the cut ate it), and the unpin line names both presses.
+    it("a row's status is its own label; a vendor pin's chat line names the controller's press too", function()
+        ns.HandleSlash("pins")
+        local line = ns.PinsUI.RowLine(1)
+        assert.truthy(line:find("in your bags", 1, true), line)
+        assert.truthy(ns.Pins.PressText():find("^Ctrl%+Alt%+click %(.+ on a controller%)$"), ns.Pins.PressText())
+        WowStub.setBag(0, 4, WowStub.item(4306, "Silk Cloth", { count = 5 }))
+        ns.Pins.Set(4306, WowStub.link(4306, "Silk Cloth"), ns.Pins.VENDOR, "spec")
+        local printed = table.concat(WowStub.printed, "\n")
+        assert.truthy(printed:find(ns.Pins.PressText() .. " again to unpin.", 1, true), printed)
+    end)
+
     it("Unpin removes a pin on an item that is not in the bags; the row stays with Pin, which puts it back", function()
         ns.HandleSlash("pins")
         _G.MailworthyPinsUnpin2:Click()
