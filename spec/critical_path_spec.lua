@@ -8,7 +8,8 @@
 -- contributions, nobody else's, never mail to the player's own characters; guildmates' shared counts
 -- change nothing mailed), without a bank alt or with it skipped for the visit, with
 -- Return to sender (on a main and on the bank alt itself), with a hunter's ammo (the type the equipped
--- bow fires stays, pinned or mailed by someone else), and on SavedVariables an older build
+-- bow fires stays, pinned or mailed by someone else), with a friend's first mail (Mailworthy's note, once; never
+-- to the bank alt), and on SavedVariables an older build
 -- left behind (an early alpha's, and v0.30.0's guild template with a full mail log). CI runs this
 -- file on its own before the rest, and a tag can't publish unless it passes.
 --
@@ -130,17 +131,32 @@ local function deliver(ns)
     error("the mailer never finished")
 end
 
+--- The bank alt (this file's, or the one a test picked), or one of this account's recorded characters.
+local function ownCharacter(name, bankAlt)
+    if name == BANK_ALT or name == bankAlt then return true end
+    for _, c in pairs(MailworthyDB.characters or {}) do
+        if type(c) == "table" and tostring(c.name):lower() == tostring(name):lower() then return true end
+    end
+    return false
+end
+
 --- The AGENTS.md safety rules, checked on every mail that went out, and the preview
 --- delivered in full: each previewed item went to its previewed recipient, nothing else went.
 local function assertSafeAndComplete(ns, preview, allowed)
     local sent, carried = WowStub.state.sent, WowStub.state.sentItems
     assert.is_true(#sent > 0, "nothing was mailed")
-    local got = {}
+    local got, mailedBefore = {}, {}
     for i, mail in ipairs(sent) do
         assert.is_true(allowed[mail.name] == true, "mail " .. i .. " went to " .. tostring(mail.name))
         assert.equal(0, mail.money, "mail " .. i .. " carried money")
         assert.equal(0, mail.cod, "mail " .. i .. " was COD")
-        assert.equal("", mail.body, "mail " .. i .. " has text: a letter the recipient has to delete")
+        -- No text (a letter the recipient has to delete), except Mailworthy's note in the first mail
+        -- it ever sends a player who isn't one of this account's (operator, 2026-12-01; FirstMail.lua).
+        local first = not ownCharacter(mail.name, ns.Config.BankAlt()) and not mailedBefore[mail.name:lower()]
+        local why = first and " is the first to " .. mail.name .. ": no note"
+            or " has text: a letter the recipient has to delete"
+        assert.equal(first and ns.FirstMail.NOTE or "", mail.body, "mail " .. i .. why)
+        mailedBefore[mail.name:lower()] = true
         assert.is_true(mail.count <= 12)
         for _, it in ipairs(carried[i]) do
             assert.is_nil(HARD_KEEPS[it.itemID], "mailed a hard keep: " .. tostring(HARD_KEEPS[it.itemID]))
@@ -569,6 +585,60 @@ describe("critical path: mailing", function()
         assert.equal("Send to Roknua, Bob", _G.MailworthyMailSend:GetText())
         _G.MailworthyMailSend:Click()
         deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true })
+    end)
+
+    -- FirstMail.lua (operator, 2026-12-01): the first mail Mailworthy ever sends a player who isn't one of
+    -- this account's carries its note; the bank alt's never does, nor the friend's next one. A first mail
+    -- the game refused leaves the friend off the list: the next one carries the note.
+    it("a first mail to a friend carries Mailworthy's note, once; the bank alt's never", function()
+        WowStub.setBag(2, 6, WowStub.item(10940, "Strange Dust", { count = 20, sell = 2, class = 7, subclass = 12 }))
+        prices[WowStub.link(10940, "Strange Dust")] = 3
+        ns.Routes.Add(BOB, ENCHANTING)
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns) -- every visit's, for the checks on every mail so far
+        _G.MailworthyMailSend:Click()
+        WowStub.runTimers() -- the bank alt's mails first, then Bob's: refuse Bob's
+        local function toBob() for _, m in ipairs(WowStub.state.sent) do if m.name == BOB then return m end end end
+        for _ = 1, 10 do
+            if toBob() then break end
+            ns.Fire("MAIL_SEND_SUCCESS")
+            WowStub.runTimers()
+        end
+        assert.equal(ns.FirstMail.NOTE, toBob().body, "the first mail to Bob carries the note")
+        ns.Fire("MAIL_FAILED")
+        assert.is_false(ns.FirstMail.Known(BOB), "a refused mail leaves Bob off the list")
+        for _, m in ipairs(WowStub.state.sent) do
+            if m.name == BANK_ALT then assert.equal("", m.body, "the bank alt's mail has text") end
+        end
+        -- The game refused it (gone from the stub's sent list) and gave the stack back: the next visit
+        -- sends it again, note included, then never again.
+        table.remove(WowStub.state.sent)
+        table.remove(WowStub.state.sentItems)
+        WowStub.setBag(2, 6, WowStub.item(10940, "Strange Dust", { count = 20, sell = 2, class = 7, subclass = 12 }))
+        ns.Fire("MAIL_CLOSED")
+        mailbox()
+        ns.MailWindow.Show("send")
+        for itemID, to in pairs(previewed(ns)) do preview[itemID] = to end
+        assert.equal(BOB, preview[10940])
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true })
+        assert.is_true(ns.FirstMail.Known(BOB))
+        local before = #WowStub.state.sent
+        WowStub.setBag(2, 6, WowStub.item(10940, "Strange Dust", { count = 20, sell = 2, class = 7, subclass = 12 }))
+        ns.Fire("MAIL_CLOSED")
+        mailbox()
+        ns.MailWindow.Show("send")
+        assert.equal(BOB, previewed(ns)[10940])
+        for itemID, to in pairs(previewed(ns)) do preview[itemID] = to end
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        local bob = WowStub.state.sent[#WowStub.state.sent]
+        assert.is_true(#WowStub.state.sent > before)
+        assert.equal(BOB, bob.name)
+        assert.equal("", bob.body, "Bob's second Mailworthy mail has text")
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true })
     end)
 

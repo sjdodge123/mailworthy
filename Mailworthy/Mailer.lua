@@ -404,11 +404,20 @@ local function sendMail(index)
     state.waiting = index
     ns.lastCommand = string.format("Mailworthy send %d/%d", index, #state.mails)
     -- No body (operator, 2026-11-11): a mail with text keeps a letter to take after its items,
-    -- so the recipient had to delete every one; with none it goes away once emptied.
+    -- so the recipient had to delete every one; with none it goes away once emptied. The one
+    -- exception: the first mail Mailworthy ever sends a player who isn't one of this account's
+    -- carries its note (FirstMail.lua; operator, 2026-12-01), one letter per player.
     local subject = Mailer.Subject(state.mails, index)
     mail.subject = subject
-    local ok, err = pcall(SendMail, mail.to, subject, "")
-    ns.Log.Add("mailer", "SendMail %q to %s with %d stacks: %s", subject, tostring(mail.to), n, ok and "called" or tostring(err))
+    local okBody, body = pcall(ns.FirstMail.Body, mail.to)
+    if not okBody or type(body) ~= "string" then
+        ns.Log.Add("mailer", "first mail note error: %s", tostring(body))
+        body = ""
+    end
+    mail.note = body ~= ""
+    local ok, err = pcall(SendMail, mail.to, subject, body)
+    ns.Log.Add("mailer", "SendMail %q to %s with %d stacks%s: %s", subject, tostring(mail.to), n,
+        mail.note and " and the first mail note" or "", ok and "called" or tostring(err))
     if not ok then return Mailer.Stop("SendMail failed: " .. tostring(err)) end
     setStatus("Sending mail %d of %d to %s...", index, #state.mails, tostring(mail.to))
     waitFor(index)
@@ -512,6 +521,13 @@ local function credit(mail)
     state.stacks = state.stacks + #mail.attached
     mail.sent = true
     record(mail)
+    -- On the list of players mailed (FirstMail.lua): no note in their next mail.
+    local okFirst, added = pcall(ns.FirstMail.Remember, mail.to)
+    if not okFirst then
+        ns.Log.Add("mailer", "first mail list error: %s", tostring(added))
+    elseif added then
+        ns.Log.Add("mailer", "first mail to %s: on the list now", tostring(mail.to))
+    end
     -- A guild template rule's mail (Contributions.lua): its rule, revision and stack units, or nil.
     local okTag, guild = pcall(ns.Contributions.Tag, mail)
     if not okTag then

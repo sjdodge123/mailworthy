@@ -118,6 +118,8 @@ function Report.Build()
             ns.Config.Flag("hidePinWarning") and "off" or "on", Report.ProfessionsText(ns.Config.ProfessionSwitches())),
         "bank here / alt saved on rows (this character): " .. ns.BankWhere.Describe(),
         "last send: " .. tostring(ns.Mailer.Status() or "none this session"),
+        string.format("first mail note: %s; players mailed (every realm): %d",
+            ns.Features.On("firstMailNote") and "on" or "off", ns.FirstMail.Count()),
     }
     for _, entry in pairs(MailworthyDB.characters) do lines[#lines + 1] = "known character: " .. ns.Characters.Describe(entry) end
     for _, l in ipairs(ns.Routes.ReportLines()) do lines[#lines + 1] = l end

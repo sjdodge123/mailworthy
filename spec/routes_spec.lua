@@ -601,7 +601,7 @@ describe("bindings", function()
             assert.equal(BOB, r[5003].to, "no disenchant value at all: sent anyway")
         end)
 
-        it("Send mails the bank alt's mail first, then the friend's, with its own subject and no body", function()
+        it("Send mails the bank alt's mail first, then the friend's, with its own subject; no body but the first note", function()
             ns.Routes.Add(BOB, ENCHANTING)
             local result = ns.Bags.Evaluate()
             local plan = ns.Mailer.Plan(result.mail, ns.Config.BankAlt())
@@ -623,8 +623,10 @@ describe("bindings", function()
             assert.equal("Mailworthy", sent[1].subject)
             assert.equal(BOB, sent[2].name)
             assert.equal("Mailworthy: Enchanting materials", sent[2].subject)
-            -- No body (operator, 2026-11-11): text leaves a letter the recipient must delete.
-            assert.equal("", sent[2].body)
+            -- No body (operator, 2026-11-11): text leaves a letter the recipient must delete. Bob's is the
+            -- first mail Mailworthy sends him: it carries its note (operator, 2026-12-01; FirstMail.lua).
+            assert.equal("", sent[1].body)
+            assert.equal(ns.FirstMail.NOTE, sent[2].body)
             assert.equal(0, sent[2].money)
             assert.equal("Sent 2 mail(s), 2 stacks, to Roknua Themicrulah and Bob Surname.", ns.Mailer.Status())
             assert.equal(BOB, MailworthyDB.mailed[10940].to)

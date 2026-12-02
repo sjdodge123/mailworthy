@@ -50,6 +50,7 @@ ns.Features = { DEFAULTS = {
     tsmAge = true, -- Prices.TSMDataTime: TSM's realm data age, read from its AppHelper (fresher source per item)
     tsmSignals = true, -- Prices.TSMSignals: TSM's market value and sale rate in every auction verdict
     paybacks = true, -- Paybacks.lua: the needs note, payback ideas and the payback pick
+    firstMailNote = true, -- FirstMail.lua: Mailworthy's note in the first mail to a player (not an own character)
 } }
 
 function ns.Features.Describe()

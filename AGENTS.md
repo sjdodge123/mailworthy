@@ -36,7 +36,10 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   character whispers with a counted mail's values tells only that player's character its level, class, bag
   sizes and the ammo its ranged weapon fires, and its **gear note** (2026-11-22) what its main hand and ranged
   weapon are, its quiver's size and which gear slots are empty; nothing else (Settings > Tell crafters, on by
-  default). Never attach money. Never send a mail whose postage would leave the character
+  default). Never attach money. A mail has no text, except Mailworthy's note in the first mail a run ever
+  sends a player who isn't one of this account's characters or the bank alt (`FirstMail.lua`; operator, 2026-12-01:
+  "for the first time we ever send mail to someone (not an alt) we should add a message that this postage was
+  automatically delivered via mailworthy"): nothing else is ever written in it. Never send a mail whose postage would leave the character
   with less than 5s (`Mailer.RESERVE`; operator, 2026-11-14: "you should always have a reserve
   of 5s before mailworthy will auto send"): Send stays greyed out, and a run stops before the
   mail that would.
@@ -240,7 +243,8 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
 `spec/critical_path_spec.lua` is the shipping gate: a mailbox visit with a realistic
 bag, by mouse and by controller, with and without Auctionator, with a binding, with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
-left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a hunter's
+left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
+leaves it for the next), with a hunter's
 ammo, with a guild
 template (on and off), with Return to sender (on a main and on the bank alt), with the 5s
 money reserve (before Send and mid-run), with no realm name from the game (`Characters.Realm`: the
