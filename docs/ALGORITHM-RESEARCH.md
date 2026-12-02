@@ -513,7 +513,10 @@ classes". Picks on `media/vendor-dock-prototype.html` (operator, 2026-12-02: "al
 - **5A**: on a character of that class they stay (me first), as a rogue's lockboxes do; the row's pick and a
   bank pin still move them.
 - **6A**: every Classic class reagent, the vendor-bought ones too, not only the three that drop (Fish Oil,
-  Shiny Fish Scales, Light Feather).
+  Shiny Fish Scales, Light Feather). The prototype's table listed the vials (Empty, Leaded, Crystal) under
+  the rogue; they were taken off after the Codex review: Alchemy uses them too, and a rogue binding took an
+  alchemist's vials past "me first" (Alchemy's own keep table doesn't list vendor-bought vials). My call, not
+  the operator's: they follow the normal rule as before.
 
 What it rests on: the list is read in a source, each item ID checked against Wowhead Classic (2026-12-02;
 names only, not checked against Forever's item data). That the game has no call naming another class's

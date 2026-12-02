@@ -155,7 +155,7 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   while the game doesn't say whether it is locked. On a rogue or a mage itself they stay like its professions'
   materials ("Yes, they stay"; me first: the row's pick and a bank pin still move them). A class's
   **reagents** (`ClassSkills.REAGENTS`, Classic's by item ID: a shaman's Fish Oil and Ankh, a mage's and a
-  priest's Light Feather, a druid's seeds, a rogue's poison reagents and vials, ...) go the same way (operator,
+  priest's Light Feather, a druid's seeds, a rogue's poison reagents, ...; not the vials, which Alchemy uses too) go the same way (operator,
   2026-12-02: "fish oil (shaman reagent) isnt being routed", "this type of reagent routing should be applied
   to all classes"; picks 4A, 5A, 6A on `media/vendor-dock-prototype.html`): a binding for that class takes
   them whatever their price, under the cap when there is a price; a character of that class keeps its own

@@ -65,7 +65,9 @@ ClassSkills.LOCKBOXES = {
 -- takes them like its class skill's items: whatever their price, under its cap (4A); on a character of that
 -- class they stay (5A); the vendor-bought ones are listed too (6A). Soul Shards are soulbound (a hard keep
 -- already); a hunter's ammo has its own rule (Ammo.lua); a warrior has none. Light Feather is a mage's and
--- a priest's: the first binding (Routes.Before) takes it, as with any item two bindings match.
+-- a priest's: the first binding (Routes.Before) takes it, as with any item two bindings match. Not the vials
+-- (Empty, Leaded, Crystal) a rogue's poisons use: Alchemy uses them as much, and a rogue binding took an
+-- alchemist's vials past "me first" (Codex review, 2026-12-02); they follow the normal rule as before.
 -- itemID -> { class token = the spell that uses it up } (the keep's reason: "your Water Walking needs it").
 ClassSkills.REAGENTS = {
     [17058] = { SHAMAN = "Water Walking" }, -- Fish Oil
@@ -92,9 +94,6 @@ ClassSkills.REAGENTS = {
     [5173] = { ROGUE = "Poisons" }, -- Deathweed
     [8923] = { ROGUE = "Poisons" }, -- Essence of Agony
     [8924] = { ROGUE = "Poisons" }, -- Dust of Deterioration
-    [3371] = { ROGUE = "Poisons" }, -- Empty Vial
-    [3372] = { ROGUE = "Poisons" }, -- Leaded Vial
-    [8925] = { ROGUE = "Poisons" }, -- Crystal Vial
     [5565] = { WARLOCK = "Inferno" }, -- Infernal Stone
     [16583] = { WARLOCK = "Ritual of Doom" }, -- Demonic Figurine
 }

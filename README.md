@@ -227,7 +227,7 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   row's button still sends one to a friend, and a bank pin to the bank alt.
 - **Class reagents to their class:** a class binding also takes that class's reagents (a shaman's
   Fish Oil, Shiny Fish Scales and Ankh; a mage's or a priest's Light Feather; a druid's seeds and
-  berries; a rogue's poison reagents and vials; a priest's candles, a paladin's symbols, a mage's
+  berries; a rogue's poison reagents (not vials, which alchemists use too); a priest's candles, a paladin's symbols, a mage's
   powder and runes, a warlock's stone and figurine), whatever their price, like lockboxes. On a
   character of that class they stay in the bags ("your Water Walking needs it").
 - **Guild template** (`/mw guild`, or **Mail routing...** in Mailworthy settings, then **Guild...**; **Guild rules: on / off**

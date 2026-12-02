@@ -437,6 +437,9 @@ describe("class skills: class reagents", function()
         assert.equal("Levitate", C.ReagentSpell(FEATHER, "PRIEST"))
         assert.is_true(C.IsReagent("17058", "SHAMAN"), "an ID as a string too")
         assert.is_false(C.IsReagent(ORE, "SHAMAN"))
+        for _, vial in ipairs({ 3371, 3372, 8925 }) do
+            assert.is_false(C.IsReagent(vial, "ROGUE"), "vials: Alchemy uses them too (Codex review)")
+        end
         assert.is_false(C.IsReagent(FISH_OIL, nil))
         local r = C.Reagent(FISH_OIL, "SHAMAN")
         assert.equal("SHAMAN", r.class)
