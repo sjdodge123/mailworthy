@@ -51,6 +51,9 @@ local P = ns.Palette
 local WIDTH, ROW = 580, 30
 local SEG_MIN = { 44, 44 } -- Sell, Keep: the least each takes, and its width where the client can't measure
 local SEG_GAP = 6          -- between a row and its switch
+local PRICE_LEAST = 90     -- the price column: the least it takes (it grows with the widest price shown)
+local NAME_LEAST = 220     -- the item's name and reason: the least they keep; past it the dock gets wider
+local rowWidth             -- a row's width at WIDTH (the switch's room taken off)
 local button, win, frame, pager
 local rows = {}
 local sellHead, keptHead, emptyLabel, heldLabel, totalLabel, statusLabel, sellButton, doneButton
@@ -61,6 +64,8 @@ local listed = { sell = {}, kept = {} } -- the items the dock lists: what Vendor
 local kept = {}         -- itemID -> true: kept (locked) from this dock since the merchant opened
 local status            -- { text, warn }: the line after a run
 local heldForReturn = 0 -- V stacks left off the list: another player mailed them here
+local asked             -- the stacks Vendor all's question named (Codex review, 2026-12-02: a refresh while it
+                        -- asked changed the list, and the second press sold more than the question said)
 
 local function money(c) return ns.Valuation.Money(c) end
 
@@ -151,6 +156,13 @@ function Vendor.StacksOf(items)
         return a.slot < b.slot
     end)
     return stacks
+end
+
+--- Pure: a list of stacks as one string (bag, slot, item, count each): two lists sell the same only when equal.
+function Vendor.Signature(stacks)
+    local parts = {}
+    for i, st in ipairs(stacks or {}) do parts[i] = table.concat({ st.bag, st.slot, st.itemID, st.count }, ":") end
+    return table.concat(parts, ",")
 end
 
 --- Every bag stack the dock would sell, in bag order (Vendor.StacksOf of Vendor.Items' `sell`).
@@ -357,10 +369,10 @@ local function createRow(i)
     end
     -- The row takes what the switch leaves: 16 px each side of the window, the switch at the right edge.
     local x = W.PlaceSegments(placed, b, "RIGHT", SEG_GAP)
-    local width = WIDTH - 32 - x
-    b:SetWidth(width)
-    row.name:SetWidth(width - 44 - 90)
-    row.why:SetWidth(width - 44 - 90)
+    rowWidth = WIDTH - 32 - x
+    b:SetWidth(rowWidth)
+    row.name:SetWidth(rowWidth - 44 - PRICE_LEAST)
+    row.why:SetWidth(rowWidth - 44 - PRICE_LEAST)
     b:Hide()
     rows[i] = row
 end
@@ -387,11 +399,17 @@ function Vendor.Create()
     pager = W.Pager(frame, "MailworthyVendorPage", function() Vendor.Refresh() end)
     -- Vendor all (pick 2A): one press sells every listed stack; a run that would push stacks out of the
     -- Buyback tab asks once first.
+    -- The second press sells what the question named (`asked`), never a list that changed since; a
+    -- refresh that changes the list takes the question back (Vendor.Refresh).
     sellButton = W.ConfirmButton(frame, "", nil, 260, function()
-        if #listed.sell > 0 then Vendor.Sell(Vendor.StacksOf(listed.sell)) end
+        local stacks = asked or Vendor.StacksOf(listed.sell)
+        asked = nil
+        if #stacks > 0 then Vendor.Sell(stacks) end
     end, "MailworthyVendorSell", function(self)
-        self:SetText(Vendor.ConfirmText(stackCount(listed.sell)))
+        asked = Vendor.StacksOf(listed.sell)
+        self:SetText(Vendor.ConfirmText(#asked))
     end, function()
+        asked = nil
         return Vendor.PastBuyback(stackCount(listed.sell), Vendor.Buyback()) > 0
     end)
     W.Tip(sellButton, "Vendor all", "Sells every stack listed under To sell, one after another. Each is checked"
@@ -450,12 +468,36 @@ local function fillRow(row, item, kind)
     row.name:SetText(ns.MailWindow.ItemText(item.link, item.count, item.stacks))
     row.why:SetText(P.Hex(kind == "kept" and { 0.6, 0.6, 0.6 } or P.V.fg) .. Vendor.WhyText(item, kind) .. "|r")
     row.price:SetText(money((item.vendor or 0) * (item.count or 1)))
+    local priceWidth = W.LabelWidth(row.price)
     for j, seg in ipairs(row.segs) do
         W.SetToggled(seg, (j == 2) == (kind == "kept"))
         seg:Show()
         if selling then seg:Disable() else seg:Enable() end
     end
     row.button:Show()
+    return priceWidth
+end
+
+-- The price column as wide as the widest price shown, the name and reason the rest of the row; when they
+-- would keep less than NAME_LEAST, the dock gets wider (AGENTS "Windows and labels": a price never runs into
+-- the name; Codex review, 2026-12-02).
+--- Pure: the price column's width for the widest price shown (`priceWidth`, nil where the client can't
+--- measure), and how much wider than WIDTH the dock gets so the name and reason keep NAME_LEAST, for rows of
+--- `width` at WIDTH.
+function Vendor.Columns(width, priceWidth)
+    local price = math.max(PRICE_LEAST, (priceWidth or 0) + 8)
+    return price, math.max(0, NAME_LEAST - (width - 44 - price))
+end
+
+local function fitColumns(priceWidth)
+    local price, extra = Vendor.Columns(rowWidth, priceWidth)
+    frame:SetWidth(WIDTH + extra)
+    for _, row in ipairs(rows) do
+        row.button:SetWidth(rowWidth + extra)
+        row.name:SetWidth(rowWidth + extra - 44 - price)
+        row.why:SetWidth(rowWidth + extra - 44 - price)
+    end
+    return extra
 end
 
 function Vendor.Refresh()
@@ -485,7 +527,7 @@ function Vendor.Refresh()
     else
         emptyLabel:Hide()
     end
-    local keptShown = false
+    local keptShown, widest = false, 0
     for i, row in ipairs(rows) do
         local entry = all[first + i]
         if entry then
@@ -496,7 +538,7 @@ function Vendor.Refresh()
                 keptHead:Show()
                 y = y - 20
             end
-            fillRow(row, entry.item, entry.kind)
+            widest = math.max(widest, fillRow(row, entry.item, entry.kind) or 0)
             win.at(row.button, 16, y)
             y = y - ROW
         else
@@ -505,6 +547,7 @@ function Vendor.Refresh()
             for _, seg in ipairs(row.segs) do seg:Hide() end
         end
     end
+    fitColumns(widest)
     y = y - 6
     if pager.Update() then
         win.at(pager.next, -24, y, "TOPRIGHT")
@@ -537,6 +580,11 @@ function Vendor.Refresh()
         y = W.Under(statusLabel, y, 16, 6)
     else
         statusLabel:Hide()
+    end
+    -- The list changed while Vendor all asked (a stack looted, sold, kept): the question is taken back.
+    if asked and W.Armed(sellButton) and Vendor.Signature(asked) ~= Vendor.Signature(Vendor.StacksOf(listed.sell)) then
+        W.Disarm(sellButton)
+        asked = nil
     end
     W.SetConfirmText(sellButton, Vendor.AllText(nStacks, total, selling, Vendor.AtMerchant()))
     win.at(sellButton, 24, y)
@@ -578,7 +626,15 @@ function Vendor.Toggle(source)
     show(source)
 end
 
-ns.On("PLAYER_LOGIN", function() Vendor.Create() end)
+ns.On("PLAYER_LOGIN", function()
+    Vendor.Create()
+    -- A lock toggled anywhere (Alt+click, L3, the Locks window): an item kept here and unlocked elsewhere
+    -- goes back on the list, one locked elsewhere leaves it (Codex review, 2026-12-02).
+    ns.Locks.OnChanged(function(itemID, locked)
+        if not locked and itemID then kept[itemID] = nil end
+        if frame and frame:IsShown() and not selling then Vendor.Refresh() end
+    end)
+end)
 ns.On("MERCHANT_SHOW", function()
     open = true
     kept = {}
