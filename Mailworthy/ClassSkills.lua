@@ -57,6 +57,67 @@ ClassSkills.LOCKBOXES = {
     [13918] = "Reinforced Locked Chest",
 }
 
+-- Classic's class reagents (operator, 2026-12-02: "i just set up shaman item routing to a player and fish oil
+-- (shaman reagent) isnt being routed", "this type of reagent routing should be applied to all classes"; picks
+-- 4A, 5A, 6A on media/vendor-dock-prototype.html): what a class's own spells use up. Anyone can carry them, so
+-- their tooltip has no "Classes:" line (Classes.lua) and the game has no call that names another class's
+-- reagents: they are known by item ID, each checked against Wowhead Classic (2026-12-02). A class binding
+-- takes them like its class skill's items: whatever their price, under its cap (4A); on a character of that
+-- class they stay (5A); the vendor-bought ones are listed too (6A). Soul Shards are soulbound (a hard keep
+-- already); a hunter's ammo has its own rule (Ammo.lua); a warrior has none. Light Feather is a mage's and
+-- a priest's: the first binding (Routes.Before) takes it, as with any item two bindings match. Not the vials
+-- (Empty, Leaded, Crystal) a rogue's poisons use: Alchemy uses them as much, and a rogue binding took an
+-- alchemist's vials past "me first" (Codex review, 2026-12-02); they follow the normal rule as before.
+-- itemID -> { class token = the spell that uses it up } (the keep's reason: "your Water Walking needs it").
+ClassSkills.REAGENTS = {
+    [17058] = { SHAMAN = "Water Walking" }, -- Fish Oil
+    [17057] = { SHAMAN = "Water Breathing" }, -- Shiny Fish Scales
+    [17030] = { SHAMAN = "Reincarnation" }, -- Ankh
+    [17056] = { MAGE = "Slow Fall", PRIEST = "Levitate" }, -- Light Feather
+    [17020] = { MAGE = "Arcane Brilliance" }, -- Arcane Powder
+    [17031] = { MAGE = "Teleport" }, -- Rune of Teleportation
+    [17032] = { MAGE = "Portal" }, -- Rune of Portals
+    [17028] = { PRIEST = "Prayer of Fortitude" }, -- Holy Candle
+    [17029] = { PRIEST = "Prayer of Fortitude" }, -- Sacred Candle
+    [17033] = { PALADIN = "Divine Intervention" }, -- Symbol of Divinity
+    [21177] = { PALADIN = "Greater Blessings" }, -- Symbol of Kings
+    [17021] = { DRUID = "Gift of the Wild" }, -- Wild Berries
+    [17026] = { DRUID = "Gift of the Wild" }, -- Wild Thornroot
+    [17034] = { DRUID = "Rebirth" }, -- Maple Seed
+    [17035] = { DRUID = "Rebirth" }, -- Stranglethorn Seed
+    [17036] = { DRUID = "Rebirth" }, -- Ashwood Seed
+    [17037] = { DRUID = "Rebirth" }, -- Hornbeam Seed
+    [17038] = { DRUID = "Rebirth" }, -- Ironwood Seed
+    [5140] = { ROGUE = "Vanish" }, -- Flash Powder
+    [2928] = { ROGUE = "Poisons" }, -- Dust of Decay
+    [2930] = { ROGUE = "Poisons" }, -- Essence of Pain
+    [5173] = { ROGUE = "Poisons" }, -- Deathweed
+    [8923] = { ROGUE = "Poisons" }, -- Essence of Agony
+    [8924] = { ROGUE = "Poisons" }, -- Dust of Deterioration
+    [5565] = { WARLOCK = "Inferno" }, -- Infernal Stone
+    [16583] = { WARLOCK = "Ritual of Doom" }, -- Demonic Figurine
+}
+
+--- Pure: the spell of `class`'s that uses this item up ("Water Walking"), or nil when it isn't one of
+--- that class's reagents (by item ID: no item data needed).
+function ClassSkills.ReagentSpell(itemID, class)
+    local set = ClassSkills.REAGENTS[tonumber(itemID) or -1]
+    return set ~= nil and class ~= nil and set[class] or nil
+end
+
+--- Pure: is this item one of `class`'s reagents?
+function ClassSkills.IsReagent(itemID, class)
+    return ClassSkills.ReagentSpell(itemID, class) ~= nil
+end
+
+--- Pure: what a class binding takes as its reagents, as a class skill's entry is shaped
+--- ({ class, name, items }: "Shaman reagents go to Bob"), or nil when `itemID` isn't one of `class`'s.
+function ClassSkills.Reagent(itemID, class)
+    if not ClassSkills.IsReagent(itemID, class) then return nil end
+    local name = ns.Classes.Name(class) or tostring(class)
+    return { class = class, name = name .. " reagents", items = name .. " reagents", reagent = true }
+end
+
 -- itemID -> a skill id (the tooltip names it) / false (it doesn't, and the item's data was loaded)
 local cache = {}
 
@@ -199,9 +260,18 @@ function ClassSkills.OfClass(class)
     return list
 end
 
---- Pure: what a class binding takes beside the class-only items ("lockboxes" for "ROGUE"), or nil.
+--- Pure: does `class` have any reagents in ClassSkills.REAGENTS?
+function ClassSkills.HasReagents(class)
+    for _, set in pairs(ClassSkills.REAGENTS) do
+        if class ~= nil and set[class] then return true end
+    end
+    return false
+end
+
+--- Pure: what a class binding takes beside the class-only items ("reagents, lockboxes" for "ROGUE"), or nil.
 function ClassSkills.ItemsText(class)
     local parts = {}
+    if ClassSkills.HasReagents(class) then parts[#parts + 1] = "reagents" end
     for _, id in ipairs(ClassSkills.OfClass(class)) do parts[#parts + 1] = ClassSkills.SKILLS[id].items end
     return #parts > 0 and table.concat(parts, ", ") or nil
 end

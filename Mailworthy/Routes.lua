@@ -186,9 +186,13 @@ end
 --- anything else. Whatever its price, under the cap when there is one (operator: "Like profession
 --- mats"): Routes.Takers skips the class binding's price rule for it. On a rogue or a mage itself the
 --- item stays first (Valuation: `neededBy`), as a profession's material does.
+--- A class's reagents too (ClassSkills.REAGENTS: a shaman's Fish Oil; operator, 2026-12-02, picks 4A
+--- and 5A): the same way, by item ID.
 function Routes.SkillItem(route, item)
-    local skill = route.class and item.classSkill and ns.ClassSkills.SKILLS[item.classSkill] or nil
-    return skill and skill.class == route.class and skill or nil
+    if not route.class then return nil end
+    local skill = item.classSkill and ns.ClassSkills.SKILLS[item.classSkill] or nil
+    if skill and skill.class == route.class then return skill end
+    return ns.ClassSkills.Reagent(item.itemID, route.class)
 end
 
 --- Pure: the item is one of the binding's profession's primary materials: a trade good of its

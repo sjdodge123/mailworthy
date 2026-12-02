@@ -234,8 +234,11 @@ function Bags.ProfessionKeep(link, itemID)
     if profession then return profession end
     local id = ns.ClassSkills.Of(itemID)
     local skill = ns.ClassSkills.SKILLS[id or ""]
+    local mine = ns.Classes.Mine()
+    local spell = ns.ClassSkills.ReagentSpell(itemID, mine)
+    if spell then return spell end
     if not skill or ns.Valuation.ProfessionMode(s, id) == "off" then return nil end
-    return skill.class == ns.Classes.Mine() and skill.name or nil
+    return skill.class == mine and skill.name or nil
 end
 
 --- The one settings builder for a scan (Bags.Evaluate), and for what reads the same settings (the
@@ -401,6 +404,9 @@ local function gatherFacts(item, ctx)
             item.ownSkill, item.ownSkillKey = ns.ClassSkills.SKILLS[skill].name, skill
         end
     end
+    -- One of this character's class's reagents (ClassSkills.REAGENTS, by item ID; operator, 2026-12-02,
+    -- pick 5A: "a shaman keeps its Fish Oil"): it stays like a class skill's item (Valuation).
+    item.ownReagent = ns.ClassSkills.ReagentSpell(item.itemID, ctx.mine)
     item.questFor = ns.Quests.For(item.link)
     item.conjured = ns.Conjured.Is(item.itemID)
     item.classID, item.subclassID = ns.Prices.ClassID(item.link)
