@@ -1,7 +1,9 @@
--- Selling the V items at a vendor (Vendor.lua): the button under the merchant window lists what
--- the bag tags call V, and Sell sells exactly that list, 12 stacks a press (the buyback list's
--- size), after re-reading each slot. Nothing else is ever sold: no hard keep, nothing the
--- auction house or disenchanting pays more for, nothing without a V verdict.
+-- Selling the V items at a vendor (Vendor.lua): the vendor dock beside the merchant (operator, 2026-12-02:
+-- "similar to the bank dock i want a vendor dock that has a vendor all button"; picks 1A, 2A, 3A on
+-- media/vendor-dock-prototype.html) lists what the bag tags call V, and Vendor all sells exactly that list
+-- after re-reading each slot, asking once when the run would push stacks out of the Buyback tab (12).
+-- Nothing else is ever sold: no hard keep, nothing the auction house or disenchanting pays more for,
+-- nothing without a V verdict, nothing kept.
 local loadAddon = require("spec.support.load_addon")
 
 local BANK_ALT = "Roknua Themicrulah"
@@ -65,9 +67,9 @@ describe("selling V items at a vendor", function()
         ns.Fire("MAIL_CLOSED")
         for _, s in ipairs(ns.Vendor.Stacks()) do assert.are_not.equal(2589, s.itemID, "Bob's Linen Cloth is listed") end
         merchant()
-        ns.Vendor.Toggle("spec")
-        assert.truthy(ns.Vendor.ListText():find("2 V stacks left off: another player mailed them to you", 1, true),
-            ns.Vendor.ListText())
+        if not ns.Vendor.Frame():IsShown() then ns.Vendor.Toggle("spec") end
+        assert.truthy(ns.Vendor.Text():find("2 V stacks left off: another player mailed them to you", 1, true),
+            ns.Vendor.Text())
     end)
 
     it("re-checks each slot right before it sells: a quest need, a different variant (Codex review)", function()
@@ -90,7 +92,6 @@ describe("selling V items at a vendor", function()
         put(1, 2, WowStub.item(3030, "Razor Arrow", { count = 200, sell = 1, class = 6, subclass = 2 }))
         ns.Pins.Set(3030, WowStub.link(3030, "Razor Arrow"), ns.Pins.VENDOR, "spec")
         merchant()
-        _G.MailworthyVendorButton:Click()
         local listed = false
         for _, s in ipairs(ns.Vendor.Stacks()) do listed = listed or s.itemID == 3030 end
         assert.is_true(listed, "no bow yet: the pinned arrows are V")
@@ -121,21 +122,45 @@ describe("selling V items at a vendor", function()
         assert.same({ { 0, 3, 2589, 20, 260 }, { 0, 4, 4865, 1, 12 }, { 1, 1, 2589, 7, 91 } }, got)
     end)
 
-    it("the button under the merchant window counts them and opens the window; nothing is sold yet", function()
+    it("the dock opens beside the merchant with V items; the button counts them and toggles it; nothing is sold yet", function()
         merchant()
+        assert.is_true(ns.Vendor.Frame():IsShown(), "opened by the merchant (pick 1A)")
         assert.equal("Mailworthy: sell V (3)", _G.MailworthyVendorButton:GetText())
+        assert.equal("Vendor all (3) for 3s 63c", _G.MailworthyVendorSell:GetText())
+        assert.truthy(ns.Vendor.Text():find("The vendor pays 3s 63c for 3 stacks.", 1, true), ns.Vendor.Text())
+        local names = {}
+        for _, item in ipairs(ns.Vendor.Listed().sell) do names[#names + 1] = item.itemID end
+        assert.same({ 2589, 4865 }, names, "by name: Linen Cloth (two stacks), Ruined Pelt")
+        assert.truthy(ns.Vendor.RowFor(2589), "a row per item")
+        assert.truthy(ns.Vendor.RowFor(2589, "keep"), "with its Sell | Keep")
         _G.MailworthyVendorButton:Click()
-        assert.is_true(ns.Vendor.Frame():IsShown())
-        assert.equal("Sell 3 for 3s 63c", _G.MailworthyVendorSell:GetText())
+        assert.is_false(ns.Vendor.Frame():IsShown(), "the button closes it")
+        _G.MailworthyVendorButton:Click()
+        assert.is_true(ns.Vendor.Frame():IsShown(), "and opens it")
         WowStub.runTimers()
         assert.same({}, soldIDs())
     end)
 
+    it("nothing tagged V: the merchant opens without the dock; /mw feature vendorDock off: only the button opens it", function()
+        ns.Locks.ToggleItem(2589, WowStub.link(2589, "Linen Cloth"), "spec")
+        ns.Locks.ToggleItem(4865, WowStub.link(4865, "Ruined Pelt"), "spec")
+        merchant()
+        assert.is_false(ns.Vendor.Frame():IsShown())
+        assert.equal("Mailworthy: no V items", _G.MailworthyVendorButton:GetText())
+        MerchantFrame:Hide()
+        ns.Fire("MERCHANT_CLOSED")
+        ns.Locks.ToggleItem(2589, WowStub.link(2589, "Linen Cloth"), "spec")
+        MailworthyDB.features.vendorDock = false
+        merchant()
+        assert.is_false(ns.Vendor.Frame():IsShown(), "switched off: it doesn't open by itself")
+        _G.MailworthyVendorButton:Click()
+        assert.is_true(ns.Vendor.Frame():IsShown())
+    end)
+
     it("Sell sells what was listed and nothing else: no hard keep, nothing worth more elsewhere", function()
         merchant()
-        _G.MailworthyVendorButton:Click()
         local listed = {}
-        for _, s in ipairs(ns.Vendor.Batch()) do listed[#listed + 1] = s.itemID end
+        for _, s in ipairs(ns.Vendor.StacksOf(ns.Vendor.Listed().sell)) do listed[#listed + 1] = s.itemID end
         table.sort(listed)
         _G.MailworthyVendorSell:Click()
         WowStub.runTimers()
@@ -162,26 +187,72 @@ describe("selling V items at a vendor", function()
         assert.is_true(listed, "the priced grey pelt is a V stack")
     end)
 
-    it("sells at most 12 stacks a press, and says how many are left", function()
+    it("Vendor all sells every stack; past the Buyback tab's 12 it asks once first, then says what can't come back", function()
         WowStub.state.numSlots[2] = 16
         for i = 1, 15 do put(2, i, WowStub.item(5000 + i, "Junk " .. i, { quality = 0, sell = 10, class = 15 })) end
         merchant()
-        _G.MailworthyVendorButton:Click()
-        assert.equal(12, #ns.Vendor.Batch())
-        assert.truthy(_G.MailworthyVendorSell:GetText():find("^Sell 12 for "))
+        assert.equal(18, #ns.Vendor.StacksOf(ns.Vendor.Listed().sell), "every stack, no page of 12")
         _G.MailworthyVendorSell:Click()
-        WowStub.runTimers()
-        assert.equal(12, #WowStub.state.sold)
-        ns.Fire("BAG_UPDATE_DELAYED")
-        assert.equal(6, #ns.Vendor.Batch(), "the rest, for the next press")
+        WowStub.runTimers(1)
+        assert.equal(0, #(WowStub.state.sold or {}), "the first press asks (pick 2A)")
+        assert.equal("Sell 18? Buyback keeps the last 12", _G.MailworthyVendorSell:GetText())
         _G.MailworthyVendorSell:Click()
         WowStub.runTimers()
         assert.equal(18, #WowStub.state.sold)
+        assert.truthy(ns.Vendor.StatusText():find("the first 6 can't be bought back", 1, true), ns.Vendor.StatusText())
+    end)
+
+    it("Vendor all within the Buyback tab sells on one press; a tab already holding some counts too", function()
+        merchant()
+        _G.MailworthyVendorSell:Click()
+        WowStub.runTimers()
+        assert.equal(3, #WowStub.state.sold, "3 stacks, an empty Buyback tab: no question")
+        assert.truthy(ns.Vendor.StatusText():find("Buyback tab has them", 1, true))
+        put(0, 4, WowStub.item(4865, "Ruined Pelt", { quality = 0, sell = 12, class = 15 }))
+        _G.GetNumBuybackItems = function() return 12 end
+        ns.Fire("BAG_UPDATE_DELAYED")
+        _G.MailworthyVendorSell:Click()
+        WowStub.runTimers(1)
+        assert.equal(3, #WowStub.state.sold, "a full Buyback tab: it asks first")
+        assert.equal("Sell 1? Buyback keeps the last 12", _G.MailworthyVendorSell:GetText())
+        _G.GetNumBuybackItems = nil
+    end)
+
+    it("Keep locks a row's item: off the list, never sold; Sell flips it back (pick 3A)", function()
+        merchant()
+        local linen = WowStub.link(2589, "Linen Cloth")
+        ns.Vendor.RowFor(2589, "keep"):Click()
+        assert.is_true(ns.Locks.IsItemLocked(2589), "Keep is a Mailworthy lock")
+        local kept = ns.Vendor.Listed().kept
+        assert.equal(1, #kept)
+        assert.equal(2589, kept[1].itemID)
+        assert.truthy(ns.Vendor.Text():find("Kept", 1, true))
+        assert.is_true(ns.Widgets.IsToggled(ns.Vendor.RowFor(2589, "keep")))
+        _G.MailworthyVendorSell:Click()
+        WowStub.runTimers()
+        assert.same({ 4865 }, soldIDs(), "the kept cloth stays")
+        ns.Vendor.RowFor(2589, "sell"):Click()
+        assert.is_false(ns.Locks.IsItemLocked(linen and 2589))
+        assert.equal(0, #ns.Vendor.Listed().kept)
+        assert.equal(2589, ns.Vendor.Listed().sell[1].itemID)
+        -- a lock kept from the dock outlives the visit; the Kept list doesn't
+        ns.Vendor.RowFor(2589, "keep"):Click()
+        MerchantFrame:Hide()
+        ns.Fire("MERCHANT_CLOSED")
+        merchant()
+        assert.is_true(ns.Locks.IsItemLocked(2589))
+        assert.equal(0, #ns.Vendor.Listed().kept)
+    end)
+
+    it("a press on a row sells just that item", function()
+        merchant()
+        ns.Vendor.RowFor(4865):Click()
+        WowStub.runTimers()
+        assert.same({ 4865 }, soldIDs())
     end)
 
     it("re-reads each slot right before selling it: a slot that changed is skipped", function()
         merchant()
-        _G.MailworthyVendorButton:Click()
         WowStub.setBag(0, 4, WowStub.item(6515, "Spellbinder Robes", { quality = 2, sell = 300, class = 4 })) -- swapped in
         WowStub.state.bags[1][1].stackCount = 6 -- one cloth used
         _G.MailworthyVendorSell:Click()
@@ -192,7 +263,6 @@ describe("selling V items at a vendor", function()
 
     it("stops when the merchant closes, and at combat", function()
         merchant()
-        _G.MailworthyVendorButton:Click()
         _G.MailworthyVendorSell:Click() -- the first stack goes at once
         MerchantFrame:Hide()
         ns.Fire("MERCHANT_CLOSED")
@@ -213,7 +283,7 @@ describe("selling V items at a vendor", function()
     it("away from a merchant nothing is sold, by the window or by Sell itself", function()
         ns.HandleSlash("vendor")
         assert.is_true(ns.Vendor.Frame():IsShown())
-        assert.equal("Nothing to sell", _G.MailworthyVendorSell:GetText())
+        assert.equal("Open a merchant to sell", _G.MailworthyVendorSell:GetText())
         _G.MailworthyVendorSell:Click()
         ns.Vendor.Sell(ns.Vendor.Stacks())
         WowStub.runTimers()
@@ -224,7 +294,7 @@ describe("selling V items at a vendor", function()
     it("a lock takes an item off the list", function()
         merchant()
         ns.Locks.ToggleItem(2589, WowStub.link(2589, "Linen Cloth"), "spec")
-        _G.MailworthyVendorButton:Click()
+        ns.Fire("BAG_UPDATE_DELAYED")
         _G.MailworthyVendorSell:Click()
         WowStub.runTimers()
         assert.same({ 4865 }, soldIDs())

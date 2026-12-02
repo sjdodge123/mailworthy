@@ -1,62 +1,97 @@
--- Sell the V items at a vendor. The bank alt view tags what a vendor pays more for with V
--- (Valuation.Verdict: "not worth it" items and grey junk, priced or not), and a main gets the same tags after a
--- Send, "so the trip to the vendor is easy". This is the last step of that trip: at a merchant,
--- one button lists the V items in the bags with what the vendor pays, and Sell sells them.
+-- The vendor dock (operator, 2026-12-02: "similar to the bank dock i want a vendor dock that has a vendor
+-- all button"; media/vendor-dock-prototype.html, "all A"). It replaces the "Sell to this vendor" window. The
+-- bank alt view tags what a vendor pays more for with V (Valuation.Verdict: "not worth it" items and grey
+-- junk, priced or not), and a main gets the same tags after a Send, "so the trip to the vendor is easy". This
+-- is the last step of that trip: a window of Mailworthy's own beside the merchant listing the V items in the
+-- bags, each with what the vendor pays and why it is V, a Sell | Keep switch on each row, and Vendor all. A
+-- press on a row sells just that item.
 --
 -- Safety, in the order a player would worry about it:
---   * nothing is sold without the window: the list first, then Sell;
---   * only V verdicts are listed, valued as the tags are (BankAlt.Settings), so what is sold is
---     what is tagged: never a locked item, a soulbound or quest item, a tool, an item a quest or
---     a profession of this character needs, or one the auction house or disenchanting pays more
---     for (none of those has a V verdict);
---   * at most BATCH (12) stacks a press, the size of the merchant's buyback list, so one press
---     can always be undone at the same merchant; the window says how many are left for the next;
---   * each slot is re-read right before it is sold (same item, same count, not locked by the
---     game); anything that changed is skipped;
---   * selling stops when the merchant closes or combat starts;
---   * the V verdicts are the bag tags' (BankAlt.Settings): an item a friend's binding takes is F, not
---     V, so it is never listed; and an item another player mailed this character (the mail ledger,
---     Returns.Current) is never sold, whatever its tag: it may go back to them (Return to sender), and
---     the window says how many stayed for that reason (2026-11-13).
+--   * nothing is sold without a press, and only what the dock lists;
+--   * only V verdicts are listed, valued as the tags are (BankAlt.Settings), so what is sold is what is
+--     tagged: never a locked item, a soulbound or quest item, a tool, an item a quest or a profession of
+--     this character needs, or one the auction house or disenchanting pays more for (none of those has a V
+--     verdict); an item a friend's binding takes is F, not V, so it is never listed;
+--   * an item another player mailed this character (the mail ledger, Returns.Current) is never sold,
+--     whatever its tag: it may go back to them (Return to sender), and the dock says how many stayed for
+--     that reason (2026-11-13);
+--   * Keep (pick 3A) is a Mailworthy lock, the same as Alt+click / L3: saved, the item stays in the bags and
+--     is never mailed or sold until it is unlocked; the dock lists what was kept this visit under Kept, so it
+--     can be flipped back;
+--   * the merchant's Buyback tab holds the last BUYBACK (12) stacks. Vendor all sells every listed stack in
+--     one run; when the run would push a stack out of the Buyback tab (what it holds now, GetNumBuybackItems,
+--     plus the run's stacks, past 12) it asks once first (pick 2A: a Widgets.ConfirmButton armed only then),
+--     and the line after the run says how many can't be bought back;
+--   * each slot is re-read right before it is sold (same item, same count, not locked by the game, still
+--     sold by a vendor, not owed back); anything that changed is skipped;
+--   * before every stack: the merchant's event says it is open and its window is shown, and combat hasn't
+--     started; selling stops when the merchant closes (for good: reopening it doesn't resume the run) or
+--     combat starts. Selling is C_Container.UseContainerItem on a bag slot with a merchant open, what a
+--     right-click does; with no merchant open the same call uses the item, so the check comes first.
 --
--- The way in: a "Mailworthy: sell V (n)" button under the merchant window (created at login on
--- UIParent, then parented, like the mail button), or Triangle with a controller while the
--- merchant window has focus (PadKey "merchant" set); /mw vendor too. The window is one of
--- Mailworthy's own (Nav + PadKey "settings" set): every control is a button.
--- Selling is C_Container.UseContainerItem on a bag slot with a merchant open, what a right-click
--- does. Switches: /mw feature vendorButton off, /mw feature padVendor off.
+-- The way in: it opens beside the merchant when the merchant opens with something to list (pick 1A, switch
+-- vendorDock); the "Mailworthy: sell V (n)" button under the merchant window (created at login on UIParent,
+-- then parented, like the mail and bank buttons; switch vendorButton), Triangle with a controller while the
+-- merchant window has focus (PadKey "merchant" set, switch padVendor), and /mw vendor. The window is one of
+-- Mailworthy's own (Nav + PadKey "settings" set): every control is a button, and a row's two segments are
+-- D-pad stops beside it.
 local _, ns = ...
 
 local Vendor = {}
 ns.Vendor = Vendor
 
-Vendor.BATCH = 12       -- stacks per press: the merchant's buyback list holds this many
+Vendor.BUYBACK = 12     -- stacks the merchant's Buyback tab holds
 Vendor.INTERVAL = 0.25  -- seconds between two sales
-Vendor.ROWS = Vendor.BATCH
+Vendor.ROWS = 8         -- item rows a page (both lists share them)
+Vendor.GAP = 8          -- between the merchant window and the dock
 
 local W = ns.Widgets
-local WIDTH = 420
-local button, win, frame, listText, sellButton, doneButton
+local P = ns.Palette
+-- As wide as the bank dock: a row's two lines each stay on one line, its switch as wide as its labels need.
+local WIDTH, ROW = 580, 30
+local SEG_MIN = { 44, 44 } -- Sell, Keep: the least each takes, and its width where the client can't measure
+local SEG_GAP = 6          -- between a row and its switch
+local button, win, frame, pager
+local rows = {}
+local sellHead, keptHead, emptyLabel, heldLabel, totalLabel, statusLabel, sellButton, doneButton
 local open = false      -- a merchant window is open (MERCHANT_SHOW .. MERCHANT_CLOSED)
 local selling = false
-local batch = {}        -- the stacks the window lists: what Sell sells
-local status            -- the line under the list after a run
+local runs = 0          -- counts runs and merchant closings: a step of an older run never sells anything
+local listed = { sell = {}, kept = {} } -- the items the dock lists: what Vendor all sells, and what was kept
+local kept = {}         -- itemID -> true: kept (locked) from this dock since the merchant opened
+local status            -- { text, warn }: the line after a run
+local heldForReturn = 0 -- V stacks left off the list: another player mailed them here
 
 local function money(c) return ns.Valuation.Money(c) end
 
 function Vendor.Frame() return frame end
 function Vendor.Button() return button end
 function Vendor.Busy() return selling end
---- The window's list as drawn, for specs.
-function Vendor.ListText() return listText and listText:GetText() end
---- The stacks the window lists right now (what Sell would sell), for specs.
-function Vendor.Batch() return batch end
+--- The items the dock lists (`sell`: Vendor all sells them; `kept`: kept this visit), for specs.
+function Vendor.Listed() return listed end
+function Vendor.StatusText() return status and status.text or nil end
+--- The dock's shown lines (headings, the empty line, what stayed for Return to sender, the total, the line
+--- after a run), for specs.
+function Vendor.Text()
+    local lines = {}
+    for _, label in ipairs({ sellHead, emptyLabel, keptHead, heldLabel, totalLabel, statusLabel }) do
+        if label and label:IsShown() and label:GetText() then lines[#lines + 1] = label:GetText() end
+    end
+    return table.concat(lines, "\n")
+end
 
 --- True while a merchant window is open (the event pair, and the frame when the game has one).
 function Vendor.AtMerchant()
     if not open then return false end
     local merchant = rawget(_G, "MerchantFrame")
     return type(merchant) ~= "table" or type(merchant.IsShown) ~= "function" or merchant:IsShown() == true
+end
+
+--- How many stacks the merchant's Buyback tab holds now (GetNumBuybackItems, Forever's
+--- Blizzard_UIPanels_Game/Vanilla/MerchantFrame.lua), or 0 when the client can't say.
+function Vendor.Buyback()
+    local n = ns.Util.Call(rawget(_G, "GetNumBuybackItems"))
+    return type(n) == "number" and n or 0
 end
 
 --- What another player mailed this character and it hasn't mailed back (item ID -> list), or {}.
@@ -68,13 +103,17 @@ local function owedBack()
     return ok and type(owed) == "table" and owed or {}
 end
 
-local heldForReturn = 0 -- stacks with a V tag left off the list: another player mailed them here
+local function name(item) return (tostring(item.link):match("%[(.-)%]") or tostring(item.link)):lower() end
+local function byName(a, b)
+    if name(a) ~= name(b) then return name(a) < name(b) end
+    return tostring(a.itemID) < tostring(b.itemID)
+end
 
---- Every bag stack with a V verdict, in bag order: { bag, slot, itemID, link, count, price }
---- (price = what the vendor pays for the stack). Valued as the bag tags are. Never an item another
---- player mailed this character (owedBack): those may go back to them.
-function Vendor.Stacks()
-    local stacks = {}
+--- What the bags hold for the dock, valued as the bag tags are (BankAlt.Settings): { sell = {items with a V
+--- verdict a vendor pays for}, kept = {items kept from the dock this visit, locked} }, each list by name.
+--- Never an item another player mailed this character (owedBack): those may go back to them.
+function Vendor.Items()
+    local out = { sell = {}, kept = {} }
     local result = ns.Bags.Evaluate(ns.BankAlt.Settings())
     local owed = owedBack()
     heldForReturn = 0
@@ -86,11 +125,25 @@ function Vendor.Stacks()
                 isV = false
             end
             if isV and not item.locked and not item.noValue and (item.vendor or 0) > 0 then
-                for _, s in ipairs(item.slots) do
-                    stacks[#stacks + 1] = { bag = s.bag, slot = s.slot, itemID = item.itemID, link = item.link,
-                        count = s.count, price = item.vendor * s.count }
-                end
+                out.sell[#out.sell + 1] = item
+            elseif item.locked and kept[item.itemID] then
+                out.kept[#out.kept + 1] = item
             end
+        end
+    end
+    table.sort(out.sell, byName)
+    table.sort(out.kept, byName)
+    return out
+end
+
+--- Pure: the bag stacks of `items`, in bag order: { bag, slot, itemID, link, count, price } (price = what
+--- the vendor pays for the stack).
+function Vendor.StacksOf(items)
+    local stacks = {}
+    for _, item in ipairs(items or {}) do
+        for _, s in ipairs(item.slots or {}) do
+            stacks[#stacks + 1] = { bag = s.bag, slot = s.slot, itemID = item.itemID, link = item.link,
+                count = s.count, price = (item.vendor or 0) * s.count }
         end
     end
     table.sort(stacks, function(a, b)
@@ -100,21 +153,23 @@ function Vendor.Stacks()
     return stacks
 end
 
---- Pure: the first `n` stacks, their total, and how many are left for the next press.
-function Vendor.Take(stacks, n)
-    local taken, total = {}, 0
-    for i = 1, math.min(#stacks, n or Vendor.BATCH) do
-        taken[i] = stacks[i]
-        total = total + stacks[i].price
-    end
-    return taken, total, #stacks - #taken
+--- Every bag stack the dock would sell, in bag order (Vendor.StacksOf of Vendor.Items' `sell`).
+function Vendor.Stacks()
+    return Vendor.StacksOf(Vendor.Items().sell)
 end
 
--- The vendor window's words for Bags.StillThere's checks (the log shows them).
+--- Pure: what the vendor pays for `items` (copper).
+function Vendor.Total(items)
+    local total = 0
+    for _, s in ipairs(Vendor.StacksOf(items)) do total = total + s.price end
+    return total
+end
+
+-- The dock's words for Bags.StillThere's checks (the log shows them).
 local RECHECK = {
     looseLink = true,
     noValue = true,
-    -- Another player mailed it here since the list was made: never sold (Vendor.Stacks leaves those off).
+    -- Another player mailed it here since the list was made: never sold (Vendor.Items leaves those off).
     owed = function(itemID)
         local list = owedBack()[itemID]
         return type(list) == "table" and #list > 0
@@ -129,29 +184,50 @@ function Vendor.StillThere(stack)
     return ns.Bags.StillThere(stack, RECHECK)
 end
 
---- Pure: the line after a run.
-function Vendor.StatusText(sold, total, skipped, why)
+--- Pure: how many of a run's `n` stacks would fall out of a Buyback tab already holding `held`.
+function Vendor.PastBuyback(n, held)
+    return math.max(0, (held or 0) + (n or 0) - Vendor.BUYBACK)
+end
+
+--- Pure: the line after a run. `lost`: stacks the Buyback tab no longer holds.
+function Vendor.RunText(sold, total, skipped, why, lost)
     local text = string.format("Sold %d stack%s for %s.", sold, sold == 1 and "" or "s", money(total))
     if skipped > 0 then text = text .. string.format(" Skipped %d that changed.", skipped) end
     if why then text = text .. " Stopped: " .. why .. "." end
-    if sold > 0 then text = text .. " The merchant's Buyback tab has them if you change your mind." end
+    if sold > 0 then
+        if (lost or 0) > 0 then
+            text = text .. string.format(" The Buyback tab holds the last %d; the first %d can't be bought back.",
+                Vendor.BUYBACK, lost)
+        else
+            text = text .. " The merchant's Buyback tab has them if you change your mind."
+        end
+    end
     return text
 end
 
 --- Sell these stacks, one every INTERVAL seconds. Stops when the merchant closes or combat starts.
 function Vendor.Sell(stacks)
     if selling or #stacks == 0 then return false end
+    if not Vendor.AtMerchant() then
+        status = { text = "Nothing sold: open a merchant window to sell.", warn = true }
+        Vendor.Refresh()
+        return false
+    end
     selling = true
+    runs = runs + 1
+    local run = runs
+    local held = Vendor.Buyback()
     local i, sold, total, skipped = 0, 0, 0, 0
     local function finish(why)
         selling = false
-        status = Vendor.StatusText(sold, total, skipped, why)
-        ns.Log.Add("vendor", "%s", status)
-        ns.Print(status)
+        local text = Vendor.RunText(sold, total, skipped, why, Vendor.PastBuyback(sold, held))
+        status = { text = text, warn = why ~= nil or Vendor.PastBuyback(sold, held) > 0 }
+        ns.Log.Add("vendor", "%s", text)
+        ns.Print(text)
         Vendor.Refresh()
     end
     local function step()
-        if not Vendor.AtMerchant() then return finish("the merchant closed") end
+        if run ~= runs or not Vendor.AtMerchant() then return finish("the merchant closed") end
         if InCombatLockdown() then return finish("combat") end
         i = i + 1
         local stack = stacks[i]
@@ -172,15 +248,12 @@ function Vendor.Sell(stacks)
         C_Timer.After(Vendor.INTERVAL, step)
     end
     ns.Log.Add("vendor", "selling %d stack(s)", #stacks)
+    Vendor.Refresh() -- "Selling...": the switches are off until it is done
     step()
     return true
 end
 
---- Pure: one stack's line in the window.
-function Vendor.RowText(stack)
-    return string.format("%s%s  |cffaaaaaa%s|r", tostring(stack.link), stack.count > 1 and (" x" .. stack.count) or "",
-        money(stack.price))
-end
+-- The window ----------------------------------------------------------------------------------
 
 --- Pure: the merchant button's text.
 function Vendor.ButtonText(n, pad)
@@ -188,20 +261,142 @@ function Vendor.ButtonText(n, pad)
     return pad and (text .. " " .. ns.Gamepad.Glyph(ns.Gamepad.FACE_TOP, 14)) or text
 end
 
+--- Pure: a row's reason: why the item is V, or that it was kept.
+function Vendor.WhyText(item, kind)
+    if kind == "kept" then return "kept: locked, it stays in your bags. Flip it to Sell to sell it." end
+    local r = item.result or {}
+    if r.vendorPin then return "you pinned it for the vendor" end
+    return tostring(r.reason or "a vendor pays more for it"):gsub("^bank: ", "")
+end
+
+--- Pure: a row's tooltip: its reason in full (the row cuts a long one at its edge), then what a press does.
+function Vendor.RowTip(item, kind)
+    return Vendor.WhyText(item, kind) .. "\n"
+        .. (kind == "sell" and "Press: sell just this item." or "Flip it to Sell to unlock it and sell it.")
+end
+
+--- Pure: Vendor all's text. `stacks`: how many it would sell; `total`: for how much.
+function Vendor.AllText(stacks, total, busy, atMerchant)
+    if busy then return "Selling..." end
+    if stacks == 0 then return "Nothing to sell" end
+    if not atMerchant then return "Open a merchant to sell" end
+    return string.format("Vendor all (%d) for %s", stacks, money(total))
+end
+
+--- Pure: Vendor all's question before a run that would push stacks out of the Buyback tab.
+function Vendor.ConfirmText(stacks)
+    return string.format("Sell %d? Buyback keeps the last %d", stacks, Vendor.BUYBACK)
+end
+
+local function stackCount(items)
+    local n = 0
+    for _, item in ipairs(items) do n = n + #(item.slots or {}) end
+    return n
+end
+
+-- A row's Sell | Keep: one of its two segments pressed. Keep locks the item (Locks: saved, never mailed or
+-- sold); Sell unlocks one kept here.
+local function choose(item, keep)
+    if not item or selling then return false end
+    local locked = ns.Locks.IsItemLocked(item.itemID)
+    if keep == locked then return false end
+    ns.lastCommand = "Mailworthy vendor dock switch"
+    ns.Locks.ToggleItem(item.itemID, item.link, "vendor dock")
+    kept[item.itemID] = keep or nil
+    status = nil
+    Vendor.Refresh()
+    return true
+end
+
+local function createRow(i)
+    local row = { segs = {} }
+    local b = CreateFrame("Button", "MailworthyVendorRow" .. i, frame)
+    b:SetHeight(ROW - 2)
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.03 or 0.06)
+    row.button = b
+    row.icon = b:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(22, 22)
+    row.icon:SetPoint("LEFT", 8, 0)
+    row.name = W.Label(b, "GameFontHighlight")
+    row.name:SetPoint("TOPLEFT", 40, -2)
+    row.name:SetJustifyH("LEFT")
+    row.why = W.Label(b, "GameFontHighlightSmall")
+    row.why:SetPoint("BOTTOMLEFT", 40, 2)
+    row.why:SetJustifyH("LEFT")
+    row.price = W.Label(b, "GameFontHighlightSmall")
+    row.price:SetPoint("RIGHT", -8, 0)
+    row.price:SetJustifyH("RIGHT")
+    -- One line each: a long reason is cut at the row's edge, never wrapped onto the name above it; the row's
+    -- tooltip has it whole.
+    for _, label in ipairs({ row.name, row.why, row.price }) do
+        if label.SetWordWrap then label:SetWordWrap(false) end
+    end
+    b:SetScript("OnClick", function()
+        if row.item and row.kind == "sell" and not selling then Vendor.Sell(Vendor.StacksOf({ row.item })) end
+    end)
+    W.Tip(b, function() return row.item and (tostring(row.item.link):match("%[(.-)%]") or "") or "" end, function()
+        if not row.item then return "" end
+        return Vendor.RowTip(row.item, row.kind)
+    end)
+    local placed = {}
+    for j, keep in ipairs({ false, true }) do
+        local label = keep and "Keep" or "Sell"
+        local seg = W.Button(frame, label, SEG_MIN[j], function() choose(row.item, keep) end,
+            "MailworthyVendorRow" .. i .. label)
+        seg:SetHeight(20)
+        placed[j] = { seg, W.Grow(seg, SEG_MIN[j]) }
+        seg:Hide()
+        W.Tip(seg, nil, keep and ("Keep: lock it (the same as Alt+click, or "
+            .. ns.Gamepad.Name(ns.Gamepad.STICK_LEFT_PRESS) .. " on a controller). It stays in your bags and is"
+            .. " never mailed or sold until you unlock it.")
+            or "Sell: on the list, for Vendor all or a press on the row. A kept item is unlocked.")
+        row.segs[j] = seg
+    end
+    -- The row takes what the switch leaves: 16 px each side of the window, the switch at the right edge.
+    local x = W.PlaceSegments(placed, b, "RIGHT", SEG_GAP)
+    local width = WIDTH - 32 - x
+    b:SetWidth(width)
+    row.name:SetWidth(width - 44 - 90)
+    row.why:SetWidth(width - 44 - 90)
+    b:Hide()
+    rows[i] = row
+end
+
 function Vendor.Create()
     if frame then return frame end
-    win = W.Shell({ name = "MailworthyVendorFrame", width = WIDTH, height = 200, title = "Sell to this vendor",
-        sub = "These are tagged V: a vendor pays more than the auction house or disenchanting would bring."
-            .. " Lock an item (Alt+click, or " .. ns.Gamepad.Name(ns.Gamepad.STICK_LEFT_PRESS)
-            .. " on a controller) to keep it off this list." })
+    win = W.Shell({ name = "MailworthyVendorFrame", width = WIDTH, height = 200, title = "Mailworthy: vendor",
+        log = "vendor dock",
+        sub = "What your bags hold that is tagged V: a vendor pays more than the auction house or disenchanting"
+            .. " would bring. Flip a row to Keep to lock it." })
     frame = win.frame
-    listText = W.Label(frame, "GameFontHighlight")
-    listText:SetPoint("TOPLEFT", 28, -78)
-    listText:SetWidth(WIDTH - 56)
-    listText:SetJustifyH("LEFT")
-    sellButton = W.Button(frame, "", 220, function()
-        if #batch > 0 and Vendor.Sell(batch) then Vendor.Refresh() end
-    end, "MailworthyVendorSell")
+    sellHead = W.Label(frame, "GameFontNormal")
+    keptHead = W.Label(frame, "GameFontNormal")
+    keptHead:SetText("Kept  |cffaaaaaalocked: it stays in your bags; flip it back to sell it|r")
+    emptyLabel = W.Label(frame, "GameFontDisableSmall")
+    heldLabel = W.Label(frame, "GameFontDisableSmall")
+    heldLabel:SetWidth(WIDTH - 56)
+    heldLabel:SetJustifyH("LEFT")
+    totalLabel = W.Label(frame, "GameFontHighlight")
+    statusLabel = W.Label(frame, "GameFontHighlightSmall")
+    statusLabel:SetWidth(WIDTH - 56)
+    statusLabel:SetJustifyH("LEFT")
+    for i = 1, Vendor.ROWS do createRow(i) end
+    pager = W.Pager(frame, "MailworthyVendorPage", function() Vendor.Refresh() end)
+    -- Vendor all (pick 2A): one press sells every listed stack; a run that would push stacks out of the
+    -- Buyback tab asks once first.
+    sellButton = W.ConfirmButton(frame, "", nil, 260, function()
+        if #listed.sell > 0 then Vendor.Sell(Vendor.StacksOf(listed.sell)) end
+    end, "MailworthyVendorSell", function(self)
+        self:SetText(Vendor.ConfirmText(stackCount(listed.sell)))
+    end, function()
+        return Vendor.PastBuyback(stackCount(listed.sell), Vendor.Buyback()) > 0
+    end)
+    W.Tip(sellButton, "Vendor all", "Sells every stack listed under To sell, one after another. Each is checked"
+        .. " again right before it sells; it stops when the merchant closes or combat starts. The merchant's"
+        .. " Buyback tab holds the last " .. Vendor.BUYBACK .. ": past that it asks first.")
     doneButton = win.Done("MailworthyVendorDone") -- "Done", like every window (UX review U6)
     -- The way in at the merchant: created on UIParent, then parented (MailButton's reason).
     local merchant = rawget(_G, "MerchantFrame")
@@ -218,47 +413,161 @@ function Vendor.Create()
         ns.Log.Add("vendor", "no merchant button (%s)", ns.Features.On("vendorButton") and "no MerchantFrame, or combat"
             or "/mw feature vendorButton on, then /reload")
     end
-    ns.Log.Add("ui", "vendor window created")
+    ns.Log.Add("ui", "vendor dock created")
     return frame
 end
 
+-- Docked to the merchant window: on its right; with no room there, on its left; with room on neither side,
+-- at the screen's right edge. Anchored to the merchant window, so it moves with it.
+local function place()
+    frame:ClearAllPoints()
+    local merchant = rawget(_G, "MerchantFrame")
+    if not (type(merchant) == "table" and type(merchant.IsVisible) == "function" and merchant:IsVisible()) then
+        frame:SetPoint("CENTER")
+        return "center"
+    end
+    local right, screen = merchant:GetRight(), UIParent:GetRight()
+    local left = type(merchant.GetLeft) == "function" and merchant:GetLeft() or nil
+    local fScale, mScale, uiScale = frame:GetEffectiveScale(), merchant:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if right and screen and fScale and mScale and uiScale and fScale > 0 then
+        local k, width, screenWidth = mScale / fScale, frame:GetWidth(), screen * uiScale / fScale
+        if W.Side(0, right * k, width, screenWidth, Vendor.GAP) == "right" then
+            frame:SetPoint("TOPLEFT", merchant, "TOPRIGHT", Vendor.GAP, 0)
+            return "right"
+        end
+        if left and W.Side(left * k, screenWidth, width, screenWidth, Vendor.GAP) == "left" then
+            frame:SetPoint("TOPRIGHT", merchant, "TOPLEFT", -Vendor.GAP, 0)
+            return "left"
+        end
+    end
+    frame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -16, -120)
+    return "screen"
+end
+
+local function fillRow(row, item, kind)
+    row.item, row.kind = item, kind
+    row.icon:SetTexture(item.icon)
+    row.name:SetText(ns.MailWindow.ItemText(item.link, item.count, item.stacks))
+    row.why:SetText(P.Hex(kind == "kept" and { 0.6, 0.6, 0.6 } or P.V.fg) .. Vendor.WhyText(item, kind) .. "|r")
+    row.price:SetText(money((item.vendor or 0) * (item.count or 1)))
+    for j, seg in ipairs(row.segs) do
+        W.SetToggled(seg, (j == 2) == (kind == "kept"))
+        seg:Show()
+        if selling then seg:Disable() else seg:Enable() end
+    end
+    row.button:Show()
+end
+
 function Vendor.Refresh()
+    local shown = frame ~= nil and frame:IsShown()
+    -- One scan a refresh: for the button's count (while a merchant is open) and for the dock.
+    local items = not selling and ((button and open) or shown) and Vendor.Items() or nil
     if button then
-        local n = Vendor.AtMerchant() and #Vendor.Stacks() or 0
-        button:SetText(Vendor.ButtonText(n, ns.MailButton.GamepadUI()))
+        button:SetText(Vendor.ButtonText(open and stackCount((items or listed).sell) or 0, ns.MailButton.GamepadUI()))
     end
-    if not frame or not frame:IsShown() then return end
-    local stacks = (Vendor.AtMerchant() and not selling) and Vendor.Stacks() or (selling and batch or {})
-    local total, left
-    batch, total, left = Vendor.Take(stacks, Vendor.BATCH)
-    local lines = {}
-    for i, stack in ipairs(batch) do lines[i] = Vendor.RowText(stack) end
-    if #batch == 0 then
-        lines[1] = Vendor.AtMerchant() and "|cffaaaaaaNothing in your bags is tagged V.|r"
-            or "|cffaaaaaaOpen a merchant window to sell.|r"
+    if not shown then return end
+    if items then listed = items end
+    local all = {}
+    for _, item in ipairs(listed.sell) do all[#all + 1] = { item = item, kind = "sell" } end
+    for _, item in ipairs(listed.kept) do all[#all + 1] = { item = item, kind = "kept" } end
+    local _, _, first = pager.Clamp(#all, Vendor.ROWS)
+    local nStacks = stackCount(listed.sell)
+    sellHead:SetText(string.format("To sell  |cffaaaaaapress a row to sell just that one; %d stack%s|r", nStacks,
+        nStacks == 1 and "" or "s"))
+    win.at(sellHead, 22, -78)
+    local y = -98
+    keptHead:Hide()
+    if #listed.sell == 0 and first == 0 then
+        emptyLabel:SetText(Vendor.AtMerchant() and "Nothing in your bags is tagged V." or "Open a merchant window to sell.")
+        win.at(emptyLabel, 28, y)
+        emptyLabel:Show()
+        y = y - 20
+    else
+        emptyLabel:Hide()
     end
-    if left > 0 then
-        lines[#lines + 1] = string.format("|cffaaaaaa%d more after these: press Sell again (the Buyback tab holds %d).|r",
-            left, Vendor.BATCH)
+    local keptShown = false
+    for i, row in ipairs(rows) do
+        local entry = all[first + i]
+        if entry then
+            if entry.kind == "kept" and not keptShown then
+                keptShown = true
+                y = y - 6
+                win.at(keptHead, 22, y)
+                keptHead:Show()
+                y = y - 20
+            end
+            fillRow(row, entry.item, entry.kind)
+            win.at(row.button, 16, y)
+            y = y - ROW
+        else
+            row.item, row.kind = nil, nil
+            row.button:Hide()
+            for _, seg in ipairs(row.segs) do seg:Hide() end
+        end
+    end
+    y = y - 6
+    if pager.Update() then
+        win.at(pager.next, -24, y, "TOPRIGHT")
+        y = y - 28
     end
     if heldForReturn > 0 then
-        lines[#lines + 1] = string.format("|cffaaaaaa%d V stack%s left off: another player mailed %s to you"
-            .. " (Return to sender at a mailbox).|r", heldForReturn, heldForReturn == 1 and "" or "s",
-            heldForReturn == 1 and "it" or "them")
+        heldLabel:SetText(string.format("%d V stack%s left off: another player mailed %s to you"
+            .. " (Return to sender at a mailbox).", heldForReturn, heldForReturn == 1 and "" or "s",
+            heldForReturn == 1 and "it" or "them"))
+        win.at(heldLabel, 28, y)
+        heldLabel:Show()
+        y = W.Under(heldLabel, y, 16, 4)
+    else
+        heldLabel:Hide()
     end
-    if status then lines[#lines + 1] = "|cffffd100" .. status .. "|r" end
-    listText:SetText(table.concat(lines, "\n"))
-    sellButton:SetText(selling and "Selling..." or #batch > 0
-        and string.format("Sell %d for %s", #batch, money(total)) or "Nothing to sell")
-    -- Under the text as it is drawn: a status line of 140 characters is three lines, not one, and ran
-    -- into Sell and Done (UX review M1).
-    local y = W.Under(listText, -78, 16 * #lines, 0) - 14
+    local total = Vendor.Total(listed.sell)
+    if nStacks > 0 then
+        totalLabel:SetText(string.format("The vendor pays %s for %d stack%s.", money(total), nStacks,
+            nStacks == 1 and "" or "s"))
+        win.at(totalLabel, 28, y)
+        totalLabel:Show()
+        y = y - 22
+    else
+        totalLabel:Hide()
+    end
+    if status then
+        statusLabel:SetText((status.warn and "|cffffb060" or "|cffb6ff9a") .. status.text .. "|r")
+        win.at(statusLabel, 28, y)
+        statusLabel:Show()
+        y = W.Under(statusLabel, y, 16, 6)
+    else
+        statusLabel:Hide()
+    end
+    W.SetConfirmText(sellButton, Vendor.AllText(nStacks, total, selling, Vendor.AtMerchant()))
     win.at(sellButton, 24, y)
     win.at(doneButton, -24, y, "TOPRIGHT")
     win.Finish(y, false)
 end
 
---- The merchant button, Triangle at the merchant, or /mw vendor: open or close the window.
+--- The shown row button holding `itemID`, its segment for "sell" / "keep", or nil (specs).
+function Vendor.RowFor(itemID, side)
+    for _, row in ipairs(rows) do
+        if row.button:IsShown() and row.item and row.item.itemID == itemID then
+            if not side then return row.button end
+            local seg = row.segs[side == "keep" and 2 or 1]
+            return seg:IsShown() and seg or nil
+        end
+    end
+    return nil
+end
+
+local function show(source)
+    status = nil
+    pager.page = 1
+    local side = place()
+    frame:Show()
+    frame:Raise()
+    Vendor.Refresh()
+    ns.Log.Add("ui", "vendor dock shown by %s (%s; %d to sell, %d kept)", tostring(source), side, #listed.sell,
+        #listed.kept)
+end
+
+--- The merchant button, Triangle at the merchant, or /mw vendor: open or close the dock.
 function Vendor.Toggle(source)
     ns.lastCommand = tostring(source)
     if not frame then Vendor.Create() end
@@ -266,21 +575,25 @@ function Vendor.Toggle(source)
         frame:Hide()
         return
     end
-    status = nil
-    W.PlaceBeside(frame, rawget(_G, "MerchantFrame"))
-    frame:Show()
-    frame:Raise()
-    Vendor.Refresh()
-    ns.Log.Add("ui", "vendor window shown by %s (%d listed)", tostring(source), #batch)
+    show(source)
 end
 
 ns.On("PLAYER_LOGIN", function() Vendor.Create() end)
 ns.On("MERCHANT_SHOW", function()
     open = true
+    kept = {}
+    if not frame then return end
+    -- Beside the merchant when there is something to list (pick 1A, switch vendorDock); the button is always there.
+    if ns.Features.On("vendorDock") and not frame:IsShown() and #Vendor.Items().sell > 0 then
+        show("the merchant opening")
+    end
     Vendor.Refresh()
 end)
 ns.On("MERCHANT_CLOSED", function()
     open = false
+    runs = runs + 1 -- a run in progress is over, whatever opens next
+    kept = {}
+    if not selling then listed = { sell = {}, kept = {} } end
     if frame and frame:IsShown() and not selling then frame:Hide() end
     Vendor.Refresh()
 end)
