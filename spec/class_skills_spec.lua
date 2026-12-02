@@ -108,8 +108,9 @@ describe("class skills: lockboxes and Comprehension scrolls", function()
         assert.equal("comprehension", C.Of(TOME))
         assert.same({ "lockpicking" }, C.OfClass("ROGUE"))
         assert.same({}, C.OfClass("PALADIN"))
-        assert.equal("lockboxes", C.ItemsText("ROGUE"))
-        assert.equal("Comprehension scrolls", C.ItemsText("MAGE"))
+        assert.equal("reagents, lockboxes", C.ItemsText("ROGUE"))
+        assert.equal("reagents, Comprehension scrolls", C.ItemsText("MAGE"))
+        assert.equal("reagents", C.ItemsText("SHAMAN"))
         assert.is_nil(C.ItemsText("WARRIOR"))
     end)
 
@@ -367,9 +368,9 @@ describe("class skills: lockboxes and Comprehension scrolls", function()
 
     it("the friends window says what a rogue's or a mage's items are; /mw report lists what the bags hold", function()
         local options = ns.RoutesUI.Options({ name = BOB, class = "ROGUE", professions = {} })
-        assert.equal("Rogue items (lockboxes, and what only a rogue can use)", options[1].text)
+        assert.equal("Rogue items (reagents, lockboxes, and what only a rogue can use)", options[1].text)
         options = ns.RoutesUI.Options({ name = BOB, class = "MAGE", professions = {} })
-        assert.equal("Mage items (Comprehension scrolls, and what only a mage can use)", options[1].text)
+        assert.equal("Mage items (reagents, Comprehension scrolls, and what only a mage can use)", options[1].text)
         options = ns.RoutesUI.Options({ name = BOB, class = "WARRIOR", professions = {} })
         assert.equal("Warrior items (only a warrior can use them)", options[1].text)
         WowStub.state.opened["0:1"] = true
@@ -386,5 +387,166 @@ describe("class skills: lockboxes and Comprehension scrolls", function()
         assert.truthy(line:find('no ITEM_MIN_SKILL text, comparing with "Requires %s (%d)"', 1, true))
         _G.LOCKED, _G.ITEM_MIN_SKILL = "Locked", "Requires %s (%d)"
         assert.truthy(ns.Report.Build():find("class skills (lockboxes, Comprehension scrolls)", 1, true))
+    end)
+end)
+
+-- Class reagents (operator, 2026-12-02: "i just set up shaman item routing to a player and fish oil (shaman
+-- reagent) isnt being routed", "this type of reagent routing should be applied to all classes"; picks 4A,
+-- 5A, 6A on media/vendor-dock-prototype.html): a class binding takes its class's reagents like its class
+-- skill's items, whatever their price under its cap, and a character of that class keeps its own.
+describe("class skills: class reagents", function()
+    local ns, prices
+    local FISH_OIL, FEATHER, ANKH = 17058, 17056, 17030
+    local FISH_LINK = WowStub.link(17058, "Fish Oil")
+
+    local function find(list, itemID)
+        for _, it in ipairs(list) do if it.itemID == itemID then return it end end
+    end
+    local function be(class)
+        WowStub.state.class = { class:sub(1, 1) .. class:sub(2):lower(), class, 1 }
+    end
+
+    before_each(function()
+        ns = loadAddon()
+        WowStub.state.serverTime = ns.Valuation.LAUNCH_EPOCH + 20 * 86400
+        prices = {}
+        _G.Auctionator = { API = { v1 = {
+            GetAuctionPriceByItemLink = function(_, l) return prices[l] end,
+            GetAuctionAgeByItemLink = function() return 0 end,
+        } } }
+        ns.Fire("PLAYER_LOGIN")
+        ns.Config.SetBankAlt(BANK_ALT)
+        be("WARRIOR")
+        WowStub.setBag(0, 1, WowStub.item(FISH_OIL, "Fish Oil", { count = 14, sell = 7, class = 5 }))
+        prices[FISH_LINK] = 47
+        WowStub.setBag(0, 2, WowStub.item(FEATHER, "Light Feather", { count = 5, sell = 2, class = 5 })) -- no price
+        WowStub.setBag(0, 3, WowStub.item(ANKH, "Ankh", { count = 3, sell = 50, class = 5 })) -- no price
+        WowStub.setBag(0, 5, WowStub.item(ORE, "Copper Ore", { count = 20, sell = 5, class = 7, subclass = 7 }))
+        prices[WowStub.link(ORE, "Copper Ore")] = 174
+    end)
+    after_each(function()
+        _G.Auctionator = nil
+        for _, line in ipairs(ns.Log.Lines()) do assert.is_nil(line:find("error", 1, true), line) end
+    end)
+
+    it("knows every class's reagents by item ID, with the spell each is for", function()
+        local C = ns.ClassSkills
+        assert.equal("Water Walking", C.ReagentSpell(FISH_OIL, "SHAMAN"))
+        assert.is_nil(C.ReagentSpell(FISH_OIL, "MAGE"))
+        assert.equal("Slow Fall", C.ReagentSpell(FEATHER, "MAGE"))
+        assert.equal("Levitate", C.ReagentSpell(FEATHER, "PRIEST"))
+        assert.is_true(C.IsReagent("17058", "SHAMAN"), "an ID as a string too")
+        assert.is_false(C.IsReagent(ORE, "SHAMAN"))
+        assert.is_false(C.IsReagent(FISH_OIL, nil))
+        local r = C.Reagent(FISH_OIL, "SHAMAN")
+        assert.equal("SHAMAN", r.class)
+        assert.equal("Shaman reagents", r.items)
+        assert.is_nil(C.Reagent(FISH_OIL, "ROGUE"))
+        for _, class in ipairs({ "SHAMAN", "MAGE", "PRIEST", "PALADIN", "DRUID", "ROGUE", "WARLOCK" }) do
+            assert.is_true(C.HasReagents(class), class)
+        end
+        assert.is_false(C.HasReagents("WARRIOR"))
+        assert.is_false(C.HasReagents("HUNTER"), "a hunter's ammo has its own rule")
+        for itemID, set in pairs(C.REAGENTS) do
+            for class, spell in pairs(set) do
+                assert.truthy(ns.Classes.NAMES[class], itemID .. ": a class token")
+                assert.equal("string", type(spell), itemID .. ": the spell it is for")
+            end
+        end
+    end)
+
+    it("without a binding nothing changes: Fish Oil follows the normal rule", function()
+        local result = ns.Bags.Evaluate()
+        assert.is_nil(find(result.mail, FISH_OIL).result.to)
+        assert.equal("noprice", find(result.mail, FEATHER).result.route)
+    end)
+
+    it("a shaman's binding takes Fish Oil and an unpriced Ankh, under its cap; not another class's reagents", function()
+        local route = assert(ns.Routes.Add(BOB, "SHAMAN"))
+        local result = ns.Bags.Evaluate()
+        local oil = find(result.mail, FISH_OIL).result
+        assert.equal(BOB, oil.to, "the case that raised it: 14 Fish Oil at 47c each")
+        assert.equal("Shaman reagents go to Bob Surname", oil.reason)
+        assert.equal(route.key, oil.key)
+        assert.equal(BOB, find(result.mail, ANKH).result.to, "no auction price: still the shaman's (pick 4A)")
+        assert.is_nil(find(result.mail, FEATHER).result.to, "a mage's and a priest's, not a shaman's")
+        assert.is_nil(find(result.mail, ORE).result.to)
+        -- a stale price: still to the shaman
+        Auctionator.API.v1.GetAuctionAgeByItemLink = function() return 30 end
+        assert.equal(BOB, find(ns.Bags.Evaluate().mail, FISH_OIL).result.to)
+        Auctionator.API.v1.GetAuctionAgeByItemLink = function() return 0 end
+        -- at the cap the normal rule applies
+        prices[FISH_LINK] = 5000
+        local capped = find(ns.Bags.Evaluate().mail, FISH_OIL).result
+        assert.is_nil(capped.to)
+        assert.equal(route.key, capped.capped.key)
+        -- without a price source: the white Fish Oil still goes to the shaman
+        _G.Auctionator = nil
+        assert.equal(BOB, find(ns.Bags.Evaluate().mail, FISH_OIL).result.to)
+    end)
+
+    it("Light Feather: a mage's binding or a priest's takes it", function()
+        ns.Routes.Add(BOB, "PRIEST")
+        assert.equal(BOB, find(ns.Bags.Evaluate().mail, FEATHER).result.to)
+        assert.equal("Priest reagents go to Bob Surname", find(ns.Bags.Evaluate().mail, FEATHER).result.reason)
+    end)
+
+    it("never past a hard keep, a failed price call or a bank pin", function()
+        ns.Routes.Add(BOB, "SHAMAN")
+        ns.Locks.ToggleItem(FISH_OIL, FISH_LINK, "spec")
+        assert.equal("locked", find(ns.Bags.Evaluate().keep, FISH_OIL).result.reason)
+        ns.Locks.ToggleItem(FISH_OIL, FISH_LINK, "spec")
+        ns.Pins.Set(FISH_OIL, FISH_LINK, ns.Pins.BANK, "spec")
+        local pinned = find(ns.Bags.Evaluate().mail, FISH_OIL).result
+        assert.is_nil(pinned.to, "pinned: the bank alt, not the shaman")
+        ns.Pins.Set(FISH_OIL, FISH_LINK, nil, "spec")
+        Auctionator.API.v1.GetAuctionPriceByItemLink = function(_, l)
+            if l == FISH_LINK then error("boom") end
+            return prices[l]
+        end
+        assert.is_true(find(ns.Bags.Evaluate().keep, FISH_OIL).result.failed)
+    end)
+
+    it("a shaman keeps its own reagents: me first, the pick and a pin still move them", function()
+        be("SHAMAN")
+        local route = assert(ns.Routes.Add(BOB, "SHAMAN"))
+        local result = ns.Bags.Evaluate()
+        local oil = find(result.keep, FISH_OIL)
+        assert.equal("your Water Walking needs it", oil.result.reason)
+        assert.equal("Water Walking", oil.result.neededBy)
+        assert.is_false(ns.Valuation.BankForCraft(oil.result), "no BH: a reagent is used from the bags")
+        assert.equal("your Reincarnation needs it", find(result.keep, ANKH).result.reason)
+        assert.equal("Water Walking", ns.Bags.ProfessionKeep(oil.link, FISH_OIL), "PinWarning's conflict")
+        assert.is_nil(find(result.keep, FEATHER), "not a shaman's reagent")
+        -- the row's button sends it to the other shaman
+        assert.equal(route.key, oil.choices[1].key)
+        ns.Routes.Pick(oil.link, route.key)
+        assert.equal(BOB, find(ns.Bags.Evaluate().mail, FISH_OIL).result.to)
+        ns.Routes.ClearPicks()
+        -- a bank pin wins, and says what it beat
+        ns.Pins.Set(FISH_OIL, oil.link, ns.Pins.BANK, "spec")
+        local pinned = find(ns.Bags.Evaluate().mail, FISH_OIL).result
+        assert.is_nil(pinned.to)
+        assert.equal("Water Walking", pinned.pinConflict)
+        ns.Pins.Set(FISH_OIL, oil.link, nil, "spec")
+        -- and without a binding
+        ns.Routes.Remove(route.key)
+        assert.equal("your Water Walking needs it", find(ns.Bags.Evaluate().keep, FISH_OIL).result.reason)
+        -- a priest keeps Light Feather, for Levitate
+        be("PRIEST")
+        assert.equal("your Levitate needs it", find(ns.Bags.Evaluate().keep, FEATHER).result.reason)
+        assert.is_nil(find(ns.Bags.Evaluate().keep, FISH_OIL))
+    end)
+
+    it("a binding naming this shaman: no pick sends its Fish Oil to another shaman", function()
+        be("SHAMAN")
+        ns.Routes.Add(BOB, "SHAMAN")
+        local list = ns.Util.Store(MailworthyDB, "routes", (ns.Util.RealmKey()))
+        list[#list + 1] = { to = ns.PlayerName(), class = "SHAMAN", cap = 1000, at = 1 }
+        local oil = find(ns.Bags.Evaluate().keep, FISH_OIL)
+        assert.equal("your Water Walking needs it", oil.result.reason)
+        assert.same({}, oil.choices, "no pick button: it is this character's")
+        ns.Routes.Pick(oil.link, "class:SHAMAN|bob surname")
+        assert.is_nil(find(ns.Bags.Evaluate().mail, FISH_OIL), "a stale pick moves nothing")
     end)
 end)

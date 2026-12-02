@@ -807,10 +807,15 @@ local function keptHere(item, settings)
     return mode == "here" and profession or nil
 end
 
---- Pure: this character's class skill (`item.ownSkill`: a rogue's lockbox, a mage's scroll) keeps the
---- item: its switch isn't off (`item.ownSkillKey`, ClassSkills' id; without one, the old setting).
+--- Pure: what of this character's class keeps the item, by name, or nil: its class skill (`item.ownSkill`:
+--- a rogue's lockbox, a mage's scroll) while that skill's switch isn't off (`item.ownSkillKey`, ClassSkills'
+--- id; without one, the old setting); else the spell one of its class's reagents is for (`item.ownReagent`,
+--- ClassSkills.REAGENTS: a shaman's Fish Oil, "Water Walking"; operator, 2026-12-02, pick 5A).
 local function ownSkillKept(item, settings)
-    return item.ownSkill ~= nil and Valuation.ProfessionMode(settings, item.ownSkillKey) ~= "off"
+    if item.ownSkill ~= nil and Valuation.ProfessionMode(settings, item.ownSkillKey) ~= "off" then
+        return item.ownSkill
+    end
+    return item.ownReagent
 end
 
 --- item: { link, itemID, count, stacks, quality, classID, vendor (copper per unit; nil = not
@@ -887,7 +892,7 @@ function Valuation.Evaluate(item, price, settings)
         -- window and the tooltip say so (and PinWarning offers a way out).
         return { action = "mail", route = "bank", listRoute = "common", reason = "bank: you pinned it", pinned = true,
             -- With "on my bank alt" the materials go there anyway: no conflict to report.
-            pinConflict = keptHere(item, settings) or (ownSkillKept(item, settings) and item.ownSkill) or nil,
+            pinConflict = keptHere(item, settings) or ownSkillKept(item, settings) or nil,
             vendor = (item.vendor or 0) * (item.count or 1), postage = (settings.postage or 0) * (item.stacks or 1) }
     end
     local profession, _, untilSkill, convert, window, skillNow, mode = professionKeep(item, settings)
@@ -910,14 +915,16 @@ function Valuation.Evaluate(item, price, settings)
     end
     -- This character's class has a skill of its own that levels on the item (item.ownSkill, set by
     -- Bags from ClassSkills.lua: a rogue's locked lockbox "Lockpicking", a mage's scroll
-    -- "Comprehension"): it stays like a profession's material (operator, 2026-11-20: "Yes, they
+    -- "Comprehension"), or its spells use it up (item.ownReagent: a shaman's Fish Oil, "Water Walking";
+    -- operator, 2026-12-02, pick 5A): it stays like a profession's material (operator, 2026-11-20: "Yes, they
     -- stay"), in the bags even with "on my bank alt" (it is picked or read here). Me first: no binding
     -- takes it (Routes.Divert), the row's pick and a bank pin still do.
-    if ownSkillKept(item, settings) then
+    local own = ownSkillKept(item, settings)
+    if own then
         -- Item data first: an item whose data hasn't loaded is a hard keep, so no pick and no Return to
         -- sender takes it from this keep (Codex review, 2026-11-20).
         if item.vendor == nil then return keep(K.notLoaded) end
-        return keep(K.profession, { neededBy = item.ownSkill, ownSkill = true }, item.ownSkill)
+        return keep(K.profession, { neededBy = own, ownSkill = true }, own)
     end
     local r = evaluate(item, price, settings)
     -- Level my professions (operator, 2026-11-14: "when i see something with low sale price like that and

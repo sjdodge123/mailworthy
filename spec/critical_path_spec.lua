@@ -3,7 +3,8 @@
 -- the Send Mail tab alone) and the controller,
 -- with and without Auctionator, with TradeSkillMaster alone and with both, items with no auction
 -- price yet (to the bank alt), with a binding (a profession's or a class's, recipes to their
--- profession's, a rogue's lockboxes and a mage's Comprehension scrolls to their class's), with a
+-- profession's, a rogue's lockboxes, a mage's Comprehension scrolls and a class's reagents to their class's;
+-- a shaman keeps its own Fish Oil), with a
 -- guild template (its mail tagged in the log and counted for the guild
 -- contributions, nobody else's, never mail to the player's own characters; guildmates' shared counts
 -- change nothing mailed), without a bank alt or with it skipped for the visit, with
@@ -928,6 +929,63 @@ describe("critical path: mailing", function()
         assert.equal(BANK_ALT, preview[211234], "a mage's scroll: the normal rule")
         assert.equal(BANK_ALT, preview[2770])
         _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+    end)
+
+    -- Rule added on purpose (operator, 2026-12-02: "i just set up shaman item routing to a player and fish oil
+    -- (shaman reagent) isnt being routed", "this type of reagent routing should be applied to all classes";
+    -- picks 4A, 5A, 6A on media/vendor-dock-prototype.html): a class binding takes its class's reagents like
+    -- its class skill's items, and a character of that class keeps its own.
+    local function reagents()
+        WowStub.setBag(0, 19, WowStub.item(17058, "Fish Oil", { count = 14, sell = 7, class = 5 }))
+        WowStub.setBag(0, 20, WowStub.item(17030, "Ankh", { count = 2, sell = 50, class = 5 })) -- no price
+    end
+
+    it("a class binding's reagents (mouse): Fish Oil and an unpriced Ankh to the shaman, previewed and sent", function()
+        local SHAMAN = "Sham Bie"
+        reagents()
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.equal(BANK_ALT, preview[17058], "no binding: the normal rule, as before")
+        ns.Routes.Add(SHAMAN, "SHAMAN")
+        ns.MailWindow.Refresh()
+        preview = previewed(ns)
+        assert.equal(SHAMAN, preview[17058], "Fish Oil: the shaman")
+        assert.equal(SHAMAN, preview[17030], "an Ankh with no auction price: the shaman")
+        assert.equal(BANK_ALT, preview[2770], "what isn't a shaman's: as before")
+        local shown = {} -- every recipient is on a "To:" line before Send (AGENTS.md Safety)
+        for _, to in ipairs(ns.MailWindow.Result().totals.recipients) do shown[to == "" and BANK_ALT or to] = true end
+        assert.same({ [BANK_ALT] = true, [SHAMAN] = true }, shown)
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [SHAMAN] = true })
+    end)
+
+    it("a shaman at the mailbox (controller): its own reagents stay, a binding to another shaman or not", function()
+        WowStub.state.class = { "Shaman", "SHAMAN", 7 }
+        reagents()
+        ns.Routes.Add(BOB, "SHAMAN")
+        WowStub.state.gamepadUI = true
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+        WowStub.state.activeFrame = MailFrame
+        local watcher = _G.MailworthyPadWatcher
+        local function tick() watcher.scripts.OnUpdate(watcher, 0.2) end
+        local function press(name)
+            WowStub.state.now = WowStub.state.now + 1
+            _G[name]:Click()
+            tick()
+        end
+        tick()
+        press("MailworthyPadTriangle")
+        local preview = previewed(ns)
+        assert.is_nil(preview[17058], "me first: this shaman's own Fish Oil stays")
+        assert.is_nil(preview[17030], "and its Ankh")
+        assert.equal(BANK_ALT, preview[2770])
+        ns.Nav.Select(_G.MailworthyMailSend)
+        press("MailworthyPadCross")
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
     end)

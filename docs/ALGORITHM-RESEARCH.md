@@ -497,3 +497,25 @@ Read in TSM 4.12.35 (`Core/Lib/AppHelper.lua`, `Core/Service/AuctionDB/Core.lua`
   (`Prices.TSM_REALM_TAGS`). How TSM's servers get a Forever realm's auctions, and how often, is not
   in the addon's code and was not looked up.
 
+## 8. Class reagents for class bindings (2026-12-02)
+
+The case: a "Shaman items" binding to a friend, 14 Fish Oil in the bags (vendor 7c each, last scan 47c
+each, 3-day median 15c). Fish Oil's tooltip has no "Classes:" line, so the binding didn't take it; the
+normal rule made it an AH long shot to the bank alt (about 35% to sell, +4s 97c over the vendor if it does,
+1s 30c of deposit and postage lost if not). Operator: "i just set up shaman item routing to a player and
+fish oil (shaman reagent) isnt being routed", "this type of reagent routing should be applied to all
+classes". Picks on `media/vendor-dock-prototype.html` (operator, 2026-12-02: "all A"):
+
+- **4A**: a class binding takes its class's reagents like a profession's materials, whatever their price,
+  under the cap (10s each by default) when there is a price. 4B (the class price rule: no current auction
+  price, bank alt) was not picked. Both send the 14 Fish Oil to the friend; they differ only for a reagent
+  with no auction price.
+- **5A**: on a character of that class they stay (me first), as a rogue's lockboxes do; the row's pick and a
+  bank pin still move them.
+- **6A**: every Classic class reagent, the vendor-bought ones too, not only the three that drop (Fish Oil,
+  Shiny Fish Scales, Light Feather).
+
+What it rests on: the list is read in a source, each item ID checked against Wowhead Classic (2026-12-02;
+names only, not checked against Forever's item data). That the game has no call naming another class's
+spell reagents is judgement from Forever's API documentation (spell tooltips name reagents only for spells
+this character knows). The spell names in the keep's reason are judgement.

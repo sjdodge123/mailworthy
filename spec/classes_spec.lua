@@ -125,7 +125,8 @@ describe("class-only items", function()
         _G.MailworthyFriendsAdd:Click()
         _G.MailworthyFriendsPick2:Click() -- 1 is you
         -- suggested: the green fill, no "> <" arrows (UX review U6)
-        assert.equal("Mage items (Comprehension scrolls, and what only a mage can use)", _G.MailworthyFriendsProfession1:GetText())
+        assert.equal("Mage items (reagents, Comprehension scrolls, and what only a mage can use)",
+            _G.MailworthyFriendsProfession1:GetText())
         assert.is_true(ns.Widgets.IsToggled(_G.MailworthyFriendsProfession1))
         assert.is_true(_G.MailworthyFriendsProfession9:IsShown(), "and every profession after it")
         _G.MailworthyFriendsProfession1:Click()

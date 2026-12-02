@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vendor dock prototype</title>
+<!-- Prototype (2026-12-02), two requests from one play session:
+       1. "similar to the bank dock i want a vendor dock that has a vendor all button"
+       2. "i just set up shaman item routing to a player and fish oil (shaman reagent) isnt being routed",
+          "this type of reagent routing should be applied to all classes"
+     View 1 is the dock beside a mocked merchant window, view 2 the class reagents in the mail window,
+     view 3 the picks. Interactive: the row switches, Vendor all, the scenario buttons. Item names other
+     than the class reagents are made up. -->
+<style>
+  :root {
+    --gold: #ffd100; --text: #f2e8d0; --dim: #b9ad92; --edge: #8a6a2a; --edge-hi: #e0b44c;
+    --panel: #15110c; --row: #221b12; --row-alt: #1c160f; --green: #1eff00; --white: #ffffff; --grey: #9d9d9d;
+    --mint: #33ff99; --note: #9ec7ff; --locked: #4da6ff;
+    --ba-bg: #3d8533; --v-bg: #8a7a2a; --ah-bg: #3366bf; --f-bg: #8c591f; --keep-bg: #4d6fa8;
+    --page-bg: radial-gradient(ellipse at 30% 20%, #3a4a3a 0%, #1d241c 45%, #0d110d 100%);
+  }
+  :root[data-theme="light"], :root:not([data-theme]) { color-scheme: dark; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; } }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 13px/1.35 "Trebuchet MS", "Segoe UI", Arial, sans-serif; color: var(--text); min-height: 100vh;
+    background: #10140f; background-image: var(--page-bg); background-attachment: fixed; }
+  .page { padding: 18px 24px 30px; max-width: 1220px; }
+  .banner h1 { margin: 0 0 4px; font: bold 20px Georgia, serif; color: var(--gold); }
+  .banner p { margin: 0 0 12px; color: var(--dim); max-width: 860px; }
+  .tabs, .scen { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+  .scen span.l { color: var(--dim); font-size: 12px; margin-right: 4px; }
+  .view { display: none; } .view.on { display: block; }
+  .layout { display: grid; grid-template-columns: 760px 1fr; gap: 28px; align-items: start; }
+  .layout.mail { grid-template-columns: 560px 1fr; }
+  @media (max-width: 1100px) { .layout, .layout.mail { grid-template-columns: 1fr; } .page { padding: 14px 16px; } }
+
+  .frame { position: relative; background: var(--panel); border: 3px solid var(--edge); width: 470px; max-width: 100%;
+    border-radius: 10px; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--edge-hi), 0 12px 30px rgba(0,0,0,.6); }
+  .title { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 12px;
+    font: bold 15px Georgia, "Times New Roman", serif; color: var(--gold);
+    background: linear-gradient(#3b2d18, #241a0d); border-bottom: 2px solid var(--edge); border-radius: 7px 7px 0 0; }
+  .title .sp { margin-left: auto; }
+  .title .x { width: 18px; height: 18px; border-radius: 50%; background: #8b1a1a; color: #fff; font: bold 12px Arial;
+    display: grid; place-items: center; border: 1px solid #d9a; }
+  .content { padding: 10px 14px 14px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 70px; height: 26px; padding: 0 12px;
+    font: bold 12px "Trebuchet MS", Arial, sans-serif; color: var(--gold); cursor: pointer; user-select: none;
+    background: linear-gradient(#9b1c1c, #5c0d0d); border: 1px solid #e0b44c; border-radius: 4px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.25); white-space: nowrap; }
+  .btn.grey { background: linear-gradient(#4a4036, #2b241c); }
+  .btn.small { min-width: 0; height: 22px; padding: 0 9px; font-size: 11px; }
+  .btn.on { color: var(--mint); border-color: var(--mint); }
+  .btn.off { opacity: .45; cursor: default; }
+  .btn.confirm { background: linear-gradient(#b5651d, #6b3a0d); color: #fff; }
+  h3 { margin: 10px 0 5px; font: bold 13px Georgia, serif; color: var(--gold); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  h3 small { color: var(--dim); font: 12px "Trebuchet MS", Arial, sans-serif; }
+  h3 .right { margin-left: auto; }
+
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 3px 8px; vertical-align: middle; height: 30px; }
+  tr:nth-child(odd) td { background: var(--row); }
+  tr:nth-child(even) td { background: var(--row-alt); }
+  tr.press { cursor: pointer; } tr.press:hover td { background: #2c2416; }
+  tr.gone td { opacity: .35; text-decoration: line-through; }
+  tr.kept td { opacity: .75; }
+  .icon { width: 22px; height: 22px; border-radius: 3px; border: 1px solid #000; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+  .q0 { color: var(--grey); } .q1 { color: var(--white); } .q2 { color: var(--green); }
+  .count { color: #aaa; }
+  .why { font-size: 11px; color: var(--dim); display: block; }
+  .chip { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: bold; white-space: nowrap; color: #fff; }
+  td.t { width: 1%; white-space: nowrap; text-align: right; }
+  .money i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 2px; }
+  .g { background: radial-gradient(#fff3a0, #d4a017); } .s { background: radial-gradient(#ffffff, #9a9a9a); }
+  .c { background: radial-gradient(#ffcf9a, #a0582a); }
+
+  .seg { display: inline-flex; height: 20px; border: 1px solid var(--edge-hi); border-radius: 4px; overflow: hidden; vertical-align: middle; }
+  .seg b { padding: 0 8px; font: bold 11px/18px "Trebuchet MS", Arial, sans-serif; color: var(--dim); cursor: pointer; user-select: none;
+    background: linear-gradient(#4a4036, #2b241c); border-left: 1px solid #6b5a3a; }
+  .seg b:first-child { border-left: 0; }
+  .seg b.on { color: #fff; }
+  .seg b.on.sell { background: var(--v-bg); } .seg b.on.keep { background: var(--keep-bg); }
+  .seg b.on.alt { background: var(--ba-bg); } .seg b.on.friend { background: var(--f-bg); } .seg b.on.ah { background: var(--ah-bg); }
+
+  .total { margin-top: 10px; padding: 7px 10px; background: #1d2a1d; border: 1px solid #3f6b3f; border-radius: 4px; }
+  .total .big { font-size: 15px; font-weight: bold; color: #b6ff9a; }
+  .total .sub { color: var(--dim); font-size: 12px; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+  .actions .btn { height: 30px; font-size: 13px; }
+  .actions .send { min-width: 220px; }
+  .legend { color: var(--dim); font-size: 11px; margin-top: 8px; }
+  .legend b { color: var(--text); }
+  .receipt { margin-top: 8px; padding: 6px 10px; background: #1d2a1d; border: 1px solid #3f6b3f; border-radius: 4px; font-size: 12px; color: #b6ff9a; }
+  .receipt.warn { background: #33230f; border-color: #8c591f; color: #ffcf8a; }
+  .elsewhere { margin-top: 8px; font-size: 12px; color: var(--dim); }
+  .elsewhere b { color: var(--text); font-weight: normal; }
+
+  .side { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+  .merchant { width: 270px; background: #1a1611; border: 3px solid #6b6252; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.6); }
+  .merchant .title { background: linear-gradient(#34302a, #1f1c18); border-bottom-color: #6b6252; color: #d8cfbd; }
+  .wares { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; }
+  .ware { display: flex; gap: 6px; align-items: center; font-size: 11px; color: #ddd; }
+  .ware .icon { width: 26px; height: 26px; flex: none; }
+  .mtabs { display: flex; gap: 4px; padding: 0 10px 10px; }
+  .mtabs span { font-size: 11px; padding: 2px 8px; border: 1px solid #6b6252; border-radius: 3px; color: #d8cfbd; }
+  .mtabs span.on { border-color: var(--gold); color: var(--gold); }
+  .buyback { padding: 0 10px 10px; color: var(--dim); font-size: 11px; }
+  .mwbutton { margin: 4px 0 0 auto; display: block; width: fit-content; }
+
+  .notes h2 { margin: 0 0 6px; font: bold 15px Georgia, serif; color: var(--gold); }
+  .notes h2:not(:first-child) { margin-top: 16px; }
+  .notes ul { margin: 0; padding-left: 18px; }
+  .notes li { margin: 4px 0; }
+  .dim { color: var(--dim); }
+  code { color: var(--note); font-size: 12px; }
+  .q { border-left: 3px solid var(--gold); padding: 6px 10px; background: rgba(0,0,0,.25); margin: 10px 0; }
+  .q div { margin-top: 3px; }
+  .q b.rec { color: var(--mint); }
+  .picks { max-width: 900px; }
+  .picks ol { margin: 6px 0 0; padding-left: 20px; } .picks ol li { margin: 4px 0; }
+
+  .rtable { margin-top: 6px; }
+  .rtable td { height: 24px; font-size: 12px; }
+  .rtable td.cls { color: var(--gold); white-space: nowrap; width: 1%; }
+  .rtable .drop { color: var(--mint); }
+  .rtable .buy { color: var(--dim); }
+  .case { padding: 8px 10px; background: var(--row); border: 1px solid #3a2e1c; border-radius: 4px; margin-bottom: 8px; font-size: 12px; }
+  .case b { color: var(--gold); }
+  .case table td { height: 22px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="banner"><h1>A vendor dock with Vendor all, and class reagents for class bindings</h1>
+    <p>Rok Androl (level 43, Stranglethorn) has a Shaman binding to Sham Bie and 14 Fish Oil in the bags. View 1 is the merchant
+      visit, view 2 the next mailbox visit, view 3 the picks to make.</p></div>
+
+  <div class="tabs">
+    <span class="btn grey on" data-view="vendor">1 · Vendor dock</span>
+    <span class="btn grey" data-view="reagents">2 · Class reagents</span>
+    <span class="btn grey" data-view="picks">3 · Your picks</span>
+    <span class="btn grey small" id="reset" style="margin-left:12px">Reset the bags</span>
+  </div>
+
+  <!-- 1. Vendor dock -->
+  <div class="view on" id="v-vendor">
+    <div class="scen"><span class="l">Vendor all, pick 2:</span>
+      <span class="btn grey small on" data-mode="confirm">A · all, confirm past 12</span>
+      <span class="btn grey small" data-mode="batch">B · 12 a press</span>
+      <span class="btn grey small" data-mode="all">C · all, no confirm</span></div>
+    <div class="layout">
+      <div class="side">
+        <div>
+          <div class="merchant">
+            <div class="title"><span>Merchant</span><span class="sp"></span><span class="x">x</span></div>
+            <div class="wares">
+              <div class="ware"><span class="icon" style="background:linear-gradient(135deg,#d9c38a,#6b5a2a)"></span>Ice Cold Milk</div>
+              <div class="ware"><span class="icon" style="background:linear-gradient(135deg,#c98a4a,#5a3a1a)"></span>Moist Cornbread</div>
+              <div class="ware"><span class="icon" style="background:linear-gradient(135deg,#b0b0b0,#4a4a4a)"></span>Heavy Shot</div>
+              <div class="ware"><span class="icon" style="background:linear-gradient(135deg,#a0c0e0,#3a5a7a)"></span>Ankh</div>
+            </div>
+            <div class="mtabs"><span class="on">Merchant</span><span>Buyback</span></div>
+            <div class="buyback" id="buyback">Buyback: empty</div>
+          </div>
+          <span class="btn grey small mwbutton" id="mwbutton"></span>
+        </div>
+
+        <div class="frame dock">
+          <div class="title"><span>Mailworthy · Vendor</span><span class="sp"></span><span class="x">x</span></div>
+          <div class="content">
+            <div class="dim" style="font-size:12px">Tagged V: a vendor pays more than the auction house or disenchanting would bring.</div>
+            <h3>To sell <small>press a row to sell just that one</small><small class="right" id="count"></small></h3>
+            <table id="list"></table>
+            <div id="keptBox"></div>
+            <div class="total"><div class="big" id="sum"></div><div class="sub" id="sumSub"></div></div>
+            <div id="receipt"></div>
+            <div class="actions"><span class="btn send" id="vendorAll"></span><span class="btn grey">Settings...</span><span class="btn grey">Done</span></div>
+            <div class="elsewhere" id="elsewhere"></div>
+            <div class="legend"><b>V</b> vendor &nbsp;·&nbsp; &#9747; press &nbsp; &#9634; switch &nbsp; &#9711; close</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <h2>The dock</h2>
+        <ul>
+          <li>It replaces today's "Sell to this vendor" window and keeps all its ways in: the <b>Mailworthy: sell V (n)</b> button under the
+            merchant, Triangle on a controller, <code>/mw vendor</code>. New: it opens by itself beside the merchant when there is something to sell
+            (its own switch, <code>/mw feature vendorDock</code>), and closes with it.</li>
+          <li>It lists the same items as today: the bags' <b>V</b> tags, never a locked, soulbound or quest item, a tool, a profession's material,
+            an item a binding takes (Fish Oil here goes to Sham Bie, view 2) or one another player mailed you.</li>
+          <li>Every row shows what the vendor pays and why it's V. Today's window showed 12 rows at most and nothing else.</li>
+          <li><b>Sell | Keep</b> on each row (pick 3). Keep takes it off the list; flip it back to sell it.</li>
+          <li><b>Vendor all</b> sells every listed stack, one after another, re-reading each slot right before it sells (as today). It stops when the
+            merchant closes or combat starts.</li>
+        </ul>
+        <h2>The buyback limit</h2>
+        <ul>
+          <li>The merchant's Buyback tab holds the last 12 stacks. Today's window sells 12 a press for that reason, so any press can be undone.</li>
+          <li>This bag has 15 stacks. Try the three Vendor all modes above: A asks once when a run goes past 12, B is today's behaviour,
+            C just sells everything.</li>
+        </ul>
+        <h2>Same rules as the bank dock</h2>
+        <ul>
+          <li>Built with <code>Widgets.Shell</code>, anchored beside the merchant (its right, else its left), the row switch is the
+            mailbox's segmented switch, the confirm is a <code>Widgets.ConfirmButton</code>.</li>
+          <li>Selling is the call today's window already makes (<code>C_Container.UseContainerItem</code> with a merchant open). With no
+            merchant open that call <i>uses</i> the item, so before every stack: the merchant's event says open, the merchant window is shown,
+            no combat. Unchanged from today.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Class reagents -->
+  <div class="view" id="v-reagents">
+    <div class="scen"><span class="l">Show:</span>
+      <span class="btn grey small on" data-rg="today">Today</span>
+      <span class="btn grey small" data-rg="after">With class reagents (pick 4A)</span>
+      <span class="btn grey small" data-rg="shaman">On a shaman (pick 5A)</span></div>
+    <div class="layout mail">
+      <div>
+        <div class="frame" style="width:540px">
+          <div class="title"><span id="rgTitle">Mailworthy</span><span class="sp"></span><span class="x">x</span></div>
+          <div class="content">
+            <div id="rgTo"></div>
+            <table id="rgRows"></table>
+          </div>
+        </div>
+      </div>
+      <div class="notes">
+        <h2>Why Fish Oil wasn't routed</h2>
+        <ul>
+          <li>A class binding takes items whose tooltip says <b>"Classes: Shaman"</b> (and a rogue's lockboxes, a mage's Comprehension scrolls).
+            Fish Oil's tooltip has no class line: any class can carry it, only a shaman's Water Walking uses it. So the binding never matched, and
+            it fell through to the normal rule: an AH long shot to the bank alt.</li>
+          <li>The game has no "this is a reagent for class X" flag the addon can read for another class's spells, so the fix is a table of
+            Classic's class reagents by item ID, checked against Wowhead Classic before it's built.</li>
+        </ul>
+        <h2>The case, in numbers</h2>
+        <div class="case"><b>14 Fish Oil</b>, Shaman binding to Sham Bie, cap 10s each.
+          <table>
+            <tr><td>Today</td><td>bank alt, AH long shot: about 35% to sell at 47c each; +4s 97c over vendor if it does, 1s 30c lost if not</td></tr>
+            <tr><td>4A / 4B</td><td>all 14 to Sham Bie (current price 47c, under the 10s cap)</td></tr>
+            <tr><td>No price yet</td><td>4A: to Sham Bie anyway. 4B: bank alt (the class binding price rule)</td></tr>
+          </table></div>
+        <h2>Classic's class reagents <small class="dim">(green: they drop, so they turn up in anyone's bags)</small></h2>
+        <table class="rtable" id="rtable"></table>
+        <p class="dim" style="font-size:12px">Soul Shards are soulbound (a hard keep already). A hunter's ammo already has its own rule (<code>Ammo.lua</code>);
+          warriors have no reagents. Light Feather is two classes': the first binding in the list takes it, as with any item two bindings match.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Picks -->
+  <div class="view" id="v-picks">
+    <div class="picks">
+      <h2 style="font:bold 16px Georgia,serif;color:var(--gold);margin:0 0 4px">Vendor dock</h2>
+      <div class="q"><b>1. Opening.</b>
+        <div><b class="rec">A (shown):</b> the dock replaces the "Sell to this vendor" window and opens by itself beside the merchant when there's a V item
+          (switch <code>vendorDock</code>); the button, Triangle and <code>/mw vendor</code> still open it.</div>
+        <div>B: same dock, but it opens only from the button, Triangle or <code>/mw vendor</code>, as the window does today.</div></div>
+      <div class="q"><b>2. Vendor all and the 12-stack buyback.</b>
+        <div><b class="rec">A (shown):</b> one press sells everything; past 12 stacks the button asks once ("Sell 15? Buyback keeps the last 12"), a second press goes.</div>
+        <div>B: 12 stacks a press, as today: "Vendor next 12 (of 15)".</div>
+        <div>C: one press sells everything, no question.</div></div>
+      <div class="q"><b>3. The row switch.</b>
+        <div><b class="rec">A (shown):</b> <b>Sell | Keep</b>, Keep is a Mailworthy lock (the same as Alt+click / L3 today): saved, the item stays in the bags
+          and is never mailed or sold until you unlock it.</div>
+        <div>B: Sell | Keep for this visit only; nothing saved, mail unaffected.</div>
+        <div>C: no switch; a row press sells that one, Alt+click locks it as today.</div></div>
+
+      <h2 style="font:bold 16px Georgia,serif;color:var(--gold);margin:18px 0 4px">Class reagents (a mailing rule: yours to pick)</h2>
+      <div class="q"><b>4. How a class binding takes its reagents.</b>
+        <div><b class="rec">A:</b> like a profession's materials and a rogue's lockboxes: whatever their price, under the binding's cap when there is a price.</div>
+        <div>B: under the class binding's price rule: only with a current auction price; without one it goes to the bank alt.</div></div>
+      <div class="q"><b>5. On a character of that class.</b>
+        <div><b class="rec">A:</b> they stay in its bags (me first, like a rogue keeps its lockboxes): a shaman keeps its Fish Oil. A row's pick or a bank pin still moves them.</div>
+        <div>B: no keep; they follow the normal rule as today.</div></div>
+      <div class="q"><b>6. Which reagents.</b>
+        <div><b class="rec">A:</b> all of them in the table (view 2), the vendor-bought ones too: harmless, and an Ankh someone else bought goes to the shaman.</div>
+        <div>B: only the ones that drop (Fish Oil, Shiny Fish Scales, Light Feather).</div></div>
+
+      <div class="q"><b>Build order</b> (one PR each, Codex review on each):
+        <ol>
+          <li>Class reagents: AGENTS.md Safety, <code>ClassSkills.lua</code> (a reagents table beside the lockboxes), <code>Routes.Matches</code>,
+            the class keep, critical path case (a reagent to a class binding; kept on that class), ARCHITECTURE.md, ALGORITHM-RESEARCH.md.</li>
+          <li>The vendor dock: <code>Vendor.lua</code> rebuilt on the bank dock's pattern, D-pad walk in <code>spec/dpad_reach_spec.lua</code>,
+            "Beta unknowns" for the placement beside the merchant.</li>
+        </ol></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  function money(c) {
+    var g = Math.floor(c / 10000), s = Math.floor(c / 100) % 100, cc = c % 100, out = [];
+    if (g) out.push(g + '<i class="g"></i>');
+    if (s || g) out.push(s + '<i class="s"></i>');
+    if (cc || !out.length) out.push(cc + '<i class="c"></i>');
+    return '<span class="money">' + out.join(" ") + "</span>";
+  }
+  function grad(a, b) { return "linear-gradient(135deg," + a + "," + b + ")"; }
+
+  // ---- View 1: the vendor dock -------------------------------------------------------------
+  var START = [
+    { name: "Shredded Vine", q: 0, count: 6, unit: 41, why: "grey junk", c: ["#7a8a5a", "#2b3a1c"] },
+    { name: "Cracked Tusk", q: 0, count: 3, unit: 233, why: "grey junk", c: ["#e8e0c8", "#6b6252"] },
+    { name: "Torn Raptor Hide", q: 0, count: 4, unit: 118, why: "grey junk", c: ["#a07a52", "#4a321c"] },
+    { name: "Rusty Hatchet", q: 0, count: 1, unit: 512, why: "grey junk", c: ["#9a8a7a", "#3a2e24"] },
+    { name: "Chipped Fang", q: 0, count: 5, unit: 87, why: "grey junk", c: ["#f0eee0", "#7a7460"] },
+    { name: "Murky Vial", q: 0, count: 2, unit: 64, why: "grey junk", c: ["#6a8a8a", "#1c2e2e"] },
+    { name: "Broken Spear Tip", q: 0, count: 1, unit: 377, why: "grey junk", c: ["#b0b0b0", "#3a3a3a"] },
+    { name: "Tattered Cloak", q: 0, count: 1, unit: 296, why: "grey junk", c: ["#8a6a8a", "#2e1c2e"] },
+    { name: "Jungle Stalker Claw", q: 0, count: 7, unit: 52, why: "grey junk", c: ["#c0a070", "#4a3a1c"] },
+    { name: "Bent Iron Ring", q: 0, count: 1, unit: 450, why: "grey junk", c: ["#c0c0c0", "#505050"] },
+    { name: "Spotted Hide Scrap", q: 1, count: 8, unit: 30, why: "auction 18c each, 2 listed", c: ["#c0a080", "#5a4030"] },
+    { name: "Coarse Gorilla Hair", q: 1, count: 5, unit: 75, why: "no auction sales in 7 days", c: ["#8a6a4a", "#3a2a1a"] },
+    { name: "Raptor Egg Shell", q: 1, count: 3, unit: 110, why: "auction 1s 2c, less than the vendor", c: ["#efe6c8", "#8a7f5a"] },
+    { name: "Troll Sweat Band", q: 2, count: 1, unit: 1844, why: "vendor 18s 44c; auction 14s, disenchant 9s", c: ["#7ad07a", "#1c4a1c"] },
+    { name: "Jungle Ring Mail Legs", q: 2, count: 1, unit: 2611, why: "vendor 26s 11c; auction 22s, disenchant 11s", c: ["#7ad07a", "#1c4a1c"] }
+  ];
+  var ELSEWHERE = "Not listed: <b>Fish Oil x14</b> (Sham Bie's Shaman binding, with pick 4), <b>Silk Cloth x12</b> (bank alt, AH), <b>Zanzil's Mixture x10</b> (a quest needs it).";
+  var items, mode = "confirm", armed = false, buyback = [], receipt = null;
+
+  function reset() {
+    items = START.map(function (s, i) { return { i: i, name: s.name, q: s.q, count: s.count, unit: s.unit, why: s.why, c: s.c, keep: false, sold: false }; });
+    armed = false; buyback = []; receipt = null;
+  }
+  function selling() { return items.filter(function (x) { return !x.sold && !x.keep; }); }
+  function value(x) { return x.unit * x.count; }
+
+  function row(x) {
+    var tr = document.createElement("tr");
+    tr.className = x.keep ? "kept" : "press";
+    tr.innerHTML = '<td style="width:30px"><span class="icon" style="display:block;background:' + grad(x.c[0], x.c[1]) + '"></span></td>' +
+      '<td><span class="q' + x.q + '">' + x.name + '</span> <span class="count">x' + x.count + '</span><span class="why">' + (x.keep ? "kept: locked, stays in your bags" : x.why) + "</span></td>" +
+      '<td class="t">' + money(value(x)) + "</td>" +
+      '<td class="t"><span class="seg"><b class="sell' + (x.keep ? "" : " on") + '">Sell</b><b class="keep' + (x.keep ? " on" : "") + '">Keep</b></span></td>';
+    var segs = tr.querySelectorAll(".seg b");
+    segs[0].onclick = function (e) { e.stopPropagation(); x.keep = false; armed = false; draw(); };
+    segs[1].onclick = function (e) { e.stopPropagation(); x.keep = true; armed = false; draw(); };
+    tr.onclick = function () { if (!x.keep) sell([x]); };
+    return tr;
+  }
+
+  function sell(list) {
+    var total = 0;
+    list.forEach(function (x) { x.sold = true; total += value(x); buyback.push(x.name); });
+    var lost = Math.max(0, buyback.length - 12);
+    receipt = { text: "Sold " + list.length + " stack" + (list.length === 1 ? "" : "s") + " for " + money(total) + "." +
+      (lost > 0 ? " The Buyback tab holds the last 12; the first " + lost + " can't be bought back." : " The merchant's Buyback tab has them if you change your mind."),
+      warn: lost > 0 };
+    buyback = buyback.slice(-12);
+    armed = false;
+    draw();
+  }
+
+  function vendorAll() {
+    var list = selling();
+    if (!list.length) return;
+    if (mode === "batch") return sell(list.slice(0, 12));
+    if (mode === "confirm" && list.length + buyback.length > 12 && !armed) { armed = true; return draw(); }
+    sell(list);
+  }
+
+  function draw() {
+    var list = $("list"); list.innerHTML = "";
+    var shown = items.filter(function (x) { return !x.sold && !x.keep; });
+    shown.forEach(function (x) { list.appendChild(row(x)); });
+    if (!shown.length) list.innerHTML = '<tr><td class="dim">Nothing left to sell.</td></tr>';
+    var kept = items.filter(function (x) { return !x.sold && x.keep; });
+    var kb = $("keptBox"); kb.innerHTML = "";
+    if (kept.length) {
+      kb.innerHTML = '<h3>Kept <small>locked: stays in your bags; flip back to sell</small></h3>';
+      var t = document.createElement("table"); kept.forEach(function (x) { t.appendChild(row(x)); }); kb.appendChild(t);
+    }
+    var total = shown.reduce(function (a, x) { return a + value(x); }, 0);
+    $("count").textContent = shown.length + " stack" + (shown.length === 1 ? "" : "s");
+    $("sum").innerHTML = "The vendor pays " + money(total);
+    $("sumSub").textContent = shown.length ? "for " + shown.length + " stack" + (shown.length === 1 ? "" : "s") + " in your bags." : "";
+    var b = $("vendorAll");
+    b.className = "btn send" + (shown.length ? "" : " off") + (armed ? " confirm" : "");
+    if (!shown.length) b.textContent = "Vendor all";
+    else if (armed) b.textContent = "Sell " + shown.length + "? Buyback keeps the last 12. Press again";
+    else if (mode === "batch") b.textContent = shown.length > 12 ? "Vendor next 12 (of " + shown.length + ")" : "Vendor all (" + shown.length + ")";
+    else b.innerHTML = "Vendor all (" + shown.length + ") for " + money(total);
+    $("receipt").innerHTML = receipt ? '<div class="receipt' + (receipt.warn ? " warn" : "") + '">' + receipt.text + "</div>" : "";
+    $("buyback").textContent = "Buyback: " + (buyback.length ? buyback.length + " of 12 (" + buyback.slice(-3).join(", ") + (buyback.length > 3 ? ", ..." : "") + ")" : "empty");
+    $("mwbutton").textContent = shown.length ? "Mailworthy: sell V (" + shown.length + ")" : "Mailworthy: no V items";
+    $("elsewhere").innerHTML = ELSEWHERE;
+  }
+  $("vendorAll").onclick = vendorAll;
+
+  // ---- View 2: class reagents --------------------------------------------------------------
+  var REAGENTS = [
+    ["Shaman", [["Fish Oil", 1], ["Shiny Fish Scales", 1], ["Ankh", 0]]],
+    ["Mage", [["Light Feather", 1], ["Arcane Powder", 0], ["Rune of Teleportation", 0], ["Rune of Portals", 0]]],
+    ["Priest", [["Light Feather", 1], ["Holy Candle", 0], ["Sacred Candle", 0]]],
+    ["Paladin", [["Symbol of Divinity", 0], ["Symbol of Kings", 0]]],
+    ["Druid", [["Wild Berries", 0], ["Wild Thornroot", 0], ["Maple / Stranglethorn / Ashwood / Hornbeam / Ironwood Seed", 0]]],
+    ["Rogue", [["Flash Powder", 0], ["Dust of Decay", 0], ["Essence of Pain", 0], ["Deathweed", 0], ["Essence of Agony", 0], ["Dust of Deterioration", 0], ["Empty / Leaded / Crystal Vial", 0]]],
+    ["Warlock", [["Infernal Stone", 0], ["Demonic Figurine", 0]]]
+  ];
+  var rt = $("rtable");
+  REAGENTS.forEach(function (r) {
+    var tr = document.createElement("tr");
+    tr.innerHTML = '<td class="cls">' + r[0] + "</td><td>" + r[1].map(function (x) { return '<span class="' + (x[1] ? "drop" : "buy") + '">' + x[0] + "</span>"; }).join(", ") + "</td>";
+    rt.appendChild(tr);
+  });
+
+  var rgMode = "today";
+  function drawRg() {
+    var shaman = rgMode === "shaman";
+    $("rgTitle").textContent = shaman ? "Mailworthy · Sham Bie (shaman)" : "Mailworthy · Rok Androl";
+    $("rgTo").innerHTML = shaman
+      ? '<div class="dim" style="font-size:12px;margin-bottom:6px">To: <b style="color:#fff">Bankalt</b></div>'
+      : '<div class="dim" style="font-size:12px;margin-bottom:6px">To: <b style="color:#fff">Bankalt</b> &nbsp; To: <b style="color:#fff">Sham Bie</b> (Shaman binding)</div>';
+    var rows = [];
+    if (rgMode === "today") {
+      rows.push(["Fish Oil", 14, "AH long shot: about 35% to sell at 47c each", '<span class="chip" style="background:var(--ah-bg)">AH</span>', ["Alt", "Sham Bie"], 0]);
+      rows.push(["Shiny Fish Scales", 6, "auction 31c each", '<span class="chip" style="background:var(--ah-bg)">AH</span>', ["Alt", "Sham Bie"], 0]);
+    } else if (rgMode === "after") {
+      rows.push(["Fish Oil", 14, "a shaman's reagent (Water Walking): Sham Bie's Shaman binding takes it", '<span class="chip" style="background:var(--f-bg)">to Sham Bie</span>', ["Alt", "Sham Bie"], 1]);
+      rows.push(["Shiny Fish Scales", 6, "a shaman's reagent (Water Breathing): Sham Bie's Shaman binding takes it", '<span class="chip" style="background:var(--f-bg)">to Sham Bie</span>', ["Alt", "Sham Bie"], 1]);
+    } else {
+      rows.push(["Fish Oil", 14, "your Water Walking uses it (a shaman's reagent)", '<span class="chip" style="background:#5a5148">Keep</span>', ["Me", "Alt"], 0]);
+      rows.push(["Shiny Fish Scales", 6, "your Water Breathing uses it (a shaman's reagent)", '<span class="chip" style="background:#5a5148">Keep</span>', ["Me", "Alt"], 0]);
+    }
+    rows.push(["Silk Cloth", 12, "auction 1s 4c each", '<span class="chip" style="background:var(--ah-bg)">AH</span>', ["Alt"], 0]);
+    var t = $("rgRows"); t.innerHTML = "";
+    rows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var segs = r[4].map(function (s, i) {
+        var cls = s === "Alt" ? "alt" : (s === "Me" ? "keep" : "friend");
+        return "<b class=\"" + cls + (i === r[5] ? " on" : "") + "\">" + s + "</b>";
+      }).join("");
+      tr.innerHTML = '<td style="width:30px"><span class="icon" style="display:block;background:' + grad("#d0e8ff", "#3a6a9a") + '"></span></td>' +
+        '<td><span class="q1">' + r[0] + '</span> <span class="count">x' + r[1] + '</span><span class="why">' + r[2] + "</span></td>" +
+        '<td class="t">' + r[3] + '</td><td class="t"><span class="seg">' + segs + "</span></td>";
+      t.appendChild(tr);
+    });
+  }
+
+  // ---- Tabs and scenarios ------------------------------------------------------------------
+  document.querySelectorAll("[data-view]").forEach(function (b) {
+    b.onclick = function () {
+      document.querySelectorAll("[data-view]").forEach(function (x) { x.classList.toggle("on", x === b); });
+      document.querySelectorAll(".view").forEach(function (v) { v.classList.toggle("on", v.id === "v-" + b.dataset.view); });
+    };
+  });
+  document.querySelectorAll("[data-mode]").forEach(function (b) {
+    b.onclick = function () {
+      mode = b.dataset.mode; armed = false;
+      document.querySelectorAll("[data-mode]").forEach(function (x) { x.classList.toggle("on", x === b); });
+      draw();
+    };
+  });
+  document.querySelectorAll("[data-rg]").forEach(function (b) {
+    b.onclick = function () {
+      rgMode = b.dataset.rg;
+      document.querySelectorAll("[data-rg]").forEach(function (x) { x.classList.toggle("on", x === b); });
+      drawRg();
+    };
+  });
+  $("reset").onclick = function () { reset(); draw(); };
+  reset(); draw(); drawRg();
+})();
+</script>
+</body>
+</html>
