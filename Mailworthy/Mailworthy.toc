@@ -39,6 +39,7 @@ Guild.lua
 Stale.lua
 Version.lua
 Bags.lua
+FirstMail.lua
 Mailer.lua
 Ledger.lua
 LedgerWire.lua

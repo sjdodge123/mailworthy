@@ -55,7 +55,7 @@ the order, but anything run at file load (constants built from other modules,
 | 1 | Foundation | `Core`, `Log`, `Util`, `Blocked`, `Characters`, `Gamepad`, `Locks`, `Palette`, `Pins`, `Border` |
 | 2 | Pricing and rules | `Prices`, `Disenchant`, `Tiers`, `TierData` (fills `ns.Tiers`), `TierCheck`, `Quests`, `Conjured`, `Recipes`, `Ammo`, `Valuation`, `Config`, `BankWhere`, `Classes`, `ClassSkills` |
 | 3 | Bindings and peers | `Routes`, `Comms`, `Guild`, `Stale`, `Version` |
-| 4 | Scan, send, records | `Bags`, `Mailer`, `Ledger`, `LedgerWire`, `LedgerHooks`, `LedgerExport`, `Contributions`, `Returns`, `Paybacks`, `Trip`, `Suggest` |
+| 4 | Scan, send, records | `Bags`, `FirstMail`, `Mailer`, `Ledger`, `LedgerWire`, `LedgerHooks`, `LedgerExport`, `Contributions`, `Returns`, `Paybacks`, `Trip`, `Suggest` |
 | 5 | Windows and input | `Widgets`, `MailButton`, `Nav`, `PadKey`, `SettingsUI`, `RoutesUI`, `SetupUI`, `LedgerUI`, `LocksUI`, `PinsUI`, `PinWarning`, `MinimapButton`, `FlipLine`, `MailWindow` (+ `MailTooltip`, `MailRows`, `MailFlip`, `MailRecipients`, `MailBanners`, `MailSuggestions`, `MailIdeas`, `MailBindings`, `MailTotals`, `MailSend`, `MailTabs`), `BankAlt`, `Vendor`, `BankDock` |
 | 6 | Integrations, report | `BagAddons`, `AuctionatorTags`, `Report` |
 
@@ -96,6 +96,7 @@ function. Specs: the module's own spec first; `critical_path` = `spec/critical_p
 | `Stale.lua` | Stale-price nudge (Auctionator's age, or TSM's data age when younger); peers' scan days (display only) | `Stale.OwnAge`, `EffectiveAge` (pure), `Nudge` (pure), `Hear`, `Message`, `Current` | stale |
 | `Version.lua` | "Your Mailworthy is out of date" from peers' release versions | `Version.Parse/Newer` (pure), `Hear`, `Message`, `Outdated`, `OnChanged` | version |
 | `Bags.lua` | **The scan**: bag slots into items, each valued; the preview list (`Evaluate` in named steps: prepare settings, facts, decide, file, return split, sort); the shared last-moment re-check; the scan-inputs signal | `Bags.Evaluate`, `PrepareSettings`, `Settings(opts)` (the one settings builder: window, tags, report, trip), `SettingsLine`, `StillThere(stack, how)` + `RECHECKS`, `OnInputsChanged` / `InputsChanged(why, lazy)`, `Slots`, `Fingerprint` / `FingerprintOf` (pure; bag contents without ammo stack sizes), `Group`, `CurrentSettings`, `ApplySendSwitches`, `SkipBankAlt/BankAltSkipped`, `HoldReason`, `ProfessionKeep`, `Scan` | bags, send_switches |
+| `FirstMail.lua` | The players Mailworthy has mailed (operator, 2026-12-01) and its note in the first mail to each (not this account's characters or the bank alt: `Ledger.IsOwn`); listed once the game confirms a mail, per realm | `FirstMail.Body` (the note or ""), `Remember`, `Known`, `Key`, `Count`, `Store`; `NOTE` | first_mail, critical_path, routes |
 | `Mailer.lua` | **The send**: plan 12 stacks per mail, re-check, attach, send, chain | `Mailer.Start`, `Plan` (pure), `Blocker`, `Short` (the list's postage + `RESERVE` against `GetMoney`), `Affords` (pure: postage + the 5s `RESERVE`), `ReserveText`, `PER_MAIL` (the one per-mail count), `StillThere` (`Bags.StillThere` with the mailer's words; ammo of a weapon equipped since the preview stays; so does a stack already attached), `Stop`, `RequestStop`, `Busy`, `Status`, `OnChanged`, `OnSent` | mailer |
 | `Ledger.lua` | Mail ledger: the log and balances (shared internals for its other files on `Ledger.internal`) | `Ledger.Add`, `Debts`, `Net`, `MarkPaid(name, amount)` (no amount, or all of it: back to zero; less: Mark part paid, a `paid` log entry with `part` and `left`), `PaidBack` (paid back so far, of all received), `StepPart` (pure: the part amount, `PART_STEP` 5s, `PART_DEFAULT` 20s), `Store`, `IsOwn`, `OnChanged` | ledger |
 | `LedgerWire.lua` | The ledger's M2 / R2 (and old V2) value exchange (a payback's materials value in M2 messages of its own, age field `c`: `craft`); outbox and expect queues; registers those kinds with Comms | `Ledger.Hear*`, `EncodeAnswers`, `DecodeValues`, `DecodeAnswers`, `Flush` | ledger, comms_wire |
@@ -209,8 +210,8 @@ text doesn't fit gets wider before anything is cut.
    - `sendNext(i)`: `ClearSendMail`; each stack must pass `Mailer.StillThere` before
      `C_Container.UseContainerItem`; failures are skipped and listed as stayed.
    - `sendMail(i)`: attached count must match, `SetSendMailCOD(0)`, `SetSendMailMoney(0)`,
-     postage check (`GetSendMailPrice` + `Mailer.RESERVE` against `GetMoney`, `Mailer.Affords`), `SendMail(to, subject, "")` (`Mailer.Subject`: numbered among the mails to that recipient only, "Mailworthy 2/3", plain "Mailworthy" for one; a binding's adds what it carries, a return "returned to you"), 10 s watchdog.
-   - `MAIL_SEND_SUCCESS`: credit (`MailworthyDB.mailed`, `Contributions.Tag/Count`,
+     postage check (`GetSendMailPrice` + `Mailer.RESERVE` against `GetMoney`, `Mailer.Affords`), `SendMail(to, subject, body)` (body: `FirstMail.Body`, Mailworthy's note in the first mail to a player who isn't one of this account's, else ""; `Mailer.Subject`: numbered among the mails to that recipient only, "Mailworthy 2/3", plain "Mailworthy" for one; a binding's adds what it carries, a return "returned to you"), 10 s watchdog.
+   - `MAIL_SEND_SUCCESS`: credit (`MailworthyDB.mailed`, `FirstMail.Remember`, `Contributions.Tag/Count`,
      `Ledger.RecordSent` with exactly what was attached), then the next mail.
    - Stops on `MAIL_FAILED`, `MAIL_CLOSED`, `PLAYER_REGEN_DISABLED`, tab hidden, timeout,
      count mismatch, postage short, the player's Stop (`Mailer.RequestStop`). The receipt
@@ -454,6 +455,7 @@ server side.
 | `fresh` | `[realm|faction][lowername] = {name, day, at}` | Stale |
 | `tierCheck` | `[charKey][skillLine] = {rank, at, recipes, reagents, crafts, findings, ...}` (`crafts[output] = {recipe, reagents = {[itemID] = count}, yield}`) | TierCheck (Paybacks reads) |
 | `mailed` | `[itemID] = {route, listRoute, reason, gain, at, from, to}`, 30 days | Mailer (BankAlt reads) |
+| `firstMail` | `["realm|name"] = {name, realm, at}`: every player a Mailworthy run mailed (confirmed), starting with the build that added it (2026-12-01); never this account's own characters; never pruned | FirstMail (Mailer) |
 | `ledger` | `[realm|faction] = {log, players, expect, outbox, nextId, needs}` (`needs[lowername]` = a needs note: {name, to, at, needsAt, level, class, bags, fires, gearAt, main, ranged, quiver, empty}; each note counts 30 days from its own time, Paybacks; a payback's log entry carries `payback`, its items `source = "craft"`) | Ledger (Returns, Paybacks read) |
 | `paybackDeclined` | `[realm|faction]["name|itemID"] = true` (Not for <name> on a payback idea) | Paybacks |
 | `ideasOpen` | `true` or nil: the payback ideas open under the owed notice (folded until pressed; `ideasFolded`, the older field, is no longer read) | MailIdeas |
@@ -514,6 +516,7 @@ All default on (`ns.Features.DEFAULTS` in `Core.lua`; the help line there lists 
 | `tiers` | Tiers |
 | `tierCheck` | TierCheck |
 | `paybacks` | Paybacks (the needs note, ideas, the payback pick), MailIdeas, Bags (`decide`) |
+| `firstMailNote` | FirstMail (`Body`: off = every mail has no text; the list is still kept) |
 | `guildTemplate` | Guild |
 | `ledger` | Ledger, Returns |
 | `returnToSender` | Returns |
@@ -546,6 +549,7 @@ against them.
 | A payback: only once picked on the row, to the player it owes who left a needs note, for an item this character makes that their idea names; never past a hard keep, a pin, a failed price call or a profession keep; its value capped at what's owed | `Paybacks.ChoiceFor` (`Routes.Divertible`), `Paybacks.Targets` (`Ledger.Debts`, `Needs`, `Ideas`), `Bags` `decide` (a choice after the bindings; `Paybacks.Result`); Return to sender still wins (`splitReturns`); `LedgerHooks` `valued` (materials, capped), the take's `craft` cap |
 | The needs note: only to the character just mailed counted materials, only its facts | `Paybacks.AfterSend` (`ShareNeeds`, `entry.counted`), `Paybacks.EncodeNeeds`; read only from the character it names (`HearNeeds`) |
 | Never attach money | `Mailer` local `sendMail` (`SetSendMailCOD(0)`, `SetSendMailMoney(0)`) |
+| No text, but Mailworthy's note in the first mail to a player who isn't one of this account's | `FirstMail.Body` (the only body `Mailer` local `sendMail` passes), `FirstMail.Remember` at `MAIL_SEND_SUCCESS` |
 | Postage never leaves the character with less than 5s | `Mailer.RESERVE`, `Mailer.Affords`: `Mailer.Short` → `Mailer.Blocker` and `UI.SendState` / `UI.PostageText` (before Send); the postage check in `Mailer` local `sendMail` (each mail); money or postage the game won't say: nothing goes |
 | Never mail a locked item | `Valuation.Evaluate` (first check); `Mailer.StillThere` |
 | Never mail an item an active quest names | `Quests.For` → `Valuation.Evaluate`; `Mailer.StillThere`; `Vendor.StillThere` |
