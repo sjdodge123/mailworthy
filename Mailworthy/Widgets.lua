@@ -650,11 +650,14 @@ function Widgets.SetConfirmText(b, text)
 end
 
 --- A button that acts on its second press: `onConfirm(button)`; `onArm(button)` (optional) runs on
---- the first (a hint line). Create it at login.
-function Widgets.ConfirmButton(parent, text, confirmText, width, onConfirm, name, onArm)
+--- the first (a hint line). `needs()` (optional): asked at each first press; false acts on that press, with no
+--- question (the vendor dock's Vendor all asks only when a run would push stacks out of the Buyback tab).
+--- Create it at login.
+function Widgets.ConfirmButton(parent, text, confirmText, width, onConfirm, name, onArm, needs)
     local c = { text = text, confirm = confirmText or "Sure?", token = 0 }
     local b
     b = Widgets.Button(parent, text, width, function(self)
+        if not c.armedAt and needs and not needs() then return onConfirm(self) end
         local now = tonumber(GetTime and GetTime()) or 0
         if c.armedAt and now - c.armedAt <= Widgets.CONFIRM_SECONDS then
             Widgets.Disarm(self)

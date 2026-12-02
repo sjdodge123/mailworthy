@@ -36,7 +36,8 @@ ns.Features = { DEFAULTS = {
     mailButton = true, padTriangle = true, padNav = true, padLock = true, altClickLock = true, slotBorder = true,
     pinClick = true, padPin = true,
     padPick = true, -- Square on a mailbox row picks (PadKey.KEY_FEATURE); off: the pick button is a D-pad stop again
-    vendorButton = true, padVendor = true,
+    -- Vendor.lua: the dock opening beside the merchant, its button under the merchant window, Triangle there
+    vendorDock = true, vendorButton = true, padVendor = true,
     -- BankDock.lua: the dock opening beside the bank, its button under the bank window, Triangle at the bank
     bankDock = true, bankButton = true, padBank = true,
     -- BankDock.lua + BagAddons.BankView: a bag addon's own bank window counts as the bank window on screen
