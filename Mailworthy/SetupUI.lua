@@ -50,6 +50,13 @@ local boundHere = {}
 function UI.Frame() return frame end
 --- The step showing: "alt", "professions", "routing", "controls" or "done".
 function UI.Step() return step end
+--- Pure: a folded setup window's line (Widgets.Fold): "step 3 of 4", "done" on the last page.
+function UI.FoldLine(current)
+    for i, s in ipairs(UI.STEPS) do
+        if s == current and i < #UI.STEPS then return string.format("step %d of %d", i, #UI.STEPS - 1) end
+    end
+    return "done"
+end
 function UI.Views() return views end
 --- The summary as shown on the last page, for specs.
 function UI.Summary() return summaryText and summaryText:GetText() end
@@ -514,7 +521,7 @@ local HEAD = {
 function UI.Create()
     if frame then return frame end
     win = W.Shell({ name = "MailworthySetupFrame", width = WIDTH, height = 300, title = "Mailworthy setup", log = "setup",
-        refresh = function() UI.Refresh() end })
+        refresh = function() UI.Refresh() end, summary = function() return UI.FoldLine(step) end })
     frame = win.frame
     views = W.Views()
     local all = { "alt", "professions", "routing", "controls", "done" }

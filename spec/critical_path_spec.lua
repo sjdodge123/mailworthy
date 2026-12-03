@@ -309,6 +309,59 @@ describe("critical path: mailing", function()
         for _, line in ipairs(ns.Log.Lines()) do assert.is_nil(line:find("check error", 1, true), line) end
     end)
 
+    -- Folding windows (operator, 2026-12-03: "all As" on media/collapsible-windows-prototype.html): a folded
+    -- window's list isn't on screen, so nothing leaves from it; opened again, what is previewed is what is sent.
+    it("a folded window (mouse): nothing is sent from it; opened again, Send mails exactly what it shows", function()
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        _G.MailworthyMailWindowFold:Click()
+        assert.is_false(ns.MailWindow.Frame():IsShown(), "folded: the window is hidden")
+        assert.is_false(_G.MailworthyMailSend:IsVisible(), "Send isn't on screen")
+        _G.MailworthyMailSend:Click() -- whatever presses it
+        WowStub.runTimers()
+        assert.equal(0, #WowStub.state.sent, "nothing goes from a folded window")
+        assert.is_false(ns.Mailer.Busy())
+        _G.MailworthyMailWindowUnfold:Click()
+        assert.is_true(ns.MailWindow.Frame():IsVisible())
+        local preview = previewed(ns)
+        assert.truthy(preview[6515])
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        ns.Fire("MAIL_CLOSED")
+    end)
+
+    it("a folded window (controller): R3 folds it, Triangle opens it, Cross on Send mails as previewed", function()
+        WowStub.state.gamepadUI = true
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+        WowStub.state.activeFrame = MailFrame
+        local watcher = _G.MailworthyPadWatcher
+        local function tick() watcher.scripts.OnUpdate(watcher, 0.2) end
+        local function press(name)
+            WowStub.state.now = WowStub.state.now + 1
+            _G[name]:Click()
+            tick()
+        end
+        tick()
+        press("MailworthyPadTriangle")
+        press("MailworthyPadFold")
+        assert.is_false(ns.MailWindow.Frame():IsShown(), "R3 folded it")
+        assert.is_nil(WowStub.state.bindings.PAD1, "folded: Cross is the game's again")
+        press("MailworthyPadCross")
+        WowStub.runTimers()
+        assert.equal(0, #WowStub.state.sent, "nothing goes from a folded window")
+        press("MailworthyPadTriangle")
+        assert.is_true(ns.MailWindow.Frame():IsVisible(), "Triangle opens it again")
+        local preview = previewed(ns)
+        ns.Nav.Select(_G.MailworthyMailSend)
+        press("MailworthyPadCross")
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        for _, line in ipairs(ns.Log.Lines()) do assert.is_nil(line:find("check error", 1, true), line) end
+    end)
+
     it("without Auctionator only unlocked, tradeable white items are mailed", function()
         _G.Auctionator = nil
         mailbox()

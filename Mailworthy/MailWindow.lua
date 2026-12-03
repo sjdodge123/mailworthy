@@ -101,7 +101,7 @@ function UI.Create()
     -- Quick setup (SetupUI.lua; operator, 2026-11-29: "a quick setup button on the mail screen"): in the
     -- title bar, out of the way of Send.
     S.setupButton = W.Button(frame, "Setup", 64, function() ns.SetupUI.Toggle(frame) end, "MailworthyMailSetup")
-    S.setupButton:SetPoint("TOPRIGHT", -40, -14)
+    S.setupButton:SetPoint("TOPRIGHT", W.TitleRight(frame), -14) -- left of the window's "-" (Widgets.Fold)
     -- For the mouse: above every other button, as a D-pad stop it took the controller's top-left start
     -- and the top row's Up-to-Send shortcut (Codex review, 2026-11-29). The controller opens it from
     -- Settings > Bags and more > Quick setup..., or the first-time notice.
@@ -131,6 +131,17 @@ function UI.Create()
     frame:HookScript("OnHide", glow)
     frame:HookScript("OnHide", S.hideTooltip)
     ns.Nav.Attach(frame)
+    -- Folded (Widgets.Fold): "Mailworthy · 20 items · 4 mails · to Rok +3". It opens by itself, so a fold is
+    -- remembered (pick 3A); no fold while a Send is going (Stop stays on screen); opened again on the tab
+    -- that shows, on the page it was on.
+    W.FoldOptions(frame, { title = function() return "Mailworthy" end, summary = UI.FoldText, busy = ns.Mailer.Busy,
+        remember = true, log = "mail window", show = function() UI.Show(UI.OnInbox() and "inbox" or "send", true) end,
+        closed = function() S.FlipClosed() end,
+        -- With a controller, Triangle on the mail window opens it again (PadKey "mail" set).
+        padBack = function()
+            local mail = rawget(_G, "MailFrame")
+            return type(mail) == "table" and mail:IsShown() == true and ns.Features.On("padTriangle")
+        end })
     ns.Nav.OnSelect(S.OnNavSelect)
     -- The controller's shortcut to Send: Up from the top row lands on it (operator, 2026-11-09:
     -- "B: Up jumps"), and Down from the bottom row goes back to the top.
@@ -228,7 +239,8 @@ end
 --- The footer under the buttons: a newer Mailworthy, the Mailworthy mark's key, the controller
 --- legend (with "Square pick" while a row has a pick); returns how many lines it takes.
 local function fillFooter(ctx)
-    local footer, notice = W.Footer(ctx.pad, S.marked, "\n"), ns.Version.Text() -- notice: a newer Mailworthy is out
+    local footer = W.Footer(ctx.pad, S.marked, "\n", W.CanFold(S.frame))
+    local notice = ns.Version.Text() -- a newer Mailworthy is out
     if ctx.pad and not ctx.busy and ns.Features.On("padPick") and S.AnyPick() then
         footer = footer .. "    " .. ns.Gamepad.Glyph(ns.Gamepad.FACE_LEFT) .. " pick"
     end
@@ -266,12 +278,32 @@ function UI.Refresh(keepScan)
     S.FillBags(ctx)
     shown.legend = fillFooter(ctx)
     S.frame:SetHeight(UI.Layout(shown))
+    W.FoldSync(S.frame)
     ns.Nav.Revalidate()
     S.refreshTooltip()
 end
 
---- Beside the mail window, as a child of the showing tab; away from a mailbox, centred.
-function UI.Show(tab)
+--- Pure: a folded mail window's line: "20 items · 4 mails · to Rok +3". `send`: UI.SendText's "Send to ...".
+function UI.FoldLine(items, mails, send)
+    if (items or 0) == 0 then return "nothing to mail" end
+    local to = tostring(send or ""):match("^Send (to .+)$")
+    return string.format("%d item%s · %d mail%s%s", items, items == 1 and "" or "s", mails, mails == 1 and "" or "s",
+        to and (" · " .. to) or "")
+end
+
+--- The folded window's line, from the bags as they are now (the window isn't on screen: nothing is sent
+--- from here; opening it scans again).
+function UI.FoldText()
+    if ns.Mailer.Busy() then return "sending" end
+    local result = ns.Bags.Evaluate()
+    return UI.FoldLine(#result.mail, result.totals.mails, UI.SendText(result.totals.recipients, ns.Config.BankAlt(),
+        ns.Config.IsBankAltHere(), ns.Bags.BankAltSkipped()))
+end
+
+--- Beside the mail window, as a child of the showing tab; away from a mailbox, centred. `keep`: on the pages
+--- it was on (a folded window opened again). `auto`: it opened by itself: left folded before (pick 3A:
+--- Widgets.FoldRemembered), it comes up folded.
+function UI.Show(tab, keep, auto)
     if not S.frame then UI.Create() end
     local frame = S.frame
     local send, inbox, mail = rawget(_G, "SendMailFrame"), rawget(_G, "InboxFrame"), rawget(_G, "MailFrame")
@@ -284,8 +316,12 @@ function UI.Show(tab)
         frame:SetParent(UIParent)
         frame:SetPoint("CENTER")
     end
-    S.pages.mail, S.pages.stay = 1, 1
+    if not keep then S.pages.mail, S.pages.stay = 1, 1 end
     UI.Refresh()
+    if auto and W.FoldRemembered(frame) then
+        W.ShowFolded(frame)
+        return
+    end
     frame:Show()
     ns.Log.Add("ui", "mail window shown (%s tab): %d to mail, %d staying", tostring(tab), #S.result.mail, #S.result.keep)
 end
@@ -293,7 +329,9 @@ end
 function UI.Toggle(tab)
     -- IsVisible, not IsShown: opened on one tab and hidden with it, the window keeps its shown
     -- flag, and a press on the other tab's button must show it there, not "hide" it.
-    if S.frame and S.frame:IsVisible() then
+    if S.frame and W.Folded(S.frame) then
+        W.Unfold(S.frame, "the Mailworthy button") -- folded: the button, or Triangle, opens it as it was
+    elseif S.frame and S.frame:IsVisible() then
         S.frame:Hide()
     else
         UI.Show(tab)

@@ -91,6 +91,10 @@ function UI.Create()
     if win then return win.frame end
     local o = {
         name = "MailworthyLedgerFrame", width = WIDTH, title = "Mail ledger", log = "ledger window",
+        summary = function() -- folded (Widgets.Fold)
+            local n = #ns.Ledger.Debts()
+            return string.format("%d player%s", n, n == 1 and "" or "s")
+        end,
         sub = "What other players mailed you beyond what you've mailed them back, valued when it was sent. "
             .. "Pay back by mail, in materials or gold: it counts when it goes.",
         rows = UI.ROWS, rowHeight = ROW, top = TOP,

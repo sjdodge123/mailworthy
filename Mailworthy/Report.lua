@@ -56,6 +56,7 @@ function Report.Create()
     reportBox:SetScript("OnMouseUp", function(self) self:HighlightText() end)
     scroll:SetScrollChild(reportBox)
     ns.Nav.Attach(reportFrame)
+    W.FoldOptions(reportFrame, { title = function() return reportHeading:GetText() end, log = "report box" })
     return reportFrame
 end
 
@@ -131,6 +132,7 @@ function Report.Build()
     for _, l in ipairs(ns.ClassSkills.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.BankDock.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Vendor.ReportLines()) do lines[#lines + 1] = l end
+    for _, l in ipairs(ns.Widgets.FoldReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Recipes.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Ammo.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.TierCheck.ReportLines()) do lines[#lines + 1] = l end

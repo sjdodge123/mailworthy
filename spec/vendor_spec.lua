@@ -174,6 +174,19 @@ describe("selling V items at a vendor", function()
         assert.same({}, soldIDs(), "none of it sells anything")
     end)
 
+    -- Codex review, 2026-12-03: the event came before the merchant window, the dock waited for it, and a
+    -- switch turned off in that moment was not looked at again.
+    it("switched off while the window waits for the merchant window to come up: it doesn't open after all", function()
+        ns.Fire("MERCHANT_SHOW") -- the event first; no merchant window yet
+        assert.is_false(ns.Vendor.Frame():IsShown(), "waiting")
+        ns.Config.SetOpens("vendor", false)
+        MerchantFrame:Show()
+        WowStub.runTimers()
+        assert.is_false(ns.Vendor.Frame():IsShown())
+        _G.MailworthyVendorButton:Click()
+        assert.is_true(ns.Vendor.Frame():IsShown(), "a press still opens it")
+    end)
+
     it("nothing tagged V: the merchant opens without the dock; /mw feature vendorDock off: only the button opens it", function()
         ns.Locks.ToggleItem(2589, WowStub.link(2589, "Linen Cloth"), "spec")
         ns.Locks.ToggleItem(4865, WowStub.link(4865, "Ruined Pelt"), "spec")

@@ -276,7 +276,7 @@ describe("version notice", function()
             assert.equal(ns.Version.Text(), ns.MailWindow.Footer(), "redrawn when heard")
             ns.MailButton.GamepadUI = function() return true end
             ns.MailWindow.Refresh()
-            assert.equal(ns.Version.Text() .. "\n" .. ns.Widgets.Legend(), ns.MailWindow.Footer())
+            assert.equal(ns.Version.Text() .. "\n" .. ns.Widgets.Legend(nil, true), ns.MailWindow.Footer())
         end)
 
         it("/mw report has the version line", function()

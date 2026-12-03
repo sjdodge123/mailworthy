@@ -239,6 +239,8 @@ end
 --- is full, or it refuses that item). A stack counts as banked only once it has left its slot.
 function Dock.Deposit(stacks)
     if moving or #stacks == 0 then return false end
+    -- Folded (Widgets.Fold): the list isn't on screen, so nothing is banked, whatever asked (Codex review, 2026-12-03).
+    if W.Folded(frame) then return false end
     local blocked = Dock.Blocker()
     if blocked then
         status = { text = "Nothing banked: " .. blocked .. ".", warn = true }
@@ -306,6 +308,12 @@ end
 
 -- The window ----------------------------------------------------------------------------------
 
+--- Pure: a folded dock's line: "5 stacks to bank here".
+function Dock.FoldLine(stacks)
+    if (stacks or 0) == 0 then return "nothing to bank here" end
+    return string.format("%d stack%s to bank here", stacks, stacks == 1 and "" or "s")
+end
+
 --- Pure: the bank button's text.
 function Dock.ButtonText(n, pad)
     local text = n > 0 and string.format("Mailworthy: bank (%d)", n) or "Mailworthy: bank"
@@ -343,6 +351,12 @@ local function stackCount(items)
     local n = 0
     for _, item in ipairs(items) do n = n + #(item.slots or {}) end
     return n
+end
+
+--- A folded dock's line, from the bags as they are now.
+function Dock.FoldText()
+    if moving then return "banking" end
+    return Dock.FoldLine(stackCount(Dock.Items().here))
 end
 
 -- A row's Here | Alt: one of its two segments pressed.
@@ -419,8 +433,11 @@ end
 
 function Dock.Create()
     if frame then return frame end
+    -- Folded (Widgets.Fold): "Mailworthy: bank · 5 stacks to bank here". It opens by itself, so a fold is
+    -- remembered (pick 3A); no fold while Deposit all is going.
     win = W.Shell({ name = "MailworthyBankDock", width = WIDTH, height = 200, title = "Mailworthy: bank", log = "bank dock",
-        sub = "What your bags hold that is tagged BH: bank it here. Flip a row to Alt to mail it to your bank alt instead." })
+        sub = "What your bags hold that is tagged BH: bank it here. Flip a row to Alt to mail it to your bank alt instead.",
+        summary = Dock.FoldText, busy = Dock.Busy, remember = true, refresh = function() Dock.Refresh() end })
     frame = win.frame
     docker = W.Docker(frame, Dock.TAB_GAP, Dock.LEFT_GAP)
     hereHead = W.Label(frame, "GameFontNormal")
@@ -446,10 +463,20 @@ function Dock.Create()
         .. " Each is checked again right before it moves; it stops when the bank closes or fills up.")
     doneButton = win.Done("MailworthyBankDone")
     local setupButton = W.Button(frame, "Setup", 64, function() ns.SetupUI.Toggle(frame) end, "MailworthyBankSetup")
-    setupButton:SetPoint("TOPRIGHT", -40, -14)
+    setupButton:SetPoint("TOPRIGHT", W.TitleRight(frame), -14) -- left of the window's "-" (Widgets.Fold)
     ns.Nav.Skip(setupButton) -- for the mouse; the controller: Settings > Bags and more > Quick setup...
     W.Tip(setupButton, "Quick setup", function() return ns.SetupUI.TIP end)
-    frame:HookScript("OnHide", function() flip.Set(nil) end)
+    -- Closed: the flip's line goes. Folded, it stays for when the window opens again, as it was; closed
+    -- while folded (its bar's X, the bank closing), it goes too (Codex review, 2026-12-03: the next visit
+    -- offered the last one's Undo). With a controller, Triangle on the game's own bank window opens a folded
+    -- dock: beside a bag addon's bank window that key is the addon's, so the dock doesn't fold there.
+    frame:HookScript("OnHide", function()
+        if not W.Folded(frame) then flip.Set(nil) end
+    end)
+    W.FoldOptions(frame, { closed = function() flip.Set(nil) end, padBack = function()
+        local _, whose = Dock.Host()
+        return whose == "Blizzard" and ns.Features.On("padBank") and ns.Features.On("bankButton")
+    end })
     -- The way in at the bank: created on UIParent, then parented (MailButton's reason).
     local bank = bankFrame()
     if bank and ns.Features.On("bankButton") and not InCombatLockdown() then
@@ -614,10 +641,17 @@ function Dock.RowFor(itemID, side)
     return nil
 end
 
-local function show(source)
+-- `auto`: it opened by itself. Left folded before (pick 3A: Widgets.FoldRemembered), its bar comes up
+-- instead, docked where the window would be.
+local function show(source, auto)
     status = nil
     pager.page = 1
     local side = docker.Place(Dock.Host())
+    if auto and W.FoldRemembered(frame) then
+        W.ShowFolded(frame)
+        Dock.Refresh()
+        return
+    end
     frame:Show()
     frame:Raise()
     Dock.Refresh()
@@ -628,6 +662,7 @@ end
 function Dock.Toggle(source)
     ns.lastCommand = tostring(source)
     if not frame then Dock.Create() end
+    if W.Unfold(frame, source) then return end -- folded: the button, or Triangle, opens it as it was
     if frame:IsShown() then
         frame:Hide()
         return
@@ -661,7 +696,7 @@ ns.On("BANKFRAME_OPENED", function()
     -- Unless Quick setup switched that off (Config.Opens; operator, 2026-12-03): then only a press opens it.
     if ns.Features.On("bankDock") and ns.Config.Opens("bank") and not frame:IsShown() then
         local items = Dock.Items()
-        if #items.here + #items.alt > 0 then show("the bank opening") end
+        if #items.here + #items.alt > 0 then show("the bank opening", true) end
     end
     Dock.Refresh()
     -- A bag addon's bank window comes up after this event: look again on the next frame and a moment later.
@@ -674,7 +709,7 @@ end)
 ns.On("BANKFRAME_CLOSED", function()
     open = false
     runs = runs + 1 -- a run in progress is over, whatever opens next
-    if frame and frame:IsShown() and not moving then frame:Hide() end
+    if frame and not moving then W.Close(frame) end -- the window, or its folded bar
     Dock.Refresh()
 end)
 ns.On("BAG_UPDATE_DELAYED", function()
