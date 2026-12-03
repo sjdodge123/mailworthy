@@ -20,6 +20,7 @@ Palette.lua
 Pins.lua
 Border.lua
 Prices.lua
+Auctions.lua
 Disenchant.lua
 Tiers.lua
 TierData.lua

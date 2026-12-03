@@ -123,10 +123,12 @@ local chat = {}         -- sender -> { items, total, unpriced } waiting for the 
 local function header(i)
     local _, _, sender, subject, cash, cod, daysLeft, _, _, wasReturned, _, canReply, isGM = call(GetInboxHeaderInfo, i)
     if sender == nil then return nil end
-    local invoice = call(rawget(_G, "GetInboxInvoiceInfo"), i)
+    -- The invoice's type, item and count: Auctions.lua counts a sale by them (the ledger only needs "is one").
+    local invoice, invoiceItem, _, _, _, _, _, _, _, _, invoiceCount = call(rawget(_G, "GetInboxInvoiceInfo"), i)
     return { sender = clean(sender) or tostring(sender), subject = subject, money = tonumber(cash) or 0,
         cod = tonumber(cod) or 0, returned = wasReturned == true,
         system = canReply == false or isGM == true or invoice ~= nil,
+        invoice = invoice, invoiceItem = invoiceItem, invoiceCount = tonumber(invoiceCount),
         expires = math.floor((now() + (tonumber(daysLeft) or 0) * 86400) / 60) }
 end
 
@@ -137,8 +139,10 @@ local function queueItem(i, a)
     local key = table.concat({ h.sender, tostring(h.subject), h.expires, a, itemID, tostring(count) }, "|")
     if taken[key] then return end
     taken[key] = true
-    pendingTakes[#pendingTakes + 1] = { key = key, h = h, itemID = tonumber(itemID), item = { itemID = tonumber(itemID), name = name,
-        count = tonumber(count) or 1, link = call(rawget(_G, "GetInboxItemLink"), i, a) } }
+    -- (`slot`: Auctions.lua tells a mail's second stack from the next mail by it)
+    pendingTakes[#pendingTakes + 1] = { key = key, h = h, slot = a, itemID = tonumber(itemID),
+        item = { itemID = tonumber(itemID), name = name, count = tonumber(count) or 1,
+            link = call(rawget(_G, "GetInboxItemLink"), i, a) } }
 end
 
 local function queueMoney(i)
@@ -171,6 +175,12 @@ end
 
 local function commit(take)
     local h = take.h
+    -- An auction's outcome (a sale's money, an expired auction's item): Auctions.lua counts it, once, here.
+    if ns.Auctions then
+        local ok, err = pcall(ns.Auctions.Took, h, take)
+        if not ok then ns.Log.Add("auctions", "take error: %s", tostring(err)) end
+    end
+    if not Ledger.On() then return end -- the hooks are in for the auction history alone
     local items = {}
     if take.item then
         local link, count = take.item.link or ("item:" .. take.item.itemID), take.item.count
@@ -238,6 +248,14 @@ local function settle(itemID, ok)
         commit(take)
         return true
     end
+    -- Refused without an item ID (the game's MAIL_FAILED may carry none: its API documentation) and no
+    -- money take waiting: it was the oldest item take. Left waiting, the mailbox closing counted it as
+    -- taken (Codex review, 2026-12-03: an expired auction's item the game refused was counted an expiry).
+    if not ok and itemID == nil and pendingTakes[1] then
+        local take = table.remove(pendingTakes, 1)
+        taken[take.key] = nil
+        return true
+    end
     return false
 end
 
@@ -248,7 +266,9 @@ function Ledger.Pending() return #pendingTakes, pendingSend ~= nil end
 
 local hooked = false
 function Ledger.Install()
-    if hooked or not Ledger.On() or type(hooksecurefunc) ~= "function" then return end
+    -- The take hooks serve the auction history too (Auctions.lua), with the ledger switched off.
+    local wanted = Ledger.On() or (ns.Auctions and ns.Auctions.On())
+    if hooked or not wanted or type(hooksecurefunc) ~= "function" then return end
     hooked = true
     for fn, hook in pairs({
         SendMail = function(to, subject) pcall(onSendMail, to, subject) end,
@@ -268,8 +288,7 @@ function Ledger.Install()
 end
 
 ns.On("PLAYER_LOGIN", function()
-    if not Ledger.On() then return end
-    Ledger.Prune()
+    if Ledger.On() then Ledger.Prune() end
     Ledger.Install()
 end)
 for _, event in ipairs({ "MAIL_SEND_INFO_UPDATE", "SEND_MAIL_MONEY_CHANGED", "SEND_MAIL_COD_CHANGED" }) do
