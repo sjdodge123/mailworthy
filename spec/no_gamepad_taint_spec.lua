@@ -97,7 +97,7 @@ describe("no writes into the controller UI", function()
         ns.HandleSlash("friends")
         MailworthyPadWatcher.scripts.OnUpdate(MailworthyPadWatcher, 0.2)
         _G.MailworthyFriendsPick1:Click()
-        _G.MailworthyFriendsProfession4:Click() -- Enchanting (alphabetical: Alchemy, Blacksmithing, Cooking, Enchanting)
+        _G.MailworthyFriendsProfession5:Click() -- Enchanting (Potions, then alphabetical: Alchemy, Blacksmithing, Cooking, Enchanting)
         assert.equal(1, ns.Routes.Count())
         _G.MailworthyFriendsDone:Click()
         -- settings over the window, driven by the controller; then away from the mailbox

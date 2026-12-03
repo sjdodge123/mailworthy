@@ -34,6 +34,7 @@ Config.lua
 BankWhere.lua
 Classes.lua
 ClassSkills.lua
+Potions.lua
 Routes.lua
 Comms.lua
 Guild.lua

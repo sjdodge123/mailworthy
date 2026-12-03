@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Collapsible windows prototype</title>
+<!-- Prototype (2026-12-03), from a tester's messages forwarded by the operator:
+       "mailworthy vendor menu needs to dock to the merchant window"   (built: its own PR, no pick needed)
+       "and needs to be collapsible, all of the windows should be"     (this sheet)
+     The tester's screenshot had the mail window, Mailworthy setup and Mail routing open side by side,
+     covering most of the screen. View 1 is that screen with a fold on every window, view 2 a docked
+     window through a merchant visit, view 3 the picks. Interactive: the fold buttons, the option
+     switches above each view, the scenario buttons. Item and player names are made up.
+     PICKED (operator, 2026-12-03): "all As" = 1A 2A 3A 4A 5A. Built as Widgets.Fold (its own PR). -->
+<style>
+  :root {
+    --gold: #ffd100; --text: #f2e8d0; --dim: #b9ad92; --edge: #8a6a2a; --edge-hi: #e0b44c;
+    --panel: #15110c; --row: #221b12; --row-alt: #1c160f; --mint: #33ff99; --note: #9ec7ff;
+    --page-bg: radial-gradient(ellipse at 30% 20%, #3a4a3a 0%, #1d241c 45%, #0d110d 100%);
+  }
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 13px/1.4 "Trebuchet MS", "Segoe UI", Arial, sans-serif; color: var(--text); min-height: 100vh;
+    background: #10140f; background-image: var(--page-bg); background-attachment: fixed; }
+  .page { padding: 18px 24px 30px; max-width: 1260px; }
+  .banner h1 { margin: 0 0 4px; font: bold 20px Georgia, serif; color: var(--gold); }
+  .banner p { margin: 0 0 12px; color: var(--dim); max-width: 900px; }
+  .tabs, .scen { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+  .scen span.l { color: var(--dim); font-size: 12px; margin: 0 4px 0 10px; } .scen span.l:first-child { margin-left: 0; }
+  .view { display: none; } .view.on { display: block; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 70px; height: 26px; padding: 0 12px;
+    font: bold 12px "Trebuchet MS", Arial, sans-serif; color: var(--gold); cursor: pointer; user-select: none;
+    background: linear-gradient(#9b1c1c, #5c0d0d); border: 1px solid #e0b44c; border-radius: 4px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.25); white-space: nowrap; }
+  .btn.grey { background: linear-gradient(#4a4036, #2b241c); }
+  .btn.small { min-width: 0; height: 22px; padding: 0 9px; font-size: 11px; }
+  .btn.on { color: var(--mint); border-color: var(--mint); }
+  .btn.off { opacity: .4; cursor: default; }
+
+  /* the mocked game screen */
+  .screen { position: relative; border: 1px solid #2c3a2c; border-radius: 6px; padding: 14px; min-height: 430px; overflow-x: auto;
+    background: linear-gradient(#55734f 0%, #6f8456 38%, #8a7a4e 39%, #6b5a3a 100%); display: flex; gap: 8px; align-items: flex-start; }
+  .screen .world { position: absolute; right: 16px; bottom: 10px; color: rgba(255,255,255,.55); font-size: 11px; }
+  .frame { position: relative; flex: 0 0 auto; background: var(--panel); border: 3px solid var(--edge); border-radius: 10px;
+    box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--edge-hi), 0 12px 30px rgba(0,0,0,.6); }
+  .frame.blizz { border-color: #6b6b6b; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #aaa, 0 12px 30px rgba(0,0,0,.6); }
+  .title { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; white-space: nowrap;
+    font: bold 14px Georgia, "Times New Roman", serif; color: var(--gold);
+    background: linear-gradient(#3b2d18, #241a0d); border-bottom: 2px solid var(--edge); border-radius: 7px 7px 0 0; }
+  .frame.blizz .title { background: linear-gradient(#3a3a3a, #1f1f1f); border-bottom-color: #6b6b6b; color: #e8e8e8; }
+  .title .sum { font: 12px "Trebuchet MS", Arial, sans-serif; color: var(--dim); overflow: hidden; text-overflow: clip; }
+  .title .sp { margin-left: auto; }
+  .title .x, .title .f { flex: 0 0 auto; height: 20px; min-width: 20px; padding: 0 5px; border-radius: 4px; color: #fff; font: bold 12px Arial;
+    display: inline-grid; place-items: center; border: 1px solid #d9a; cursor: pointer; user-select: none; }
+  .title .x { background: #8b1a1a; border-radius: 50%; padding: 0; }
+  .title .f { background: linear-gradient(#9b1c1c, #5c0d0d); border-color: #e0b44c; color: var(--gold); }
+  .title .f.sel { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .title .setup { font: bold 11px "Trebuchet MS", Arial, sans-serif; }
+  .body { padding: 10px 14px 12px; }
+  .frame.folded .body { display: none; }
+  .frame.folded .title { border-bottom: 0; border-radius: 7px; }
+  .frame:not(.folded) .title .sum { display: none; }
+  :root[data-sum="off"] .title .sum { display: none; }
+  .line { height: 9px; border-radius: 3px; background: #3a2f1f; margin: 7px 0; }
+  .line.s { width: 45%; } .line.m { width: 70%; } .line.h { background: #6b5320; width: 35%; height: 10px; }
+  .rowm { display: flex; align-items: center; gap: 8px; padding: 4px 6px; margin: 2px 0; background: var(--row); border-radius: 3px; font-size: 12px; }
+  .rowm:nth-child(even) { background: var(--row-alt); }
+  .rowm i { width: 18px; height: 18px; border-radius: 3px; background: #57606b; border: 1px solid #000; flex: 0 0 auto; }
+  .rowm b { font-weight: normal; } .rowm span { margin-left: auto; color: var(--dim); font-size: 11px; }
+  .foot { display: flex; gap: 6px; margin-top: 10px; align-items: center; }
+  .foot .sp { margin-left: auto; }
+  .legend { margin-top: 8px; font-size: 11px; color: var(--dim); text-align: center; }
+  .legend b { color: var(--text); font-weight: normal; border: 1px solid #6b5a3a; border-radius: 9px; padding: 0 6px; margin-right: 2px; }
+  .hostbtn { position: absolute; right: 6px; bottom: -30px; }
+  .gone { visibility: hidden; }
+
+  .say { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--note); background: rgba(0,0,0,.35); max-width: 900px; }
+  .say b { color: var(--note); }
+  .picks { max-width: 940px; }
+  .pick { border: 1px solid #4a3d22; border-radius: 6px; background: rgba(0,0,0,.35); margin: 0 0 12px; padding: 10px 14px; }
+  .pick h3 { margin: 0 0 6px; font: bold 14px Georgia, serif; color: var(--gold); }
+  .pick p { margin: 4px 0; }
+  .pick ul { margin: 4px 0; padding-left: 18px; } .pick li { margin: 4px 0; }
+  .pick li b:first-child { color: var(--mint); }
+  .rec { color: var(--mint); font-size: 11px; border: 1px solid var(--mint); border-radius: 9px; padding: 0 6px; margin-left: 4px; white-space: nowrap; }
+  .dim { color: var(--dim); }
+  code { color: var(--note); font-size: 12px; }
+  @media (max-width: 900px) { .page { padding: 14px 12px; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="banner">
+    <h1>Collapsible windows</h1>
+    <p>A tester (2026-12-03): the vendor window "needs to be collapsible, all of the windows should be". Their
+      screenshot had the mail window, Mailworthy setup and Mail routing open side by side over most of the screen.
+      View 1 is that screen with a fold on every window, view 2 a docked window through a merchant visit, view 3
+      the five picks (picked 2026-12-03: all A).</p>
+  </div>
+  <div class="tabs">
+    <span class="btn on" data-view="screen">1 · The tester's screen</span>
+    <span class="btn grey" data-view="dock">2 · A docked window</span>
+    <span class="btn grey" data-view="picks">3 · Your picks</span>
+  </div>
+
+  <!-- View 1 -->
+  <div class="view on" id="v-screen">
+    <div class="scen">
+      <span class="l">Pick 1, folded shows:</span>
+      <span class="btn small on" data-opt="sum" data-val="on">A · title + one line</span>
+      <span class="btn small grey" data-opt="sum" data-val="off">B · title only</span>
+      <span class="l">Pick 2, the control:</span>
+      <span class="btn small on" data-opt="ctl" data-val="glyph">A · − / +</span>
+      <span class="btn small grey" data-opt="ctl" data-val="word">B · Fold / Open</span>
+      <span class="l"></span>
+      <span class="btn small grey" id="foldAll">Fold all three</span>
+      <span class="btn small grey" id="openAll">Open all</span>
+    </div>
+    <div class="screen" id="screen1">
+      <div class="frame" style="width:430px" data-sum="20 items · 4 mails · to Rok +3">
+        <div class="title">Mailworthy <span class="sum"></span><span class="sp"></span>
+          <span class="btn small grey setup">Setup</span><span class="f"></span><span class="x">x</span></div>
+        <div class="body">
+          <div class="line m"></div><div class="line h"></div>
+          <div class="rowm"><i></i><b>[Craftsman's Writ: Flask]</b><span>AH auction · +1g 89s</span></div>
+          <div class="rowm"><i></i><b>[Chromite Pauldrons]</b><span>AH auction · +1g 78s</span></div>
+          <div class="rowm"><i></i><b>[Greater Mana Potion] x2</b><span>AH auction · +7s 25c</span></div>
+          <div class="rowm"><i></i><b>[Shiny Fish Scales]</b><span>to Sham</span></div>
+          <div class="line h"></div>
+          <div class="rowm"><i></i><b>[Mild Spices] x2</b><span>locked</span></div>
+          <div class="rowm"><i></i><b>[Sharpening Stone] x9</b><span>locked</span></div>
+          <div class="line s"></div>
+          <div class="foot"><span class="btn small">Send to Rok +3</span><span class="btn small grey">Settings...</span>
+            <span class="sp"></span><span class="btn small grey">Bags</span></div>
+        </div>
+      </div>
+      <div class="frame" style="width:300px" data-sum="step 3 of 4 · Friends">
+        <div class="title">Mailworthy setup <span class="sum"></span><span class="sp"></span><span class="f"></span><span class="x">x</span></div>
+        <div class="body">
+          <div class="foot" style="margin:0 0 8px"><span class="btn small grey">1 Bank alt</span><span class="btn small grey">2 Professions</span>
+            <span class="btn small on">3 Friends</span></div>
+          <div class="line"></div><div class="line m"></div><div class="line s"></div><div class="line m"></div>
+          <div class="rowm"><b>Rok Androl · Cooking</b><span><span class="btn small grey">Bind</span></span></div>
+          <div class="rowm"><b>Rok Androl · First Aid</b><span><span class="btn small on">Bound</span></span></div>
+          <div class="line s"></div>
+          <div class="foot"><span class="btn small grey">Back</span><span class="sp"></span><span class="btn small">Next</span></div>
+        </div>
+      </div>
+      <div class="frame" style="width:330px" data-sum="add a binding · 2 of 2">
+        <div class="title">Mail routing <span class="sum"></span><span class="sp"></span><span class="f"></span><span class="x">x</span></div>
+        <div class="body">
+          <div class="line m"></div><div class="line s"></div>
+          <div class="rowm"><b>Paladin items</b></div><div class="rowm"><b>Alchemy (herbs, recipes)</b></div>
+          <div class="rowm"><b>Blacksmithing (metal and stone)</b></div><div class="rowm"><b>Cooking (meat and fish)</b></div>
+          <div class="rowm"><b>Enchanting (dust, essences)</b></div><div class="rowm"><b>Tailoring (cloth, recipes)</b></div>
+          <div class="line s"></div>
+          <div class="foot"><span class="sp"></span><span class="btn small grey">Back</span><span class="btn small">Done</span></div>
+        </div>
+      </div>
+      <div class="world">the game world behind the windows</div>
+    </div>
+    <p class="say"><b>What a fold does.</b> The window shrinks to its title bar where it stands: the top edge and the
+      title don't move, a window opened beside it stays beside it. Press again and it is back as it was (same view,
+      same page, same picks). X, Escape and Circle still close it. A folded window can't send, sell or deposit: its
+      list isn't on screen, and the rule is that what goes out is what you were shown.</p>
+  </div>
+
+  <!-- View 2 -->
+  <div class="view" id="v-dock">
+    <div class="scen">
+      <span class="l">Pick 3, the fold is:</span>
+      <span class="btn small on" data-opt="mem" data-val="saved">A · remembered</span>
+      <span class="btn small grey" data-opt="mem" data-val="visit">B · for this opening only</span>
+      <span class="l">Pick 4, controller:</span>
+      <span class="btn small on" data-opt="pad" data-val="key">A · its own key</span>
+      <span class="btn small grey" data-opt="pad" data-val="stop">B · a D-pad stop</span>
+      <span class="l"></span>
+      <span class="btn small grey" id="visit">Walk away from the merchant</span>
+    </div>
+    <div class="screen" id="screen2" style="min-height:400px">
+      <div class="frame blizz" id="merchant" style="width:300px">
+        <div class="title">Innkeeper Farley <span class="sp"></span><span class="x">x</span></div>
+        <div class="body">
+          <div class="rowm"><i></i><b>Refreshing Spring Water</b><span>25c</span></div>
+          <div class="rowm"><i></i><b>Tough Hunk of Bread</b><span>25c</span></div>
+          <div class="rowm"><i></i><b>Ice Cold Milk</b><span>1s 25c</span></div>
+          <div class="rowm"><i></i><b>Freshly Baked Bread</b><span>1s</span></div>
+          <div class="line s"></div><div class="line m"></div><div class="line s"></div>
+        </div>
+        <span class="btn small hostbtn">Mailworthy: sell V (3)</span>
+      </div>
+      <div class="frame" id="dock" style="width:430px" data-sum="3 stacks · 3s 63c">
+        <div class="title">Mailworthy: vendor <span class="sum"></span><span class="sp"></span><span class="f"></span><span class="x">x</span></div>
+        <div class="body">
+          <div class="line m"></div><div class="line h"></div>
+          <div class="rowm"><i></i><b>[Linen Cloth] x27</b><span>3s 51c &nbsp; <span class="btn small on">Sell</span><span class="btn small grey">Keep</span></span></div>
+          <div class="rowm"><i></i><b>[Ruined Pelt]</b><span>12c &nbsp; <span class="btn small on">Sell</span><span class="btn small grey">Keep</span></span></div>
+          <div class="line s"></div>
+          <div class="foot"><span class="btn small">Vendor all (3) for 3s 63c</span><span class="sp"></span><span class="btn small grey">Done</span></div>
+          <div class="legend" id="legend"></div>
+        </div>
+      </div>
+      <div class="world">the game world behind the windows</div>
+    </div>
+    <p class="say" id="dockSay"></p>
+  </div>
+
+  <!-- View 3 -->
+  <div class="view" id="v-picks">
+    <div class="picks">
+      <div class="pick">
+        <h3>1 · What a folded window shows</h3>
+        <ul>
+          <li><b>A</b> The title bar with one line after the title: "Mailworthy: vendor · 3 stacks · 3s 63c",
+            "Mailworthy · 20 items · 4 mails · to Rok +3", "Mailworthy: bank · 5 stacks". It is the folded
+            Suggested line's idea ("Suggested (3): Grace, Brann and Sadie") on a window. <span class="rec">suggested</span>
+            <br><span class="dim">Cost: one summary text per window (eleven); a long one is the first thing dropped on a narrow window.</span></li>
+          <li><b>B</b> The title bar only. <span class="dim">Less to write; you unfold to learn whether anything changed.</span></li>
+        </ul>
+      </div>
+      <div class="pick">
+        <h3>2 · The control and its name</h3>
+        <ul>
+          <li><b>A</b> A small <b>−</b> left of the X in every title bar; <b>+</b> while folded; tooltip "Fold" /
+            "Open". The Suggested block's fold is already this button with this name. <span class="rec">suggested</span></li>
+          <li><b>B</b> A word button, <b>Fold</b> / <b>Open</b>. <span class="dim">Clearer at a glance; with Setup beside it the
+            mail window's and the bank dock's title bars get three controls wide, and the title gives way first.</span></li>
+        </ul>
+        <p class="dim">Either way: one helper (<code>Widgets.Window</code>), so every window gets the same control in the same place.</p>
+      </div>
+      <div class="pick">
+        <h3>3 · Is a fold remembered?</h3>
+        <ul>
+          <li><b>A</b> Remembered for the three windows that open by themselves (the mail window, the bank dock,
+            the vendor dock): fold the vendor dock once and it comes up folded beside the next merchant, until you
+            open it again. Saved for the account. A window you open with a press (Settings, Mail routing, Setup,
+            Mail ledger, Locked items, Pinned items, the summary, the report) always opens unfolded: a press that
+            opens a window shows it. <span class="rec">suggested</span></li>
+          <li><b>B</b> Never: a fold lasts until that window closes. Every merchant, bank and mailbox visit starts
+            with the window open, as today. <span class="dim">Nothing saved; the tester folds the dock at every merchant.</span></li>
+        </ul>
+        <p class="dim">In both, a docked window still closes with its host (walk away from the merchant and the dock
+          goes, as today); the pick decides how it comes back. <code>/mw feature vendorDock off</code> and
+          <code>bankDock off</code> stay as the way to never have it open by itself.</p>
+      </div>
+      <div class="pick">
+        <h3>4 · The controller</h3>
+        <p>A folded window lets go of the controller in both options, like a closed one: with a folded bar on screen
+          the D-pad is the game's again. It comes back the way it opens today: Triangle at the mailbox, the bank or
+          the merchant unfolds that window; any other window unfolds from the button that opens it.</p>
+        <ul>
+          <li><b>A</b> Its own key while the highlight is in one of our windows: <b>R3</b> (right stick press) folds
+            it; the legend line gains "R3 fold". The − stays for the mouse, like Setup in the title bar. D-pad paths
+            don't change: the highlight still starts top-left and Up from the mail window's top row still lands on
+            Send. <span class="rec">suggested</span>
+            <br><span class="dim">Cost: one more key to learn. R3 in our windows is free today (in the bags it moves a pin on);
+            not seen in game with a window of ours open.</span></li>
+          <li><b>B</b> The − is a D-pad stop, top right. <span class="dim">Nothing to learn, it is highlighted like any button.
+            Cost: it becomes the topmost button, so the highlight would start on it unless each window says otherwise,
+            and in the mail window Up from the top row lands on − before Send (Up, Up).</span></li>
+        </ul>
+      </div>
+      <div class="pick">
+        <h3>5 · Which windows</h3>
+        <ul>
+          <li><b>A</b> Every window: the mail window, the bank dock, the vendor dock, Settings, Mail routing, Setup,
+            Mail ledger, Locked items, Pinned items, the bank alt summary, the report box. Not the pin warning: it
+            asks a question and goes away. "All of the windows should be". <span class="rec">suggested</span></li>
+          <li><b>B</b> Only the ones that stay up while you play: the mail window, the two docks, Settings, Mail
+            routing, Setup. <span class="dim">Five fewer summary lines and D-pad walks; two kinds of title bar.</span></li>
+        </ul>
+      </div>
+      <div class="pick">
+        <h3>Not picks: how it would be built whichever you choose</h3>
+        <ul>
+          <li>Nothing can be sent, sold or deposited from a folded window, and the − is off while a Send, Vendor all
+            or Deposit all is running (Stop stays on screen).</li>
+          <li>Folded, the window keeps its place: docked stays docked, a window opened beside another stays beside it.</li>
+          <li>Built once in <code>Widgets.Window</code> / <code>Widgets.Shell</code>; no frame made after login, nothing
+            of ours in Blizzard's frames; a <code>/mw feature</code> switch; a D-pad walk for each window's folded
+            view in <code>spec/dpad_reach_spec.lua</code>; nothing a player can do today is removed.</li>
+          <li>Not seen in game until built: listed under README "Beta unknowns" with what to check.</li>
+        </ul>
+        <p><b>Picked</b> (operator, 2026-12-03): "all As": 1A, 2A, 3A, 4A, 5A.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var opt = { sum: "on", ctl: "glyph", mem: "saved", pad: "key" };
+  var away = false, savedFold = false;
+  function $(sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); }
+
+  function paint() {
+    root.setAttribute("data-sum", opt.sum);
+    $(".frame").forEach(function (fr) {
+      var folded = fr.classList.contains("folded");
+      var f = fr.querySelector(".title .f"), sum = fr.querySelector(".title .sum");
+      if (f) f.textContent = opt.ctl === "glyph" ? (folded ? "+" : "−") : (folded ? "Open" : "Fold");
+      if (sum) sum.textContent = "· " + (fr.getAttribute("data-sum") || "");
+    });
+    $("[data-opt]").forEach(function (b) {
+      var on = opt[b.getAttribute("data-opt")] === b.getAttribute("data-val");
+      b.classList.toggle("on", on); b.classList.toggle("grey", !on);
+    });
+    var dock = document.getElementById("dock"), merchant = document.getElementById("merchant");
+    merchant.classList.toggle("gone", away); dock.classList.toggle("gone", away);
+    document.getElementById("visit").textContent = away ? "Open a merchant again" : "Walk away from the merchant";
+    var folded = dock.classList.contains("folded");
+    dock.querySelector(".title .f").classList.toggle("sel", opt.pad === "stop" && !folded);
+    document.getElementById("legend").innerHTML = "<b>Cross</b> press &nbsp; <b>Circle</b> close &nbsp; D-pad move"
+      + (opt.pad === "key" ? " &nbsp; <b>R3</b> fold" : "");
+    var say;
+    if (away) {
+      say = "<b>Away from the merchant.</b> The dock closed with it, as today. "
+        + (opt.mem === "saved" ? (savedFold ? "It was folded, and that is remembered: the next merchant brings it up folded."
+            : "It was open: the next merchant brings it up open.")
+          : "Pick 3B: the next merchant brings it up open, whatever it was.");
+    } else if (folded) {
+      say = "<b>Folded.</b> One bar beside the merchant, still docked to it; the button under the merchant still counts the V stacks. "
+        + "The controller is the game's again; Triangle on the merchant window opens the dock"
+        + (opt.mem === "saved" ? ". Remembered for the next merchant." : ". This visit only.");
+    } else {
+      say = "<b>Open.</b> " + (opt.pad === "key"
+        ? "Mouse: the − in the title bar. Controller: R3 folds the window the highlight is in; the − isn't a D-pad stop."
+        : "Mouse or controller: the − in the title bar; it is the topmost D-pad stop (outlined).");
+    }
+    document.getElementById("dockSay").innerHTML = say;
+  }
+
+  $(".title .f").forEach(function (f) {
+    f.addEventListener("click", function () {
+      var fr = f.closest(".frame");
+      fr.classList.toggle("folded");
+      if (fr.id === "dock") savedFold = fr.classList.contains("folded");
+      paint();
+    });
+  });
+  $("[data-opt]").forEach(function (b) {
+    b.addEventListener("click", function () { opt[b.getAttribute("data-opt")] = b.getAttribute("data-val"); paint(); });
+  });
+  document.getElementById("foldAll").addEventListener("click", function () {
+    $("#screen1 .frame").forEach(function (fr) { fr.classList.add("folded"); }); paint();
+  });
+  document.getElementById("openAll").addEventListener("click", function () {
+    $("#screen1 .frame").forEach(function (fr) { fr.classList.remove("folded"); }); paint();
+  });
+  document.getElementById("visit").addEventListener("click", function () {
+    var dock = document.getElementById("dock");
+    away = !away;
+    if (!away) dock.classList.toggle("folded", opt.mem === "saved" && savedFold);
+    paint();
+  });
+  $("[data-view]").forEach(function (t) {
+    t.addEventListener("click", function () {
+      $("[data-view]").forEach(function (o) { o.classList.toggle("on", o === t); o.classList.toggle("grey", o !== t); });
+      $(".view").forEach(function (v) { v.classList.toggle("on", v.id === "v-" + t.getAttribute("data-view")); });
+    });
+  });
+  paint();
+})();
+</script>
+</body>
+</html>

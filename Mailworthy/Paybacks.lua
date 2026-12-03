@@ -51,10 +51,9 @@ Paybacks.RANGED = { [2] = "bow", [3] = "gun", [18] = "crossbow", [19] = "wand", 
 Paybacks.SHARPENING = { [2862] = true, [2863] = true, [2871] = true, [7964] = true, [12404] = true, [18262] = true }
 Paybacks.WEIGHTSTONE = { [3239] = true, [3240] = true, [3241] = true, [7965] = true, [12643] = true }
 Paybacks.SCOPES = { [4405] = true, [4406] = true, [4407] = true, [10546] = true, [10548] = true }
--- Alchemy's healing and mana potions (Classic's IDs): a mana potion only for a class with mana.
-Paybacks.HEALING = { [118] = true, [858] = true, [929] = true, [1710] = true, [3928] = true, [13446] = true }
-Paybacks.MANA = { [2455] = true, [3385] = true, [3827] = true, [6149] = true, [13443] = true, [13444] = true }
-Paybacks.NO_MANA = { WARRIOR = true, ROGUE = true }
+-- Alchemy's healing and mana potions (Classic's IDs, Potions.lua: a Potions binding takes the same ones): a mana
+-- potion only for a class with mana.
+Paybacks.HEALING, Paybacks.MANA, Paybacks.NO_MANA = ns.Potions.HEALING, ns.Potions.MANA, ns.Potions.NO_MANA
 Paybacks.WAND_CLASSES = { MAGE = true, PRIEST = true, WARLOCK = true }
 -- The order ideas are listed in, best first.
 Paybacks.KIND_ORDER = { bag = 1, quiver = 2, armor = 3, wand = 4, scope = 5, stone = 6, ammo = 7, potion = 8, food = 9,

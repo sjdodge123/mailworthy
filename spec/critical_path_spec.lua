@@ -4,7 +4,7 @@
 -- with and without Auctionator, with TradeSkillMaster alone and with both, items with no auction
 -- price yet (to the bank alt), with a binding (a profession's or a class's, recipes to their
 -- profession's, a rogue's lockboxes, a mage's Comprehension scrolls and a class's reagents to their class's;
--- a shaman keeps its own Fish Oil), with a
+-- a shaman keeps its own Fish Oil; healing and mana potions to a Potions binding's player), with a
 -- guild template (its mail tagged in the log and counted for the guild
 -- contributions, nobody else's, never mail to the player's own characters; guildmates' shared counts
 -- change nothing mailed), without a bank alt or with it skipped for the visit, with
@@ -1041,6 +1041,132 @@ describe("critical path: mailing", function()
         press("MailworthyPadCross")
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+    end)
+
+    -- A tester, 2026-12-03: "still not seeing potions binding options" (Greater Mana Potion x2 and Mana
+    -- Potion x2 went to the auction house, six locked Greater Healing Potions stayed). The operator's picks
+    -- the same day (media/potions-binding-prototype.html, 1A to 5A): a Potions binding takes Classic's
+    -- healing and mana potions like a profession's materials, to the player named.
+    local function potions()
+        local function put(slot, it, price)
+            WowStub.setBag(0, slot, it)
+            if price then prices[it.hyperlink] = price end
+        end
+        put(16, WowStub.item(6149, "Greater Mana Potion", { count = 2, sell = 120, class = 0 }), 600)
+        put(17, WowStub.item(3827, "Mana Potion", { count = 2, sell = 120, class = 0 }), 550)
+        put(18, WowStub.item(1710, "Greater Healing Potion", { count = 6, sell = 125, class = 0 }), 500)
+        ns.Locks.ToggleItem(1710, WowStub.link(1710, "Greater Healing Potion"), "spec")
+    end
+
+    it("a Potions binding (mouse): made in the friends window, the potions go to the player, the locked ones stay", function()
+        WowStub.state.guild = { clubId = 7, members = { { name = BOB, level = 30, online = true, classID = 2 } } }
+        potions()
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.equal(BANK_ALT, preview[6149], "no binding: the normal rule, as before")
+        assert.is_nil(preview[1710], "locked")
+        ns.RoutesUI.Show()
+        _G.MailworthyFriendsAdd:Click()
+        _G.MailworthyFriendsPick2:Click() -- 1 is you
+        local row
+        for i, o in ipairs(ns.RoutesUI.Options(ns.RoutesUI.Picked())) do
+            if o.potions then row = _G["MailworthyFriendsProfession" .. i] end
+        end
+        assert.equal("Potions (healing and mana potions)", row:GetText())
+        row:Click()
+        ns.RoutesUI.Frame():Hide()
+        ns.MailWindow.Refresh()
+        preview = previewed(ns)
+        assert.equal(BOB, preview[6149], "Greater Mana Potion: the player")
+        assert.equal(BOB, preview[3827], "Mana Potion: the player")
+        assert.equal(BOB, preview[858], "a healing potion with no auction price: the player")
+        assert.is_nil(preview[1710], "the locked Greater Healing Potions stay")
+        assert.equal(BANK_ALT, preview[2770], "what is no potion: as before")
+        local shown = {} -- every recipient is on a "To:" line before Send (AGENTS.md Safety)
+        for _, to in ipairs(ns.MailWindow.Result().totals.recipients) do shown[to == "" and BANK_ALT or to] = true end
+        assert.same({ [BANK_ALT] = true, [BOB] = true }, shown)
+        local lines = table.concat(ns.MailWindow.Texts().to, "\n") -- the lines as the window drew them
+        assert.truthy(lines:find("Bob", 1, true), "Bob has no To: line: " .. lines)
+        assert.truthy(lines:find("Potions", 1, true), "the To: line doesn't say what Bob gets: " .. lines)
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true })
+    end)
+
+    it("a Potions binding (controller): Cross on its row binds; a pinned potion and a failed price call never go", function()
+        WowStub.state.guild = { clubId = 7, members = { { name = BOB, level = 30, online = true, classID = 2 } } }
+        potions()
+        -- A bank pin on the Mana Potion (it goes to the bank alt), and a price call that fails for the
+        -- unpriced healing potion (it stays): a binding takes neither.
+        ns.Pins.Set(3827, WowStub.link(3827, "Mana Potion"), ns.Pins.BANK, "spec")
+        local failing = WowStub.link(858, "Lesser Healing Potion")
+        Auctionator.API.v1.GetAuctionPriceByItemLink = function(_, l)
+            if l == failing then error("boom") end
+            return prices[l]
+        end
+        WowStub.state.gamepadUI = true
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+        WowStub.state.activeFrame = MailFrame
+        local watcher = _G.MailworthyPadWatcher
+        local function tick() watcher.scripts.OnUpdate(watcher, 0.2) end
+        local function press(name)
+            WowStub.state.now = WowStub.state.now + 1
+            _G[name]:Click()
+            tick()
+        end
+        tick()
+        press("MailworthyPadTriangle")
+        assert.equal(BANK_ALT, previewed(ns)[6149], "no binding yet")
+        ns.RoutesUI.Show(ns.MailWindow.Frame())
+        tick()
+        ns.Nav.Select(_G.MailworthyFriendsAdd)
+        press("MailworthyPadCross")
+        ns.Nav.Select(_G.MailworthyFriendsPick2)
+        press("MailworthyPadCross")
+        local row
+        for i, o in ipairs(ns.RoutesUI.Options(ns.RoutesUI.Picked())) do
+            if o.potions then row = _G["MailworthyFriendsProfession" .. i] end
+        end
+        local reachable = false
+        for _, c in ipairs(ns.Nav.Candidates()) do reachable = reachable or c.button == row end
+        assert.is_true(reachable, "the Potions row isn't a controller target")
+        ns.Nav.Select(row)
+        press("MailworthyPadCross")
+        assert.is_true(ns.Routes.List()[1].potions, "Cross on the row made the binding")
+        ns.Nav.Select(_G.MailworthyFriendsDone)
+        press("MailworthyPadCross")
+        tick()
+        local preview = previewed(ns)
+        assert.equal(BOB, preview[6149], "Greater Mana Potion: the player")
+        assert.equal(BANK_ALT, preview[3827], "bank-pinned: the bank alt, not the binding's player")
+        assert.is_nil(preview[858], "its price call failed: it stays")
+        assert.is_nil(preview[1710], "locked: it stays")
+        ns.Nav.Select(_G.MailworthyMailSend)
+        press("MailworthyPadCross")
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true })
+    end)
+
+    it("a Potions binding naming this character, and one to a warrior: its potions stay, mana potions go the normal way", function()
+        potions()
+        local mine = assert(ns.Routes.Add(ns.PlayerName(), ns.Routes.POTIONS))
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.is_nil(preview[6149], "bound to this character: they stay")
+        assert.is_nil(preview[858])
+        ns.Routes.Remove(mine.key)
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS, { class = "WARRIOR" }))
+        ns.MailWindow.Refresh()
+        preview = previewed(ns)
+        assert.equal(BANK_ALT, preview[6149], "a warrior has no mana: the normal rule")
+        assert.equal(BANK_ALT, preview[3827])
+        assert.equal(BOB, preview[858], "the healing potion: the warrior")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true })
     end)
 
     it("two bindings on one material: lowest skill first, and a recipient that changes after the preview holds Send", function()
@@ -2125,6 +2251,37 @@ describe("critical path: mailing", function()
         local preview = previewed(ns)
         assert.equal(BOB, preview[2592], "on: it goes back to Bob")
         assert.is_nil(ns.MailWindow.PickFor(2592), "Return to sender wins: no pick button on it")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })
+    end)
+
+    it("Return to sender and a Potions binding: Return to sender wins, the potion goes back to who mailed it", function()
+        potions()
+        taken()
+        WowStub.state.inbox = { { sender = MAIN, subject = "for you", daysLeft = 29.9,
+            items = { { itemID = 6149, name = "Greater Mana Potion", count = 2 } } } }
+        TakeInboxItem(1, 1)
+        ns.Fire("MAIL_SUCCESS", 6149)
+        WowStub.state.inbox = {}
+        WowStub.runTimers(2)
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS, { class = "PALADIN" }))
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assert.equal(BOB, previewed(ns)[6149], "off: the binding takes the potion MAIN mailed")
+        local function choices() -- the row's switch for the potion (its row may be on a later page)
+            for _, it in ipairs(ns.MailWindow.Result().mail) do
+                if it.itemID == 6149 then return #(it.choices or {}) end
+            end
+        end
+        assert.equal(1, choices(), "off: its row can be switched between Me and the binding")
+        _G.MailworthyMailReturn:Click()
+        local preview = previewed(ns)
+        assert.equal(MAIN, preview[6149], "on: it goes back to who mailed it, not to the binding's player")
+        assert.equal(0, choices(), "and no switch moves it")
+        assert.equal(BOB, preview[3827], "a potion nobody mailed still goes to the binding's player")
+        assert.is_nil(preview[1710], "the locked ones stay")
+        assertReturnsShown()
         _G.MailworthyMailSend:Click()
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })
