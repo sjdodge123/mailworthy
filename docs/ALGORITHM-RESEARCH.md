@@ -593,13 +593,14 @@ twenty.
 - A commodity bought in parts sends one sale mail per purchase and one expiry mail for what is left, so a
   stack that mostly sold counts several sales against one expiry: it leans toward trying again.
 
-**One guard that was not among the picks** (Claude's, `own.spared` in `Valuation`): the history only takes
+**One guard, added while building and then picked** (`own.spared` in `Valuation`; put to the operator
+with the case below, 2026-12-03: "Keep the guard"): the history only takes
 an item off the auction house when it sold **less often than the starting guess** (one in two, or TSM's
 rate). The formula values even a good record a little under the plain rule for an item right at the
 minimum gain (the plain rule counts the sale in full): the 8s green's twin listed at 4s 76c is +1s by
 the plain rule and 56c by the formula after selling 3 times in 4, which would read "not worth it: 3 of your
 4 auctions sold". With the guard such an item keeps the rule's own verdict and figures. It changes no
-number in the picked table. Taking it out is three lines.
+number in the picked table.
 
 It only ever lowers what an item is worth: never past a hard keep, a pin, a profession's keep or a failed
 price call, all of which come before it. Disenchanting takes over when it then pays more. A long shot

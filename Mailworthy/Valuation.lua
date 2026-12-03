@@ -1101,8 +1101,8 @@ evaluate = function(item, price, settings)
     -- stands only for an item that sold less often than the starting guess (one in two, or TSM's rate):
     -- the history is evidence against it, `turned`. One that sold at least that often keeps the rule's own
     -- verdict and figures, `spared`: the formula values even a spotless record under the plain rule near
-    -- the line, and "not worth it: 3 of your 3 auctions sold" would be wrong (a guard of Claude's, not one
-    -- of the operator's picks: docs/ALGORITHM-RESEARCH.md 9).
+    -- the line, and "not worth it: 3 of your 3 auctions sold" would be wrong (a guard added while building;
+    -- operator, 2026-12-03: "Keep the guard"; docs/ALGORITHM-RESEARCH.md 9).
     if r.own and r.gain < r.threshold then
         local usual = r.own.usual
         local usualGain, usualRoute = pick(usual.ahNet)
