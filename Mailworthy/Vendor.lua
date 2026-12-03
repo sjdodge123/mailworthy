@@ -44,6 +44,7 @@ Vendor.BUYBACK = 12     -- stacks the merchant's Buyback tab holds
 Vendor.INTERVAL = 0.25  -- seconds between two sales
 Vendor.ROWS = 8         -- item rows a page (both lists share them)
 Vendor.GAP = 8          -- between the merchant window and the dock
+Vendor.SETTLE = 0.3     -- seconds after the merchant opens to look again for its window
 
 local W = ns.Widgets
 local P = ns.Palette
@@ -55,6 +56,10 @@ local PRICE_LEAST = 90     -- the price column: the least it takes (it grows wit
 local NAME_LEAST = 220     -- the item's name and reason: the least they keep; past it the dock gets wider
 local rowWidth             -- a row's width at WIDTH (the switch's room taken off)
 local button, win, frame, pager
+local docker            -- Widgets.Docker: keeps the dock beside the merchant window
+local wanted = false    -- the merchant opened with something to list and its window isn't up yet: the dock
+                        -- opens once it is (or after SETTLE without it)
+local visits = 0        -- counts merchant openings: a timer from an earlier one does nothing
 local rows = {}
 local sellHead, keptHead, emptyLabel, heldLabel, totalLabel, statusLabel, sellButton, doneButton
 local open = false      -- a merchant window is open (MERCHANT_SHOW .. MERCHANT_CLOSED)
@@ -83,6 +88,16 @@ function Vendor.Text()
         if label and label:IsShown() and label:GetText() then lines[#lines + 1] = label:GetText() end
     end
     return table.concat(lines, "\n")
+end
+
+--- The merchant window on screen, to dock to: the game's MerchantFrame while it is visible, else nil (not
+--- up yet, or an addon shows its own window in its place and keeps MerchantFrame shown out of sight:
+--- BetterBags Next's vendor panel does, 2026-12-03). A window, not proof of a merchant: Vendor.AtMerchant
+--- decides what may be sold.
+function Vendor.Host()
+    local merchant = rawget(_G, "MerchantFrame")
+    if type(merchant) ~= "table" or type(merchant.IsVisible) ~= "function" then return nil end
+    return merchant:IsVisible() == true and merchant or nil
 end
 
 --- True while a merchant window is open (the event pair, and the frame when the game has one).
@@ -384,6 +399,7 @@ function Vendor.Create()
         sub = "What your bags hold that is tagged V: a vendor pays more than the auction house or disenchanting"
             .. " would bring. Flip a row to Keep to lock it." })
     frame = win.frame
+    docker = W.Docker(frame, Vendor.GAP, Vendor.GAP)
     sellHead = W.Label(frame, "GameFontNormal")
     keptHead = W.Label(frame, "GameFontNormal")
     keptHead:SetText("Kept  |cffaaaaaalocked: it stays in your bags; flip it back to sell it|r")
@@ -435,31 +451,18 @@ function Vendor.Create()
     return frame
 end
 
--- Docked to the merchant window: on its right; with no room there, on its left; with room on neither side,
--- at the screen's right edge. Anchored to the merchant window, so it moves with it.
-local function place()
-    frame:ClearAllPoints()
-    local merchant = rawget(_G, "MerchantFrame")
-    if not (type(merchant) == "table" and type(merchant.IsVisible) == "function" and merchant:IsVisible()) then
-        frame:SetPoint("CENTER")
-        return "center"
-    end
-    local right, screen = merchant:GetRight(), UIParent:GetRight()
-    local left = type(merchant.GetLeft) == "function" and merchant:GetLeft() or nil
-    local fScale, mScale, uiScale = frame:GetEffectiveScale(), merchant:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if right and screen and fScale and mScale and uiScale and fScale > 0 then
-        local k, width, screenWidth = mScale / fScale, frame:GetWidth(), screen * uiScale / fScale
-        if W.Side(0, right * k, width, screenWidth, Vendor.GAP) == "right" then
-            frame:SetPoint("TOPLEFT", merchant, "TOPRIGHT", Vendor.GAP, 0)
-            return "right"
-        end
-        if left and W.Side(left * k, screenWidth, width, screenWidth, Vendor.GAP) == "left" then
-            frame:SetPoint("TOPRIGHT", merchant, "TOPLEFT", -Vendor.GAP, 0)
-            return "left"
-        end
-    end
-    frame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -16, -120)
-    return "screen"
+-- Docked to the merchant window (tester, 2026-12-03: "mailworthy vendor menu needs to dock to the merchant
+-- window"): on its right; with no room there, on its left; with room on neither side, at the screen's right
+-- edge. Anchored to the merchant window, so it moves with it (Widgets.Docker: the bank dock's placer and
+-- follower).
+--
+-- Follow the merchant window. The game shows MerchantFrame from PLAYER_INTERACTION_MANAGER_FRAME_SHOW
+-- (Blizzard_UIPanels_Game: Shared/PlayerInteractionFrameManager.lua, MerchantFrame_MerchantShow), not from
+-- MERCHANT_SHOW, which is all Mailworthy hears: at that event the window may not be up yet, and the dock,
+-- placed once, stayed in the middle of the screen. So this runs at every refresh and twice after the
+-- merchant opens, as the bank dock's does. True when the window changed.
+local function follow()
+    return docker ~= nil and docker.Follow(open and Vendor.Host() or nil)
 end
 
 local function fillRow(row, item, kind)
@@ -501,6 +504,7 @@ local function fitColumns(priceWidth)
 end
 
 function Vendor.Refresh()
+    follow()
     local shown = frame ~= nil and frame:IsShown()
     -- One scan a refresh: for the button's count (while a merchant is open) and for the dock.
     local items = not selling and ((button and open) or shown) and Vendor.Items() or nil
@@ -605,9 +609,10 @@ function Vendor.RowFor(itemID, side)
 end
 
 local function show(source)
+    wanted = false
     status = nil
     pager.page = 1
-    local side = place()
+    local side = docker.Place(Vendor.Host())
     frame:Show()
     frame:Raise()
     Vendor.Refresh()
@@ -619,11 +624,22 @@ end
 function Vendor.Toggle(source)
     ns.lastCommand = tostring(source)
     if not frame then Vendor.Create() end
+    wanted = false -- the player's own press decides from here on
     if frame:IsShown() then
         frame:Hide()
         return
     end
     show(source)
+end
+
+--- /mw report: the merchant window as the dock sees it, and where the dock was last put.
+function Vendor.ReportLines()
+    local merchant = rawget(_G, "MerchantFrame")
+    local isFrame = type(merchant) == "table" and type(merchant.IsShown) == "function"
+    return { string.format("vendor dock: MerchantFrame %s, open %s, last placed %s, button %s",
+        not isFrame and "no" or (Vendor.Host() and "on screen")
+            or (merchant:IsShown() == true and "shown, out of sight") or "hidden",
+        tostring(open), docker and docker.Side() or "never", button and "yes" or "no") }
 end
 
 ns.On("PLAYER_LOGIN", function()
@@ -638,15 +654,34 @@ end)
 ns.On("MERCHANT_SHOW", function()
     open = true
     kept = {}
+    visits = visits + 1
+    wanted = false
     if not frame then return end
-    -- Beside the merchant when there is something to list (pick 1A, switch vendorDock); the button is always there.
+    -- Beside the merchant when there is something to list (pick 1A, switch vendorDock); the button is always
+    -- there. With the merchant window not up yet the dock waits for it, so it opens docked and never jumps
+    -- there from the middle of the screen.
     if ns.Features.On("vendorDock") and not frame:IsShown() and #Vendor.Items().sell > 0 then
-        show("the merchant opening")
+        if Vendor.Host() then show("the merchant opening") else wanted = true end
     end
     Vendor.Refresh()
+    -- The merchant window comes up after this event: look again on the next frame and a moment later. With
+    -- no window by then (an addon shows its own in its place) the dock opens anyway, as it did before.
+    local visit = visits
+    local function again(last)
+        if not open or visit ~= visits then return end
+        if wanted and not frame:IsShown() and (last or Vendor.Host()) then
+            show("the merchant opening")
+        elseif follow() then
+            Vendor.Refresh()
+        end
+        if last then wanted = false end
+    end
+    C_Timer.After(0, function() again(false) end)
+    C_Timer.After(Vendor.SETTLE, function() again(true) end)
 end)
 ns.On("MERCHANT_CLOSED", function()
     open = false
+    wanted = false
     runs = runs + 1 -- a run in progress is over, whatever opens next
     kept = {}
     if not selling then listed = { sell = {}, kept = {} } end

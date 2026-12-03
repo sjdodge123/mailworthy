@@ -101,6 +101,69 @@ function Widgets.PlaceBeside(f, opener)
     return side or "center"
 end
 
+-- Docked windows (AGENTS.md "Windows and labels": "A window that belongs to another window is anchored to
+-- it and moves with it") --------------------------------------------------------------------------------
+-- The bank dock and the vendor dock sit beside a window that isn't ours: the game's BankFrame or
+-- MerchantFrame, or a bag addon's bank window. One placer and one follower for both (tester, 2026-12-03:
+-- "mailworthy vendor menu needs to dock to the merchant window": the vendor dock had a copy of the bank
+-- dock's placer and none of its following, so a merchant window that came up after the dock left it in
+-- the middle of the screen). Anchored only: nothing of ours is parented into the host.
+
+--- Put `f` beside `host`: on its right (`rightGap` away) when it fits on screen, else on its left
+--- (`leftGap`), else at the screen's right edge; in the middle of the screen while `host` isn't on screen
+--- (nil, or not visible). Returns "right", "left", "screen" or "center". Anchored to the host, so `f` moves
+--- with it.
+function Widgets.Dock(f, host, rightGap, leftGap)
+    f:ClearAllPoints()
+    if not (type(host) == "table" and type(host.IsVisible) == "function" and host:IsVisible() == true) then
+        f:SetPoint("CENTER")
+        return "center"
+    end
+    local right, screen = host:GetRight(), UIParent:GetRight()
+    local left = type(host.GetLeft) == "function" and host:GetLeft() or nil
+    local fScale, hScale, uiScale = f:GetEffectiveScale(), host:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if right and screen and fScale and hScale and uiScale and fScale > 0 then
+        local k, width, screenWidth = hScale / fScale, f:GetWidth(), screen * uiScale / fScale
+        if Widgets.Side(0, right * k, width, screenWidth, rightGap) == "right" then
+            f:SetPoint("TOPLEFT", host, "TOPRIGHT", rightGap, 0)
+            return "right"
+        end
+        if left and Widgets.Side(left * k, screenWidth, width, screenWidth, leftGap) == "left" then
+            f:SetPoint("TOPRIGHT", host, "TOPLEFT", -leftGap, 0)
+            return "left"
+        end
+    end
+    f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -16, -120)
+    return "screen"
+end
+
+--- Keeps `f` docked (Widgets.Dock, with these gaps) to a host that comes and goes: the game shows the
+--- merchant and bank windows from another event than the one an addon hears, and a bag addon shows its
+--- own bank window a moment after it. Returns `d`:
+---   d.Place(host)  -> side: dock `f` to `host` now (when `f` is being shown);
+---   d.Follow(host) -> true when the host is another one than last time. Call it at every refresh: a new
+---     host, or a host `f` isn't beside yet (it had no place on screen, or no room on either side), gets
+---     `f` put beside it while `f` is shown;
+---   d.Side(), d.Host(): where `f` was last put, and beside what (/mw report, specs).
+function Widgets.Docker(f, rightGap, leftGap)
+    local d = {}
+    local seen, side
+    function d.Place(host)
+        seen = host
+        side = Widgets.Dock(f, host, rightGap, leftGap)
+        return side
+    end
+    function d.Follow(host)
+        local changed = host ~= seen
+        seen = host
+        if host and f:IsShown() and (changed or (side ~= "right" and side ~= "left")) then d.Place(host) end
+        return changed
+    end
+    function d.Side() return side end
+    function d.Host() return seen end
+    return d
+end
+
 Widgets.PAD = 16 -- the button art's edges: text stays inside them
 
 local FONTS = {

@@ -342,4 +342,130 @@ describe("selling V items at a vendor", function()
         ns2.Fire("PLAYER_LOGIN")
         assert.is_nil(ns2.Vendor.Button())
     end)
+
+    -- Tester, 2026-12-03: "mailworthy vendor menu needs to dock to the merchant window". The game shows
+    -- MerchantFrame from PLAYER_INTERACTION_MANAGER_FRAME_SHOW (its interaction manager), not from
+    -- MERCHANT_SHOW: the dock was placed once, at that event, and with the window not up yet it stayed in
+    -- the middle of the screen. AGENTS "Windows and labels": anchored to the window it belongs to.
+    describe("docked to the merchant window", function()
+        -- The stub answers no sizes: give the screen, the merchant window and the dock the ones the placing reads.
+        local function measured(widget, right, width, left)
+            rawset(widget, "GetRight", function() return right end)
+            rawset(widget, "GetWidth", function() return width end)
+            rawset(widget, "GetEffectiveScale", function() return 1 end)
+            rawset(widget, "GetLeft", left and function() return left end or nil)
+        end
+        local function side()
+            local points = rawget(ns.Vendor.Frame(), "points") or {}
+            if points.CENTER then return "center", points.CENTER end
+            if points.TOPLEFT then return points.TOPLEFT[2] == MerchantFrame and "right" or "?", points.TOPLEFT end
+            if not points.TOPRIGHT then return "none" end
+            return points.TOPRIGHT[2] == MerchantFrame and "left" or "screen", points.TOPRIGHT
+        end
+        local function close()
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+        end
+        before_each(function()
+            measured(UIParent, 1920, 1920)
+            measured(MerchantFrame, 352, 336, 16)
+            measured(ns.Vendor.Frame(), nil, 580)
+        end)
+        after_each(function()
+            for _, widget in ipairs({ UIParent, MerchantFrame }) do
+                for _, key in ipairs({ "GetRight", "GetWidth", "GetEffectiveScale", "GetLeft" }) do rawset(widget, key, nil) end
+            end
+        end)
+
+        it("on its right; with no room there on its left; with room on neither side at the screen's edge", function()
+            merchant()
+            local where, point = side()
+            assert.equal("right", where)
+            assert.same({ "TOPLEFT", MerchantFrame, "TOPRIGHT", ns.Vendor.GAP, 0 }, point)
+            assert.equal(UIParent, ns.Vendor.Frame():GetParent(), "anchored only: nothing of ours inside the merchant window")
+            close()
+            measured(MerchantFrame, 1900, 336, 1564) -- dragged to the screen's right edge
+            merchant()
+            where, point = side()
+            assert.equal("left", where)
+            assert.same({ "TOPRIGHT", MerchantFrame, "TOPLEFT", -ns.Vendor.GAP, 0 }, point)
+            close()
+            measured(MerchantFrame, 1900, 1800, 100) -- as wide as the screen: no room on either side
+            merchant()
+            assert.equal("screen", (side()))
+        end)
+
+        it("waits for a merchant window that comes up after the event, and opens beside it: never in the middle", function()
+            ns.Fire("MERCHANT_SHOW") -- the game's event first; its own code shows MerchantFrame after it
+            assert.is_false(ns.Vendor.Frame():IsShown(), "no window to dock to yet: it waits")
+            MerchantFrame:Show()
+            WowStub.runTimers(0) -- the next frame
+            assert.is_true(ns.Vendor.Frame():IsShown(), "opened once the merchant window is up")
+            assert.equal("right", (side()))
+            assert.equal("Vendor all (3) for 3s 63c", _G.MailworthyVendorSell:GetText())
+            WowStub.runTimers()
+            assert.equal("right", (side()), "the later look leaves it there")
+            assert.same({}, soldIDs(), "opening sells nothing")
+        end)
+
+        it("a dock opened before the merchant window is put beside it at the next refresh", function()
+            ns.Fire("MERCHANT_SHOW")
+            ns.Vendor.Toggle("spec") -- /mw vendor, or Triangle, before the window is up
+            assert.equal("center", (side()))
+            MerchantFrame:Show()
+            ns.Fire("BAG_UPDATE_DELAYED")
+            assert.equal("right", (side()), "it follows the window, as the bank dock does")
+        end)
+
+        it("no merchant window at all (an addon shows its own in its place): it still opens, a moment later", function()
+            ns.Fire("MERCHANT_SHOW")
+            WowStub.runTimers(0)
+            assert.is_false(ns.Vendor.Frame():IsShown(), "still waiting for the window")
+            WowStub.runTimers()
+            assert.is_true(ns.Vendor.Frame():IsShown(), "opened without it, as it did before")
+            assert.equal("center", (side()))
+            assert.truthy(ns.Report.Build():find("vendor dock: MerchantFrame hidden, open true, last placed center", 1, true),
+                "in /mw report")
+        end)
+
+        it("closed by the player while it waited, or a merchant closed and reopened: an old timer opens nothing", function()
+            ns.Fire("MERCHANT_SHOW")
+            ns.Vendor.Toggle("spec")
+            ns.Vendor.Toggle("spec") -- opened and closed by hand before the window came up
+            MerchantFrame:Show()
+            WowStub.runTimers()
+            assert.is_false(ns.Vendor.Frame():IsShown(), "the player's own press decided")
+            close()
+            ns.Fire("MERCHANT_SHOW") -- a visit that ends before its window comes up
+            ns.Fire("MERCHANT_CLOSED")
+            MerchantFrame:Show()
+            WowStub.runTimers()
+            assert.is_false(ns.Vendor.Frame():IsShown(), "no merchant open: nothing opens")
+            assert.same({}, soldIDs())
+        end)
+
+        -- Codex review, 2026-12-03: the spec above never reopened the merchant, so it passed without the
+        -- visit counter. Here the first visit's timers run during the second visit.
+        it("a merchant closed and reopened: the first visit's timers don't open the second visit's dock early", function()
+            ns.Fire("MERCHANT_SHOW") -- visit 1: its window never comes up
+            ns.Fire("MERCHANT_CLOSED")
+            local first = #WowStub.timers
+            ns.Fire("MERCHANT_SHOW") -- visit 2: waiting for its window
+            for _ = #WowStub.timers, first + 1, -1 do table.remove(WowStub.timers) end -- visit 2's own are still to come
+            WowStub.runTimers() -- visit 1's next-frame look and its fallback, a visit late
+            assert.is_false(ns.Vendor.Frame():IsShown(), "visit 1's fallback opened visit 2's dock before its window")
+            MerchantFrame:Show()
+            ns.Fire("BAG_UPDATE_DELAYED")
+            assert.is_false(ns.Vendor.Frame():IsShown(), "a refresh opens nothing by itself")
+            ns.Vendor.Toggle("spec")
+            assert.equal("right", (side()), "opened by hand: beside the window")
+        end)
+
+        it("/mw report says where the dock was put", function()
+            assert.truthy(ns.Report.Build():find("vendor dock: MerchantFrame hidden, open false, last placed never", 1, true))
+            merchant()
+            assert.truthy(ns.Report.Build():find("vendor dock: MerchantFrame on screen, open true, last placed right", 1, true),
+                ns.Report.Build())
+        end)
+    end)
 end)
