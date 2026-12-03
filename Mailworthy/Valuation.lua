@@ -43,6 +43,7 @@ Valuation.LONG_SHOT_NEAR = 0.9   -- a day's high "reached" a price at 90% of it
 -- This account's own auctions of an item (Auctions.lua; operator, 2026-12-03: "Expected gain", "3", "30 days"):
 Valuation.OWN_MIN = 3   -- finished auctions (sold + expired) before an item's own history counts
 Valuation.OWN_PRIOR = 2 -- the starting guess (one in two, or TSM's sale rate) counts as this many auctions
+Valuation.OWN_EPSILON = 1e-9 -- "at least the starting guess", past the floating point
 Valuation.DEPOSIT_MULTIPLIER = { 1, 4, 12 } -- AH durations 1 / 2 / 3 = 2h / 8h / 24h
 Valuation.DURATION_HOURS = { 2, 8, 24 }
 
@@ -624,9 +625,12 @@ function Valuation.LongShot(item, price, r, settings)
     if unit <= r.ahUnit then return nil end
     -- 1. and 2. The chance it sells there: a guess from the spike's height, then the item's own history.
     local tsm = Valuation.TSM(price)
-    -- The chance at the usual price: this account's own (r.own, which starts from TSM's rate), else TSM's.
-    local sells = math.max(Valuation.LONG_SHOT_MIN_SELLS,
-        (r.own and r.own.chance) or (tsm and tsm.saleRate) or Valuation.LONG_SHOT_SELLS)
+    -- The chance at the usual price: TSM's rate, else one in two; this account's own (r.own) when that is
+    -- lower, never when it is higher (Codex review, 2026-12-03: 3 sold, 0 expired made a long shot of a
+    -- spike the rule keeps; the history only ever lowers).
+    local sells = (tsm and tsm.saleRate) or Valuation.LONG_SHOT_SELLS
+    if r.own and r.own.chance < sells then sells = r.own.chance end
+    sells = math.max(Valuation.LONG_SHOT_MIN_SELLS, sells)
     local guess = sells / math.sqrt(unit / r.ahUnit)
     local seen, of = 0, 0
     for i = 2, #days do
@@ -861,8 +865,9 @@ end
 ---   longShot (Valuation.LongShot: route "ah" with no gain of its own), tsmCap ({ market, was }: TSM's
 ---   market value lowered the unit price), saleRate (TSM's, when the deposit was counted by it), own
 ---   (Valuation.Own, when this account's own auctions of it counted: plus usual = the rule's figures without
----   them, turned = they took it off the auction house, spared = they would have, but it sold too often
----   for that) } (copper, totals).
+---   them, used = ahNet and depositCounted are the history's (not when it would value the item higher: it
+---   only ever lowers), turned = it took the item off the auction house, spared = it would have, but the
+---   item sold too often for that) } (copper, totals).
 function Valuation.Evaluate(item, price, settings)
     settings = settings or Valuation.DEFAULTS
     if item.locked then return keep(K.locked) end
@@ -1058,9 +1063,15 @@ evaluate = function(item, price, settings)
         local own = Valuation.Own(item, price)
         if own then
             own.usual = { ahNet = r.ahNet, depositCounted = r.depositCounted, saleRate = r.saleRate }
-            r.own, r.saleRate = own, nil
-            r.depositCounted = math.floor(r.deposit * Valuation.DepositShare(own.chance, r.liquidity.glut, settings) + 0.000001)
-            r.ahNet = vendor + math.floor(own.chance * (sale - vendor) + 0.000001) - r.depositCounted - postage
+            local counted = math.floor(r.deposit * Valuation.DepositShare(own.chance, r.liquidity.glut, settings) + 0.000001)
+            local net = vendor + math.floor(own.chance * (sale - vendor) + 0.000001) - counted - postage
+            -- Never above the rule's own figure (Codex review, 2026-12-03: a record of 20 sold, 0 expired
+            -- counted so little of the deposit that an item the rule keeps, +75c, was mailed at +1s 32c).
+            -- The history only ever lowers what an item is worth: a good record leaves it as it was.
+            r.own = own
+            if net < r.ahNet then
+                own.used, r.saleRate, r.depositCounted, r.ahNet = true, nil, counted, net
+            end
         end
     end
     if settings.disenchant and price.de ~= nil and Valuation.CanDisenchant(item) then
@@ -1096,9 +1107,11 @@ evaluate = function(item, price, settings)
         local usual = r.own.usual
         local usualGain, usualRoute = pick(usual.ahNet)
         if usualGain >= r.threshold then
-            if r.own.chance >= r.own.prior then
+            -- (a hair under: a record that is exactly the guess, 1 sold in 5 at TSM's one in five, comes
+            -- out 0.19999999999999998; Codex review, 2026-12-03)
+            if r.own.chance >= r.own.prior - Valuation.OWN_EPSILON then
                 r.ahNet, r.depositCounted, r.saleRate = usual.ahNet, usual.depositCounted, usual.saleRate
-                r.gain, route, r.own.spared = usualGain, usualRoute, true
+                r.gain, route, r.own.spared, r.own.used = usualGain, usualRoute, true, nil
             else
                 r.own.turned = true
             end

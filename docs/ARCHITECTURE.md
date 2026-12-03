@@ -256,7 +256,8 @@ PLAN.md "Decision rule"):
    30 days; chance = (sold + 1) / (sold + expired + 2), TSM's sale rate as the starting guess when it has
    one): `ahNet` is what a listing is expected to bring, vendor + chance x (sale - vendor) - (1 - chance)
    x deposit - postage, and the long shot counts that chance at the usual price. `r.own` = { chance, sold,
-   expired, prior, usual (the figures without it) }; `own.turned` when that alone took it under the
+   expired, prior, usual (the figures without it) }; `own.used` when `ahNet` and `depositCounted` are the
+   history's (only when lower than the rule's own: it never raises an item); `own.turned` when that alone took it under the
    minimum gain (the keep's reason adds "0 of your 3 auctions sold"), `own.spared` when it would have
    but the item sold at least as often as the starting guess (the rule's own figures stand).
 5. `Valuation.Unpriced` (no AH price, or older than `maxAgeDays`): failed stays, grey stays,

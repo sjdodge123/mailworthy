@@ -94,8 +94,9 @@ local changed = Util.Signal("auction history")
 Auctions.OnChanged = changed.Add
 
 --- Count one finished auction of `name`: `kind` SOLD or EXPIRED, `count` units, `itemID` when known.
+--- `more`: more units of an auction already counted (another stack of the same mail): no new auction.
 --- Returns the item's entry, or nil (nothing counted: the switch off, no name, no such kind).
-function Auctions.Record(kind, name, count, itemID, at)
+function Auctions.Record(kind, name, count, itemID, at, more)
     local key = Auctions.Key(name)
     if not Auctions.Tracking() or not key or (kind ~= Auctions.SOLD and kind ~= Auctions.EXPIRED) then return nil end
     local entry = Util.Store(Auctions.Store(), key)
@@ -103,16 +104,37 @@ function Auctions.Record(kind, name, count, itemID, at)
     entry.id = tonumber(itemID) or entry.id
     local day = Util.Store(Util.Store(entry, "days"), Auctions.Day(at or Util.Now()))
     local units = math.max(1, math.floor(tonumber(count) or 1))
+    local mails = more and 0 or 1
     if kind == Auctions.SOLD then
-        day.s, day.su = (tonumber(day.s) or 0) + 1, (tonumber(day.su) or 0) + units
+        day.s, day.su = (tonumber(day.s) or 0) + mails, (tonumber(day.su) or 0) + units
     else
-        day.e, day.eu = (tonumber(day.e) or 0) + 1, (tonumber(day.eu) or 0) + units
+        day.e, day.eu = (tonumber(day.e) or 0) + mails, (tonumber(day.eu) or 0) + units
     end
-    ns.Log.Add("auctions", "%s: %s x%d", kind, tostring(name), units)
+    ns.Log.Add("auctions", "%s%s: %s x%d", kind, more and " (same mail)" or "", tostring(name), units)
     changed.Fire(kind, name)
     -- A scan reads it (Bags `value`): the bag tags are read again at their next use.
     if ns.Bags and ns.Bags.InputsChanged then ns.Bags.InputsChanged("auctions", true) end
     return entry
+end
+
+-- One expired auction, several stacks: a commodity comes back as one mail with a stack per attachment
+-- (Codex review, 2026-12-03: each attachment counted an expiry). The mail being emptied, per sender,
+-- subject and item: the attachment slots taken so far. A slot not yet taken is another stack of the
+-- same mail; a slot taken before is the next mail with that subject (its twin, posted with it). Per
+-- mailbox visit: a mail emptied over two visits counts twice.
+local emptying = {}
+
+--- Is this take another stack of a mail whose expiry was already counted this visit? Marks the slot.
+local function sameMail(h, take, key)
+    local id = table.concat({ tostring(h.sender), tostring(h.subject), key }, "|")
+    local slot = tonumber(take.slot) or 1
+    local slots = emptying[id]
+    if slots and not slots[slot] then
+        slots[slot] = true
+        return true
+    end
+    emptying[id] = { [slot] = true }
+    return false
 end
 
 --- A mail's money or item was taken (LedgerHooks' commit, once per take the game confirmed): count it
@@ -125,10 +147,14 @@ function Auctions.Took(h, take)
     elseif kind == Auctions.EXPIRED then
         local name = take.item.name or Util.LinkName(take.item.link)
             or Auctions.ItemInSubject(h.subject, Auctions.SubjectFormat())
-        if not Auctions.Record(kind, name, take.item.count, take.item.itemID) then return nil end
+        local key = Auctions.Key(name)
+        if not key then return nil end
+        if not Auctions.Record(kind, name, take.item.count, take.item.itemID, nil, sameMail(h, take, key)) then return nil end
     end
     return kind
 end
+
+ns.On("MAIL_SHOW", function() emptying = {} end)
 
 --- Pure: an entry's outcomes of the last `days` days up to `today`: { sold, expired (mails), soldUnits,
 --- expiredUnits }, or nil when there are none.

@@ -461,7 +461,10 @@ local function onTooltip(tooltip, data)
     local shown, shownResult = windowItem(link, itemID)
     if not shown and not BankAlt.Active() and not ns.Pins.Any() then return end
     local c = shown and { result = shownResult } or current()
-    local item = shown and { result = shown.result, price = shown.price, advice = BankAlt.Verdict(shown) }
+    -- (`auctions`: Codex review, 2026-12-03: left out here, the count was missing from the tooltip exactly
+    -- while the Mailworthy window was open)
+    local item = shown and { result = shown.result, price = shown.price, auctions = shown.auctions,
+            advice = BankAlt.Verdict(shown) }
         or (link and c.byLink[link]) or (itemID and c.byItemID[itemID]) or nil
     local mode = BankAlt.Mode()
     -- A main that never sent says something only about its pinned items (their tag shows).

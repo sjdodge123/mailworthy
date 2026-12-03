@@ -139,8 +139,10 @@ local function queueItem(i, a)
     local key = table.concat({ h.sender, tostring(h.subject), h.expires, a, itemID, tostring(count) }, "|")
     if taken[key] then return end
     taken[key] = true
-    pendingTakes[#pendingTakes + 1] = { key = key, h = h, itemID = tonumber(itemID), item = { itemID = tonumber(itemID), name = name,
-        count = tonumber(count) or 1, link = call(rawget(_G, "GetInboxItemLink"), i, a) } }
+    -- (`slot`: Auctions.lua tells a mail's second stack from the next mail by it)
+    pendingTakes[#pendingTakes + 1] = { key = key, h = h, slot = a, itemID = tonumber(itemID),
+        item = { itemID = tonumber(itemID), name = name, count = tonumber(count) or 1,
+            link = call(rawget(_G, "GetInboxItemLink"), i, a) } }
 end
 
 local function queueMoney(i)
@@ -244,6 +246,14 @@ local function settle(itemID, ok)
         local take = table.remove(pendingTakes, 1)
         taken[take.key] = nil
         commit(take)
+        return true
+    end
+    -- Refused without an item ID (the game's MAIL_FAILED may carry none: its API documentation) and no
+    -- money take waiting: it was the oldest item take. Left waiting, the mailbox closing counted it as
+    -- taken (Codex review, 2026-12-03: an expired auction's item the game refused was counted an expiry).
+    if not ok and itemID == nil and pendingTakes[1] then
+        local take = table.remove(pendingTakes, 1)
+        taken[take.key] = nil
         return true
     end
     return false

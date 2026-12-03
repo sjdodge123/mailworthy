@@ -124,6 +124,42 @@ describe("auction history", function()
             assert.is_nil(A.For(LINEN.name))
         end)
 
+        -- Codex review, 2026-12-03: MAIL_FAILED may carry no item ID; the refused take stayed waiting and the
+        -- mailbox closing counted it.
+        it("a take the game refused without naming the item is not counted, at the close neither", function()
+            expiryMail(LINEN, 20)
+            TakeInboxItem(1, 1)
+            ns.Fire("MAIL_FAILED")
+            assert.equal(0, (ns.Ledger.Pending()))
+            ns.Fire("MAIL_CLOSED")
+            assert.is_nil(A.For(LINEN.name))
+            assert.equal(0, #ns.Ledger.Store().log, "the ledger doesn't log it as taken either")
+        end)
+
+        -- Codex review, 2026-12-03: a commodity comes back as one mail with a stack per attachment.
+        it("an expired auction that comes back as several stacks in one mail is one expiry", function()
+            local function twoStacks()
+                expiryMail(LINEN, 20)
+                table.insert(WowStub.state.inbox[1].items, { itemID = LINEN.id, name = LINEN.name, count = 20 })
+            end
+            twoStacks()
+            AutoLootMailItem(1) -- Open All
+            ns.Fire("MAIL_SUCCESS", LINEN.id)
+            ns.Fire("MAIL_SUCCESS", LINEN.id)
+            assert.same({ sold = 0, expired = 1, soldUnits = 0, expiredUnits = 40, days = 30 }, A.For(LINEN.name))
+            twoStacks() -- its twin, posted with it: stack by stack, by hand
+            TakeInboxItem(1, 1)
+            ns.Fire("MAIL_SUCCESS", LINEN.id)
+            TakeInboxItem(1, 2)
+            ns.Fire("MAIL_SUCCESS", LINEN.id)
+            assert.same({ 2, 80 }, { A.For(LINEN.name).expired, A.For(LINEN.name).expiredUnits })
+        end)
+
+        it("two expired auctions of one item, a stack each, are two expiries", function()
+            expire(LINEN, 2, 20)
+            assert.same({ 2, 40 }, { A.For(LINEN.name).expired, A.For(LINEN.name).expiredUnits })
+        end)
+
         it("Open All (AutoLootMailItem): one expiry, one sale, each once", function()
             expiryMail(LINEN, 20)
             AutoLootMailItem(1)
@@ -351,6 +387,46 @@ describe("auction history", function()
             assert.equal("not worth it: 1 of your 4 auctions sold", r.reason)
         end)
 
+        -- Codex review, 2026-12-03: 20 sold, 0 expired counted so little of the deposit that the item the
+        -- rule keeps at +75c was mailed at +1s 32c; and 3 sold, 0 expired made a long shot of a spike it keeps.
+        it("it only ever lowers: a spotless record never mails what the rule keeps, by the price or as a long shot", function()
+            local plain = V.Evaluate(green(), { ah = 450, age = 0 }, S)
+            assert.same({ "keep", 75 }, { plain.action, plain.gain })
+            local r = V.Evaluate(green(20, 0), { ah = 450, age = 0 }, S)
+            assert.same({ "keep", 75, 72 }, { r.action, r.gain, r.depositCounted })
+            assert.equal("not worth it", r.reason)
+            assert.is_nil(r.own.used)
+            local function spike()
+                return { ah = 892, age = 0, history = { { day = 0, maxSeen = 892 }, { day = 1, maxSeen = 300 },
+                    { day = 2, maxSeen = 300 } } }
+            end
+            assert.equal("keep", V.Evaluate(green(), spike(), S).action)
+            assert.equal("keep", V.Evaluate(green(3, 0), spike(), S).action)
+            assert.equal("keep", V.Evaluate(green(30, 0), spike(), S).action)
+            -- and at every record the gain with history is never over the gain without
+            for sold = 0, 6 do
+                for expired = 0, 6 do
+                    for _, price in ipairs({ 450, 800, 5000 }) do
+                        local with = V.Evaluate(green(sold, expired), { ah = price, age = 0 }, S)
+                        local without = V.Evaluate(green(), { ah = price, age = 0 }, S)
+                        assert.is_true(with.gain <= without.gain, sold .. " sold, " .. expired .. " expired at " .. price)
+                        assert.is_false(with.action == "mail" and without.action == "keep")
+                    end
+                end
+            end
+        end)
+
+        -- Codex review, 2026-12-03: 1 sold in 5 at TSM's one in five came out 0.19999999999999998, "under" it.
+        it("a record that is exactly the starting guess is not evidence against the item", function()
+            local price = { ah = 522, age = 0, tsm = { saleRate = 0.2, current = true } }
+            local plain = V.Evaluate(green(), price, S)
+            assert.equal("mail", plain.action)
+            local r = V.Evaluate(green(1, 4), price, S)
+            assert.same({ "mail", plain.gain }, { r.action, r.gain })
+            assert.is_true(r.own.spared)
+            assert.equal(0.2, r.saleRate, "the rule's own figures: TSM's rate counts the deposit again")
+        end)
+
         it("with TradeSkillMaster's region sale rate, that rate is the starting guess", function()
             local price = { ah = 800, age = 0, tsm = { saleRate = 0.9, current = true } }
             local own = V.Own(green(0, 3), price)
@@ -442,6 +518,27 @@ describe("auction history", function()
             for _, l in ipairs(lines) do text[#text + 1] = l[1] end
             text = table.concat(text, "\n")
             assert.truthy(text:find("so sell it to a vendor (2s 50c). Your auctions: 0 sold, 3 expired (30 days).", 1, true), text)
+        end)
+
+        -- Codex review, 2026-12-03: the window's own tooltip item was rebuilt without the counts.
+        it("the tooltip has the count while the Mailworthy window is open too", function()
+            expire(ROBES, 3)
+            local postCall, lines = nil, {}
+            _G.Enum = { TooltipDataType = { Item = 0 } }
+            _G.TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) postCall = fn end }
+            _G.TooltipUtil = { GetDisplayedItem = function() return "name", ROBE_LINK end }
+            finally(function()
+                rawset(GameTooltip, "AddLine", nil)
+                _G.Enum, _G.TooltipDataProcessor, _G.TooltipUtil = nil, nil, nil
+            end)
+            ns.BankAlt.InstallTooltip()
+            rawset(GameTooltip, "AddLine", function(_, text) table.insert(lines, text) end)
+            MailFrame:Show()
+            SendMailFrame:Show()
+            _G.MailworthyMailButton:Click()
+            postCall(GameTooltip, { id = ROBES.id })
+            local text = table.concat(lines, "\n")
+            assert.truthy(text:find("Your auctions: 0 sold, 3 expired (30 days).", 1, true), text)
         end)
 
         it("sales bring it back: sold 2 and expired 3 clears the minimum again", function()

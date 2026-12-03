@@ -838,8 +838,10 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   into `MailworthyDB.auctions[realm|faction][item name]`, per day, 30 days. `Bags` hands the counts to
   `Valuation.Own` (`item.auctions`): from 3 finished auctions, chance = (sold + 1) / (sold + expired + 2)
   (TSM's sale rate as the starting guess), gain = chance x (sale - vendor) - (1 - chance) x deposit -
-  postage. One guard that was not a pick: an item that sold at least as often as the starting guess is
-  never taken off the auction house by it (`own.spared`). Nothing is counted or read on a client without
+  postage, used only when lower than the rule's own figure (it never raises an item: Codex review). One
+  guard that was not a pick: an item that sold at least as often as the starting guess is
+  never taken off the auction house by it (`own.spared`). A `MAIL_FAILED` without an item ID now drops the
+  oldest waiting item take (it was counted as taken when the mailbox closed, in the ledger too). Nothing is counted or read on a client without
   the subject string (not in Forever's source: README "Beta unknowns"). Numbers and what they rest on:
   ALGORITHM-RESEARCH 9. Switch: `auctionHistory`. Not seen in game.
 

@@ -143,8 +143,10 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   + 2) (TradeSkillMaster's sale rate as the starting guess in place of one in two), weighs the sale as well as the
   deposit: gain = chance x (sale - vendor) - (1 - chance) x deposit - postage, so an item that keeps expiring
   stays for the vendor ("not worth it: 0 of your 3 auctions sold") while one worth many times its vendor price
-  keeps being tried. It only ever lowers what an item is worth, never past a keep, and never takes off the auction
-  house an item that sold at least as often as the starting guess. On a client that can't tell an expiry (no
+  keeps being tried. It only ever lowers what an item is worth (a record of sales never mails what the rule
+  keeps, as a long shot neither), never past a keep, and never takes off the auction house an item that sold at
+  least as often as the starting guess. An expired auction that comes back as several stacks in one mail is one
+  expiry; a take the game refused counts nothing. On a client that can't tell an expiry (no
   `AUCTION_EXPIRED_MAIL_SUBJECT`) nothing is counted or read (`/mw feature auctionHistory`). Grey junk stays, with an auction price too when a vendor buys it
   (vendor trash: what the merchant's Sell All Junk button sells, `Valuation.IsVendorTrash`; operator,
   2026-11-20: "Those items shouldnt be suggested to AH even if the price is favorable. those dont

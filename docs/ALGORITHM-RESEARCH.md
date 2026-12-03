@@ -603,4 +603,21 @@ number in the picked table. Taking it out is three lines.
 
 It only ever lowers what an item is worth: never past a hard keep, a pin, a profession's keep or a failed
 price call, all of which come before it. Disenchanting takes over when it then pays more. A long shot
-counts the own chance at the usual price in place of one in two.
+counts the own chance at the usual price in place of one in two (or TSM's rate) when it is the lower.
+
+**Codex review (2026-12-03)**, five findings, all real, all fixed with a spec each:
+
+1. The formula alone could *raise* an item: the plain rule counts half the deposit, the formula at 20 sold
+   and 0 expired counts a twentieth of it, so a green the rule keeps at +75c (auction 4s 50c) was mailed at
+   +1s 32c; and 3 sold, 0 expired raised a long shot's chance. Now the history's figure is used only when
+   it is the lower one (`own.used`), and a long shot takes the own chance only when it is under the
+   starting guess. So "it only ever lowers" holds: a good record leaves an item exactly as it was. Whether
+   a record of sales should *promote* an item the rule keeps is a rule nobody picked; it would be the
+   operator's pick.
+2. `MAIL_FAILED` may come without an item ID (Forever's API documentation); the refused take then stayed
+   waiting and the mailbox closing counted it, an expiry here and a received mail in the ledger. A refusal
+   without an ID now drops the oldest waiting item take.
+3. The guard compared floating point: 1 sold in 5 against TSM's one in five came out a hair under it.
+4. An expired commodity comes back as one mail with a stack per attachment: each stack counted an expiry.
+   Counted once per mail now (by the attachment slots taken, per mailbox visit), units added.
+5. The tooltip's item was rebuilt without the counts while the Mailworthy window was open.

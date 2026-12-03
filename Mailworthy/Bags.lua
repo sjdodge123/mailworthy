@@ -761,6 +761,9 @@ local function workings(item, settings)
         if own and own.spared then
             text = text .. string.format(" (%d%% to sell: at least the %d%% guessed, so the usual rule stands)",
                 math.floor(own.chance * 100 + 0.5), math.floor(own.prior * 100 + 0.5))
+        elseif own and not own.used then
+            text = text .. string.format(" (%d%% to sell: that would count it for more, so the usual rule stands)",
+                math.floor(own.chance * 100 + 0.5))
         elseif own then
             text = text .. string.format(" (%d%% to sell: the sale and the deposit are counted by it%s)",
                 math.floor(own.chance * 100 + 0.5), own.turned and "; without them the gain would be "
@@ -774,7 +777,7 @@ local function workings(item, settings)
         local deposit = money(r.deposit)
         if r.depositCounted ~= r.deposit then
             deposit = deposit .. " counted " .. money(r.depositCounted) .. ((r.saleRate and " (by TSM's sale rate)")
-                or (own and not own.spared and " (by your own auctions)") or "")
+                or (own and own.used and " (by your own auctions)") or "")
         end
         parts[#parts + 1] = string.format("AH net %s (cut %d%%, deposit %s, postage %s)", money(r.ahNet),
             math.floor(settings.cut * 100 + 0.5), deposit, money(r.postage))
