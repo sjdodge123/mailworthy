@@ -100,6 +100,7 @@ function UI.Create()
     if win then return win.frame end
     win = W.ListWindow({
         name = "MailworthyPinsFrame", width = WIDTH, title = "Pinned items", log = "pinned items window",
+        summary = function() return string.format("%d pinned", #UI.Entries()) end, -- folded (Widgets.Fold)
         sub = "Bank pins go to your bank alt (BA), or stay to bank here (BH); vendor pins stay, tagged V. "
             .. "On every character of this account.",
         rows = UI.ROWS, rowHeight = ROW, top = TOP,

@@ -22,6 +22,12 @@ UI.FlipWhere, UI.FlipText, UI.FlipAllText = W.FlipWhere, W.FlipText, W.FlipAllTe
 function UI.FlipAll() return line.All() end
 function UI.FlipUndo() return line.Undo() end
 
+--- A folded window was closed (its bar's X, Escape, the mailbox closing): what its OnHide clears.
+function S.FlipClosed()
+    if line then line.Set(nil) end
+    S.ForgetCycle()
+end
+
 --- At login: the line and its two buttons, hidden.
 function S.CreateFlip()
     line = W.FlipLine({ frame = S.frame, width = S.WIDTH, name = "MailworthyMailFlip", at = S.at, after = function()
@@ -29,7 +35,10 @@ function S.CreateFlip()
         if ns.BankAlt then ns.BankAlt.Redraw() end
         UI.Refresh()
     end })
+    -- Closed: the line goes. Folded (Widgets.Fold), it stays for when the window opens again, as it was
+    -- (Codex review, 2026-12-03: Undo was gone after a fold); S.FlipClosed when a folded window closes.
     S.frame:HookScript("OnHide", function()
+        if W.Folded(S.frame) then return end
         line.Set(nil)
         S.ForgetCycle()
     end)

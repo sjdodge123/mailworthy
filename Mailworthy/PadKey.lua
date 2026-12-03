@@ -10,15 +10,17 @@
 --   mail    mail window focused, Mailworthy window closed:  Triangle opens it
 --   window  mail window focused, Mailworthy window open:    Triangle closes,
 --           D-pad moves Mailworthy's highlight (Nav), Cross presses, Circle closes, Square
---           moves the highlighted row's pick on (switch padPick)
+--           moves the highlighted row's pick on (switch padPick), R3 folds the window the
+--           highlight is in (Widgets.FoldTop; switch padFold)
 --   bags    bags focused:  L3 locks / unlocks the selected item (Locks), R3 moves its pin on
 --           (Pins); each key has its own switch (padLock, padPin)
 --   merchant  merchant window focused:  Triangle opens / closes the vendor window (Vendor)
 --   bank      bank window focused:      Triangle opens / closes the bank dock (BankDock)
 --   settings  the settings, friends, ledger, locked items, pin warning, summary, vendor or report window open,
 --           anywhere (out of combat): D-pad moves,
---           Cross presses, Circle closes it. Our own window, so no Blizzard
---           panel needs focus; the bindings go as soon as it closes.
+--           Cross presses, Circle closes it, R3 folds it. Our own window, so no Blizzard
+--           panel needs focus; the bindings go as soon as it closes or folds (a folded
+--           window is hidden: its bar is the mouse's, and the D-pad is the game's again).
 --
 -- Blizzard binds unused face buttons to nothing while a window is focused and
 -- re-applies its bindings on its own refreshes, so ours are re-applied when
@@ -35,7 +37,7 @@ PadKey.SETS = {
     mail = { PAD4 = "MailworthyPadTriangle" },
     window = {
         PAD4 = "MailworthyPadTriangle", PAD1 = "MailworthyPadCross", PAD2 = "MailworthyPadCircle",
-        PAD3 = "MailworthyPadSquare",
+        PAD3 = "MailworthyPadSquare", PADRSTICK = "MailworthyPadFold",
         PADDUP = "MailworthyPadUp", PADDDOWN = "MailworthyPadDown",
         PADDLEFT = "MailworthyPadLeft", PADDRIGHT = "MailworthyPadRight",
     },
@@ -43,7 +45,7 @@ PadKey.SETS = {
     merchant = { PAD4 = "MailworthyPadVendor" },
     bank = { PAD4 = "MailworthyPadBank" },
     settings = {
-        PAD1 = "MailworthyPadCross", PAD2 = "MailworthyPadCircle",
+        PAD1 = "MailworthyPadCross", PAD2 = "MailworthyPadCircle", PADRSTICK = "MailworthyPadFold",
         PADDUP = "MailworthyPadUp", PADDDOWN = "MailworthyPadDown",
         PADDLEFT = "MailworthyPadLeft", PADDRIGHT = "MailworthyPadRight",
     },
@@ -52,6 +54,21 @@ PadKey.SETS = {
 local NAVIGATES = { window = true, settings = true }
 -- A key with a switch of its own (/mw feature): bound only while its feature is on.
 PadKey.KEY_FEATURE = { PADLSTICK = "padLock", PADRSTICK = "padPin", PAD3 = "padPick" }
+-- The same key under another switch in another set: R3 moves a pin on in the bags, and folds one of our windows.
+PadKey.SET_KEY_FEATURE = { window = { PADRSTICK = "padFold" }, settings = { PADRSTICK = "padFold" } }
+
+--- The switch a key of a set is bound under, or nil (always bound).
+function PadKey.FeatureFor(set, key)
+    local own = PadKey.SET_KEY_FEATURE[set]
+    return (own and own[key]) or PadKey.KEY_FEATURE[key]
+end
+
+--- Is this key of this set bound (its switch is on; the fold key also needs the windows to fold)?
+function PadKey.KeyOn(set, key)
+    local feature = PadKey.FeatureFor(set, key)
+    if feature and not ns.Features.On(feature) then return false end
+    return feature ~= "padFold" or ns.Features.On("windowFold")
+end
 
 local watcher, active, elapsed = nil, nil, 0
 PadKey.stats = { applies = 0, clears = 0, presses = 0, sets = {} }
@@ -131,9 +148,9 @@ function PadKey.Check()
     if NAVIGATES[active] then ns.Nav.Follow() end
     for key, buttonName in pairs(PadKey.SETS[active]) do
         local expected = "CLICK " .. buttonName .. ":LeftButton"
-        local feature = PadKey.KEY_FEATURE[key]
+        local on = PadKey.KeyOn(active, key)
         local okAction, action = pcall(GetBindingAction, key, true)
-        if feature and not ns.Features.On(feature) then -- luacheck: ignore 542
+        if not on then -- luacheck: ignore 542
             -- this key's switch is off: Blizzard keeps it
         elseif not okAction or action ~= expected then
             local ok, err = pcall(SetOverrideBindingClick, watcher, true, key, buttonName)
@@ -200,6 +217,12 @@ function PadKey.Create()
     end
     padButton("MailworthyPadLock", function() ns.Locks.ToggleSelectedBagSlot() end)
     padButton("MailworthyPadPin", function() ns.Pins.ToggleSelectedBagSlot() end)
+    -- R3 in one of our windows: fold it (pick 4A). Folded, it is hidden: the bindings go at the next tick.
+    padButton("MailworthyPadFold", function()
+        local folded = ns.Widgets.FoldTop("R3")
+        ns.Log.Add("pad", "R3 folded %s", folded and tostring(folded:GetName()) or "nothing")
+        ns.Nav.Follow()
+    end)
     padButton("MailworthyPadVendor", function() ns.Vendor.Toggle("Triangle") end)
     padButton("MailworthyPadBank", function() ns.BankDock.Toggle("Triangle") end)
     -- Hint under the combined bags (a font string: not a frame, not seen by smart navigation).

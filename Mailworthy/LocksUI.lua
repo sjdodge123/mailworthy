@@ -74,6 +74,7 @@ function UI.Create()
     if win then return win.frame end
     win = W.ListWindow({
         name = "MailworthyLocksFrame", width = WIDTH, title = "Locked items", log = "locked items window",
+        summary = function() return string.format("%d locked", #ns.Locks.List()) end, -- folded (Widgets.Fold)
         sub = "Mailworthy never mails these from this character. Unlock one and it follows the normal rule again.",
         rows = UI.ROWS, rowHeight = ROW, top = TOP,
         emptyText = "No locked items on this character.",

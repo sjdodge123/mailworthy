@@ -59,7 +59,8 @@ local function close() if frame then frame:Hide() end end
 function UI.Create()
     if frame then return frame end
     win = W.Shell({ name = "MailworthyPinWarningFrame", width = WIDTH, height = 250,
-        title = "Pinned, but your profession uses it", log = "pin warning window" })
+        title = "Pinned, but your profession uses it", log = "pin warning window",
+        fold = false }) -- it asks a question and goes away: nothing to fold (pick 5A)
     frame = win.frame
     text = W.Label(frame, "GameFontHighlight")
     text:SetPoint("TOPLEFT", 28, -48)
