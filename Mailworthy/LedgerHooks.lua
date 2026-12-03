@@ -123,10 +123,12 @@ local chat = {}         -- sender -> { items, total, unpriced } waiting for the 
 local function header(i)
     local _, _, sender, subject, cash, cod, daysLeft, _, _, wasReturned, _, canReply, isGM = call(GetInboxHeaderInfo, i)
     if sender == nil then return nil end
-    local invoice = call(rawget(_G, "GetInboxInvoiceInfo"), i)
+    -- The invoice's type, item and count: Auctions.lua counts a sale by them (the ledger only needs "is one").
+    local invoice, invoiceItem, _, _, _, _, _, _, _, _, invoiceCount = call(rawget(_G, "GetInboxInvoiceInfo"), i)
     return { sender = clean(sender) or tostring(sender), subject = subject, money = tonumber(cash) or 0,
         cod = tonumber(cod) or 0, returned = wasReturned == true,
         system = canReply == false or isGM == true or invoice ~= nil,
+        invoice = invoice, invoiceItem = invoiceItem, invoiceCount = tonumber(invoiceCount),
         expires = math.floor((now() + (tonumber(daysLeft) or 0) * 86400) / 60) }
 end
 
@@ -171,6 +173,12 @@ end
 
 local function commit(take)
     local h = take.h
+    -- An auction's outcome (a sale's money, an expired auction's item): Auctions.lua counts it, once, here.
+    if ns.Auctions then
+        local ok, err = pcall(ns.Auctions.Took, h, take)
+        if not ok then ns.Log.Add("auctions", "take error: %s", tostring(err)) end
+    end
+    if not Ledger.On() then return end -- the hooks are in for the auction history alone
     local items = {}
     if take.item then
         local link, count = take.item.link or ("item:" .. take.item.itemID), take.item.count
@@ -248,7 +256,9 @@ function Ledger.Pending() return #pendingTakes, pendingSend ~= nil end
 
 local hooked = false
 function Ledger.Install()
-    if hooked or not Ledger.On() or type(hooksecurefunc) ~= "function" then return end
+    -- The take hooks serve the auction history too (Auctions.lua), with the ledger switched off.
+    local wanted = Ledger.On() or (ns.Auctions and ns.Auctions.On())
+    if hooked or not wanted or type(hooksecurefunc) ~= "function" then return end
     hooked = true
     for fn, hook in pairs({
         SendMail = function(to, subject) pcall(onSendMail, to, subject) end,
@@ -268,8 +278,7 @@ function Ledger.Install()
 end
 
 ns.On("PLAYER_LOGIN", function()
-    if not Ledger.On() then return end
-    Ledger.Prune()
+    if Ledger.On() then Ledger.Prune() end
     Ledger.Install()
 end)
 for _, event in ipairs({ "MAIL_SEND_INFO_UPDATE", "SEND_MAIL_MONEY_CHANGED", "SEND_MAIL_COD_CHANGED" }) do

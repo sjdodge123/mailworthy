@@ -309,6 +309,10 @@ local function tagText(verdict, item, settings)
     -- ... and its sale rate decided how much of the deposit to count: said after the verdict's sentence.
     local sells = r.saleRate and string.format(" TradeSkillMaster: about %d%% of postings sell.",
         math.max(1, math.floor(r.saleRate * 100 + 0.5))) or ""
+    -- This account's own auctions of it (Auctions.lua; operator, 2026-12-03: "Your auctions: 0 sold, 3
+    -- expired (30 days)."), on every auction-house sentence, counted in the verdict or not yet.
+    local mine = ns.Auctions.Text(item.auctions)
+    if mine ~= "" then sells = sells .. " " .. mine end
     local unpin = " " .. ns.Pins.PressText() .. " it again to unpin."
     if verdict == "ah" and r.longShot then
         -- Both prices and both outcomes (operator, 2026-11-30: the V tag's line named only the median,

@@ -619,6 +619,8 @@ _G.ITEM_CLASSES_ALLOWED = "Classes: %s"
 _G.ITEM_CONJURED = "Conjured Item"
 _G.ITEM_SPELL_KNOWN = "Already known"
 _G.LOCKED = "Locked"
+-- The subject of an expired auction's mail (Auctions.lua reads it by name; not in Blizzard's UI source).
+_G.AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
 _G.ITEM_MIN_SKILL = "Requires %s (%d)"
 _G.C_TooltipInfo = {
     GetItemByID = function(id)
