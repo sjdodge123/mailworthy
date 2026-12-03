@@ -7,6 +7,7 @@ local _, ns = ...
 
 local UI = ns.MailWindow
 local S = UI.shared
+local W = ns.Widgets
 
 --- True while the Inbox tab is what shows, where nothing can be sent. Read from what the
 --- player sees (IsVisible), not from which tab the window was opened on: v0.17.1 to v0.20.1
@@ -74,7 +75,8 @@ function UI.AutoOpen()
     if visible and not sendWasVisible and ns.Features.On("autoOpen") and not ns.Mailer.Busy()
         and bankAltWindow and not (S.frame and S.frame:IsVisible()) then
         ns.Log.Add("ui", "Send Mail tab shown: window opened")
-        UI.Show("send")
+        -- Left folded before: its bar comes up instead (pick 3A); one still folded from the other tab keeps its pages.
+        UI.Show("send", W.Folded(S.frame), true)
         opened = true
     end
     sendWasVisible = visible

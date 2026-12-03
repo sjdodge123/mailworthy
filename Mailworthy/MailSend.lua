@@ -111,6 +111,8 @@ end
 
 function UI.Send()
     if not S.result or UI.OnInbox() or ns.Mailer.Busy() then return end
+    -- Folded (Widgets.Fold): the list isn't on screen, so nothing is sent, whatever pressed Send.
+    if W.Folded(S.frame) then return end
     ns.lastCommand = "Mailworthy Send"
     local shown, alt, stayed = S.result.mail, S.shownAlt, S.result.keep
     UI.Refresh() -- the freshest scan, so the mail list is what's in the bags now

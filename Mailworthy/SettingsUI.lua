@@ -65,6 +65,8 @@ function UI.VersionLine() return versionLine and versionLine:GetText() end
 function UI.View() return view end
 --- The settings' tab: "mailing" or "more" (Bags and more).
 function UI.Tab() return tab end
+-- A folded Settings window's line (Widgets.Fold): the tab it is on.
+UI.FOLD = { mailing = "Mailing", more = "Bags and more", pick = "choosing your bank alt" }
 --- The buttons each view shows (Widgets.Views: "mailing", "more", "pick"), for specs.
 function UI.Views() return views end
 
@@ -457,7 +459,7 @@ end
 function UI.Create()
     if frame then return frame end
     win = W.Shell({ name = "MailworthySettingsFrame", width = WIDTH, height = 400, title = "Mailworthy settings",
-        refresh = function() UI.Refresh() end })
+        refresh = function() UI.Refresh() end, summary = function() return UI.FOLD[tab] end })
     frame = win.frame
     views = W.Views({ mailing = {}, more = {}, pick = {} })
     createTabs()

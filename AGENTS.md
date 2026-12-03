@@ -226,6 +226,13 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
   goes); a toggle that is on is lit green (`Widgets.SetToggled`); a destructive press is a
   `Widgets.ConfirmButton`; an explanation is a `Widgets.Tip` (shown for the mouse and for the
   controller's highlight). Don't add a second way; extend the helper.
+- **Every window folds** (`Widgets.Fold`, built into `Widgets.Window`; operator, 2026-12-03: "all As"
+  on `media/collapsible-windows-prototype.html`): a `-` left of the X, a bar with the title and one
+  line in its place, `+` to open it as it was; R3 with a controller, and a folded window lets go of
+  the controller. A new window gets it by being a `Shell` or `ListWindow`: give it a `summary`; only a
+  window that asks a question and goes away passes `fold = false`. A folded window is hidden: nothing
+  is ever sent, sold or deposited from it, and it can't be folded while its run is going. Only a
+  window that opens by itself remembers a fold.
 - **One name for each thing**, the same on the bag tag, the row's chip, the switch, the tooltip, the
   settings and in chat. Before naming something, look for the name it already has.
 - **A common action gets a button of its own on the screen where it is needed** (the mail window's
@@ -249,7 +256,7 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
 `spec/critical_path_spec.lua` is the shipping gate: a mailbox visit with a realistic
 bag, by mouse and by controller, with and without Auctionator, with a binding, with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
-left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
+left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
 leaves it for the next), with a hunter's
 ammo, with a guild
 template (on and off), with Return to sender (on a main and on the bank alt), with the 5s

@@ -43,6 +43,8 @@ ns.Features = { DEFAULTS = {
     -- BankDock.lua + BagAddons.BankView: a bag addon's own bank window counts as the bank window on screen
     bagAddonBank = true,
     bagsButton = true, -- MailSend.lua: the mail window's Bags button (the game's ToggleAllBags; mouse and keyboard)
+    -- Widgets.Fold: the "-" in every window's title bar and its folded bar; R3 folds with a controller (PadKey)
+    windowFold = true, padFold = true,
     minimapButton = true, bankAltTags = true, tooltipLines = true, comms = true, staleNudge = true, crafterOffer = true,
     tiers = true, tierCheck = true, guildTemplate = true, ledger = true, questNeeds = true, autoOpen = true,
     returnToSender = true, bankAltMail = true, peerMark = true, versionNotice = true, tripNudge = true,

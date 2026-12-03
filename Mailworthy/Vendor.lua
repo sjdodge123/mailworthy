@@ -310,6 +310,12 @@ function Vendor.AllText(stacks, total, busy, atMerchant)
     return string.format("Vendor all (%d) for %s", stacks, money(total))
 end
 
+--- Pure: a folded dock's line: "3 stacks · 3s 63c".
+function Vendor.FoldLine(stacks, total)
+    if (stacks or 0) == 0 then return "nothing to sell" end
+    return string.format("%d stack%s · %s", stacks, stacks == 1 and "" or "s", money(total))
+end
+
 --- Pure: Vendor all's question before a run that would push stacks out of the Buyback tab.
 function Vendor.ConfirmText(stacks)
     return string.format("Sell %d? Buyback keeps the last %d", stacks, Vendor.BUYBACK)
@@ -319,6 +325,13 @@ local function stackCount(items)
     local n = 0
     for _, item in ipairs(items) do n = n + #(item.slots or {}) end
     return n
+end
+
+--- A folded dock's line, from the bags as they are now.
+function Vendor.FoldText()
+    if selling then return "selling" end
+    local items = Vendor.Items().sell
+    return Vendor.FoldLine(stackCount(items), Vendor.Total(items))
 end
 
 -- A row's Sell | Keep: one of its two segments pressed. Keep locks the item (Locks: saved, never mailed or
@@ -394,8 +407,11 @@ end
 
 function Vendor.Create()
     if frame then return frame end
+    -- Folded (Widgets.Fold): "Mailworthy: vendor · 3 stacks · 3s 63c". It opens by itself, so a fold is
+    -- remembered (pick 3A); no fold while Vendor all is selling.
     win = W.Shell({ name = "MailworthyVendorFrame", width = WIDTH, height = 200, title = "Mailworthy: vendor",
-        log = "vendor dock",
+        log = "vendor dock", summary = Vendor.FoldText, busy = Vendor.Busy, remember = true,
+        refresh = function() Vendor.Refresh() end,
         sub = "What your bags hold that is tagged V: a vendor pays more than the auction house or disenchanting"
             .. " would bring. Flip a row to Keep to lock it." })
     frame = win.frame
@@ -608,11 +624,18 @@ function Vendor.RowFor(itemID, side)
     return nil
 end
 
-local function show(source)
+-- `auto`: it opened by itself. Left folded before (pick 3A: Widgets.FoldRemembered), its bar comes up
+-- instead, docked where the window would be.
+local function show(source, auto)
     wanted = false
     status = nil
     pager.page = 1
     local side = docker.Place(Vendor.Host())
+    if auto and W.FoldRemembered(frame) then
+        W.ShowFolded(frame)
+        Vendor.Refresh()
+        return
+    end
     frame:Show()
     frame:Raise()
     Vendor.Refresh()
@@ -625,6 +648,7 @@ function Vendor.Toggle(source)
     ns.lastCommand = tostring(source)
     if not frame then Vendor.Create() end
     wanted = false -- the player's own press decides from here on
+    if W.Unfold(frame, source) then return end -- folded: the button, or Triangle, opens it as it was
     if frame:IsShown() then
         frame:Hide()
         return
@@ -661,7 +685,7 @@ ns.On("MERCHANT_SHOW", function()
     -- there. With the merchant window not up yet the dock waits for it, so it opens docked and never jumps
     -- there from the middle of the screen.
     if ns.Features.On("vendorDock") and not frame:IsShown() and #Vendor.Items().sell > 0 then
-        if Vendor.Host() then show("the merchant opening") else wanted = true end
+        if Vendor.Host() then show("the merchant opening", true) else wanted = true end
     end
     Vendor.Refresh()
     -- The merchant window comes up after this event: look again on the next frame and a moment later. With
@@ -670,7 +694,7 @@ ns.On("MERCHANT_SHOW", function()
     local function again(last)
         if not open or visit ~= visits then return end
         if wanted and not frame:IsShown() and (last or Vendor.Host()) then
-            show("the merchant opening")
+            show("the merchant opening", true)
         elseif follow() then
             Vendor.Refresh()
         end
@@ -685,7 +709,7 @@ ns.On("MERCHANT_CLOSED", function()
     runs = runs + 1 -- a run in progress is over, whatever opens next
     kept = {}
     if not selling then listed = { sell = {}, kept = {} } end
-    if frame and frame:IsShown() and not selling then frame:Hide() end
+    if frame and not selling then W.Close(frame) end -- the window, or its folded bar
     Vendor.Refresh()
 end)
 ns.On("BAG_UPDATE_DELAYED", function()

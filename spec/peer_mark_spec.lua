@@ -195,7 +195,7 @@ describe("Mailworthy mark", function()
             knowCharacter(BANK)
             ns.MailButton.GamepadUI = function() return true end
             _G.MailworthyMailButton:Click()
-            assert.equal(ns.Comms.MARK_KEY .. "\n" .. ns.Widgets.Legend(), ns.MailWindow.Footer())
+            assert.equal(ns.Comms.MARK_KEY .. "\n" .. ns.Widgets.Legend(nil, true), ns.MailWindow.Footer())
         end)
     end)
 
