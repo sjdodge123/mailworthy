@@ -667,10 +667,11 @@ end
 function Vendor.ReportLines()
     local merchant = rawget(_G, "MerchantFrame")
     local isFrame = type(merchant) == "table" and type(merchant.IsShown) == "function"
-    return { string.format("vendor dock: MerchantFrame %s, open %s, last placed %s, button %s",
+    return { string.format("vendor dock: MerchantFrame %s, open %s, last placed %s, button %s, opens by itself %s",
         not isFrame and "no" or (Vendor.Host() and "on screen")
             or (merchant:IsShown() == true and "shown, out of sight") or "hidden",
-        tostring(open), docker and docker.Side() or "never", button and "yes" or "no") }
+        tostring(open), docker and docker.Side() or "never", button and "yes" or "no",
+        ns.Config.Opens("vendor") and "on" or "off (Quick setup)") }
 end
 
 ns.On("PLAYER_LOGIN", function()
@@ -691,7 +692,8 @@ ns.On("MERCHANT_SHOW", function()
     -- Beside the merchant when there is something to list (pick 1A, switch vendorDock); the button is always
     -- there. With the merchant window not up yet the dock waits for it, so it opens docked and never jumps
     -- there from the middle of the screen.
-    if ns.Features.On("vendorDock") and not frame:IsShown() and #Vendor.Items().sell > 0 then
+    -- Unless Quick setup switched that off (Config.Opens; operator, 2026-12-03): then only a press opens it.
+    if ns.Features.On("vendorDock") and ns.Config.Opens("vendor") and not frame:IsShown() and #Vendor.Items().sell > 0 then
         if Vendor.Host() then show("the merchant opening", true) else wanted = true end
     end
     Vendor.Refresh()
@@ -700,6 +702,9 @@ ns.On("MERCHANT_SHOW", function()
     local visit = visits
     local function again(last)
         if not open or visit ~= visits then return end
+        -- Switched off in Quick setup while it waited for the merchant window: it no longer opens by itself
+        -- (Codex review, 2026-12-03: the wait opened it all the same).
+        if wanted and not ns.Config.Opens("vendor") then wanted = false end
         if wanted and not frame:IsShown() and (last or Vendor.Host()) then
             show("the merchant opening", true)
         elseif follow() then

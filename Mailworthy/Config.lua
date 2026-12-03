@@ -141,8 +141,11 @@ ns.On("PLAYER_LOGIN", function() Config.FirstSeen() end)
 -- Saved switches outside the decision rule. glowEverywhere: the locked-item glow
 -- in the bags away from the mailbox too (off: only while a mailbox is open).
 -- tooltips: how much Mailworthy adds to item tooltips, Config.Tooltips (not a boolean).
+-- vendorClosed / bankClosed: the vendor window and the bank window no longer open by themselves when a
+-- merchant or the bank opens (Quick setup, step 4; operator, 2026-12-03: "make the vendor and bank sell
+-- windows optional parts of the setup page, on by default"). Their buttons and Triangle still open them.
 Config.FLAGS = { minimapHidden = true, tagsEverywhere = true, glowEverywhere = true, hidePinWarning = true,
-    tooltips = true, hideSuggestions = true, hideNeeds = true }
+    tooltips = true, hideSuggestions = true, hideNeeds = true, vendorClosed = true, bankClosed = true }
 
 -- Item tooltips (a CurseForge request, 2026-11-14: "make the item tooltip text either reduced or
 -- hidden"): "full" (the verdict, its numbers, why it was mailed), "short" (one line: the tag, plus
@@ -185,6 +188,24 @@ function Config.MinimapShown() return db().settings.minimapHidden ~= true end
 
 --- A saved switch from Config.FLAGS (false until set).
 function Config.Flag(key) return db().settings[key] == true end
+
+--- Does the vendor window (`which` "vendor") or the bank window ("bank") open by itself when its merchant
+--- or bank opens? On until switched off in Quick setup (operator, 2026-12-03: "on by default"; of two
+--- meanings of off, "Doesn't open by itself": the button under the merchant or bank window and Triangle
+--- still open it). The feature switches vendorDock / bankDock are checked beside it.
+Config.OPENS = { vendor = "vendorClosed", bank = "bankClosed" }
+function Config.Opens(which)
+    local key = Config.OPENS[which]
+    return key ~= nil and not Config.Flag(key)
+end
+
+--- Switch it (Quick setup's two buttons). Returns the new state.
+function Config.SetOpens(which, on)
+    local key = Config.OPENS[which]
+    if not key then return nil end
+    Config.Set(key, on ~= true)
+    return Config.Opens(which)
+end
 
 --- How much Mailworthy adds to item tooltips: "full" (the default), "short" or "off".
 function Config.Tooltips()

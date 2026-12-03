@@ -846,6 +846,14 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   oldest waiting item take (it was counted as taken when the mailbox closed, in the ledger too). Nothing is counted or read on a client without
   the subject string (not in Forever's source: README "Beta unknowns"). Numbers and what they rest on:
   ALGORITHM-RESEARCH 9. Switch: `auctionHistory`. Not seen in game.
+- **The vendor window and the bank window are optional, in Quick setup** (2026-12-03; operator: "make
+  the vendor and bank sell windows optional parts of the setup page, on by default"; picks: off =
+  "Doesn't open by itself", "Step 4, Controls", "Open at a merchant: on / Open at the bank: on").
+  Two buttons under Pins on the Controls step (`MailworthySetupVendor`, `MailworthySetupBank`) save
+  `settings.vendorClosed` / `bankClosed` for the account (`Config.Opens`, `SetOpens`); `Vendor`'s
+  `MERCHANT_SHOW` and `BankDock`'s `BANKFRAME_OPENED` check it beside their feature switch. Off, the
+  button under the merchant or bank window, Triangle and `/mw vendor` / `/mw bank` still open the
+  window. Not in Settings and not on the summary page (neither was picked). Not seen in game.
 
 ## 7. State right now
 

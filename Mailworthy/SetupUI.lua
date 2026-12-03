@@ -40,6 +40,7 @@ local choiceRows, altPager, hereButton, noneButton = {}, nil, nil, nil
 local professionRows, professionNone, gatherButton = {}, nil, nil
 local bindingsLine, suggestionRows, guildLine, guildToggle, addButton = nil, {}, nil, nil, nil
 local controlsText, pinButton = nil, nil
+local opensButtons = {}
 local summaryText
 -- The bindings made in this window since it opened (key -> true): only those does its Bound button take
 -- back in one press. One made elsewhere (its own cap, scope or Gear switch) is Mail routing's to change
@@ -412,6 +413,28 @@ function UI.ControlsText(pad)
     return table.concat(lines, "\n")
 end
 
+-- The vendor window and the bank window, optional (operator, 2026-12-03: "make the vendor and bank sell
+-- windows optional parts of the setup page, on by default"; picks: off = "Doesn't open by itself", on
+-- "Step 4, Controls", worded "Open at a merchant: on / Open at the bank: on"). Config.Opens holds it.
+UI.OPENS = {
+    { key = "vendor", name = "MailworthySetupVendor", label = "Open at a merchant",
+        tip = "On: the Mailworthy: vendor window opens beside a merchant when you have items tagged V."
+            .. " Off: it stays closed until you press \"Mailworthy: sell V\" under the merchant window%s." },
+    { key = "bank", name = "MailworthySetupBank", label = "Open at the bank",
+        tip = "On: the Mailworthy: bank window opens beside the bank when you have items to bank here."
+            .. " Off: it stays closed until you press \"Mailworthy: bank\" under the bank window%s." },
+}
+
+--- Pure: a switch's label, "Open at a merchant: on".
+function UI.OpensText(o, on)
+    return o.label .. ": " .. (on and "on" or "off")
+end
+
+--- Pure: its explanation; with a controller (`pad`), Triangle is named beside the button.
+function UI.OpensTip(o, pad)
+    return string.format(o.tip, pad and (" or " .. ns.Gamepad.Glyph(ns.Gamepad.FACE_TOP)) or "")
+end
+
 local function createControls()
     controlsText = views.Add("controls", W.Label(frame, "GameFontHighlightSmall"))
     controlsText:SetWidth(WIDTH - 56)
@@ -420,6 +443,15 @@ local function createControls()
         if ns.Pins.SetMode(ns.Pins.Mode() == ns.Pins.HERE and ns.Pins.BANK or ns.Pins.HERE, "setup") then changed() end
     end, "MailworthySetupPins"))
     W.Tip(pinButton, nil, function() return ns.SettingsUI.PinTip() end)
+    for i, o in ipairs(UI.OPENS) do
+        -- As wide as its label needs (AGENTS "Windows and labels"); the second is placed from the first's width.
+        local b = views.Add("controls", W.AutoGrow(W.Button(frame, "", 170, function()
+            ns.Config.SetOpens(o.key, not ns.Config.Opens(o.key))
+            changed()
+        end, o.name)))
+        W.Tip(b, nil, function() return UI.OpensTip(o, ns.MailButton.GamepadUI()) end)
+        opensButtons[i] = b
+    end
 end
 
 local function fillControls(y)
@@ -429,6 +461,18 @@ local function fillControls(y)
     pinButton:SetText(ns.SettingsUI.PinText())
     W.SetToggled(pinButton, ns.Pins.Mode() == ns.Pins.HERE)
     at(pinButton, 24, y)
+    y = y - ROW
+    local x = 24
+    for i, o in ipairs(UI.OPENS) do
+        local b, on = opensButtons[i], ns.Config.Opens(o.key)
+        b:SetText(UI.OpensText(o, on))
+        W.SetToggled(b, on)
+        local width = W.WidthOf(b, 170)
+        -- A font wide enough to push the second one past the window's edge: it goes under the first.
+        if x > 24 and x + width > WIDTH - 24 then x, y = 24, y - ROW end
+        at(b, x, y)
+        x = x + width + 8
+    end
     return y - ROW
 end
 

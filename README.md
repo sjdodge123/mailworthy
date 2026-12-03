@@ -131,7 +131,8 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   character's bags and the bank get no tags (the bank's locked items still glow).
   `/mw feature baganatorTags off` (or `bagnonTags`, `arkInventoryTags`, `betterBagsTags`) turns one off.
 - **Sell the V items at a vendor (the vendor dock):** at a merchant with something tagged **V**,
-  Mailworthy's vendor dock opens beside the merchant window (`/mw feature vendorDock off` stops
+  Mailworthy's vendor dock opens beside the merchant window (Quick setup > 4 Controls > **Open at a
+  merchant: off**, or `/mw feature vendorDock off`, stops
   that; the **Mailworthy: sell V (N)** button under the merchant window, `/mw vendor` and Triangle
   on a controller while the merchant window has the focus still open it). It lists the items the
   bag tags call **V**, each with what the vendor pays and why it is V. **Vendor all** sells that
@@ -166,7 +167,9 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   leveling on this character (a **Here / Alt / Off** switch per profession, with one you barely
   trained pointed out); your other characters' professions to bind in one press, your guild's rules
   on or off, and **Add a binding...**; and the handful of presses worth knowing, for the mouse or
-  the controller. Every press saves at once; the last page says what is now set. The first time
+  the controller, with two switches under them, **Open at a merchant: on** and **Open at the bank: on**
+  (off: the vendor window or the bank window no longer opens by itself; its button under the merchant
+  or bank window, and Triangle on a controller, still open it). Every press saves at once; the last page says what is now set. The first time
   the window opens with nothing set up, one line points at it (**Not now** ends that).
 - **At your bank:** a Mailworthy window opens beside the bank when your bags hold something tagged
   **BH** (bank it here: your professions' materials, your bank-here pins, and on a bank alt what
@@ -177,10 +180,11 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   just that item. It stops when the bank closes, at combat and when the bank is full, and says
   what is still in your bags. A locked item is never listed. The **Mailworthy: bank** button
   under the bank window opens and closes it (`/mw bank`; Triangle on a controller while the bank
-  has the focus). `/mw feature bankDock off` stops it opening by itself. With **Baganator**,
+  has the focus). Quick setup > 4 Controls > **Open at the bank: off** (or `/mw feature bankDock off`)
+  stops it opening by itself. With **Baganator**,
   **Bagnon**, **ArkInventory** or **BetterBags** showing the bank, the window sits beside their
   bank window and the button under it (`/mw feature bagAddonBank off` for the game's own bank
-  window only); Triangle stays theirs there, and the window opens by itself. The window is
+  window only); Triangle stays theirs there, and the window opens by itself (while **Open at the bank** is on). The window is
   docked to the bank window: on its right, or on its left when the right has no room, and it
   moves with it.
 - **Vendor pins:** Ctrl+Alt+click (R3) a pinned item again and it becomes a vendor pin: it stays
@@ -469,6 +473,7 @@ each in-game round are in [docs/DISCOVERY-SESSION-2.md](docs/DISCOVERY-SESSION-2
 
 | API / behaviour | What to check | Status |
 |---|---|---|
+| Quick setup's two switches (2026-12-03): **Open at a merchant** and **Open at the bank** on step 4, side by side under the Pins button (the second goes under the first when a wide font would push it past the window's edge). Only the specs have drawn them | `/mw setup` > 4 Controls: both read "on" and are lit green; switch one off, open a merchant with V items (or the bank with BH items): the Mailworthy window stays closed, its button under the merchant / bank window still opens it; with a controller the D-pad reaches both buttons and the highlight shows their explanation; `/mw report`: "vendor dock: ... opens by itself off (Quick setup)" | **not seen in game** (specs only) |
 | This account's own auctions (`Auctions.lua`, 2026-12-03): a sale is counted when the money of a mail with a `seller` invoice is taken (`GetInboxInvoiceInfo`, read in Forever's `MailFrame.lua`), an expiry when the item of a system mail whose subject matches the global string `AUCTION_EXPIRED_MAIL_SUBJECT` ("Auction expired: %s") is taken. **That string is not in Forever's UI source** (it has no global strings); it is read with `rawget` and without it nothing is counted or used. Also assumed, not measured: the auction house's mail can't be replied to (`canReply` false, as the mail ledger already assumes for system mail); the item name in a sale invoice, in `GetInboxItem` and in the bag item's link are the same text (gear "of the Monkey" included); taking mail with a mail addon's Open All goes through `TakeInboxMoney` / `TakeInboxItem` / `AutoLootMailItem` | on the bank alt, let an auction expire and one sell, take both mails, then `/mw report`: "auction history: on; expiry subject "Auction expired: %s"; N item(s), 1 sold, 1 expired in 30 days" (**"expiry subject NOT FOUND" means Forever has no such string: nothing is tracked**); after three expiries of one item its bag tag turns **V**, the tooltip ends "Your auctions: 0 sold, 3 expired (30 days)." and `/mw scan` shows "your auctions: 0 sold, 3 expired in 30 days (20% to sell ...)" | **not seen in game** (specs only) |
 | The first mail note (`FirstMail.lua`, 2026-12-01): the first mail a Mailworthy run sends a player who isn't one of this account's characters (or the bank alt) carries a body, "This postage was automatically delivered via Mailworthy." and "Mailworthy addon available on CurseForge.", through `SendMail(to, subject, body)`, the game's own third argument (Forever's `MailFrame.lua` Send button passes the body box's text there). Assumed, not measured: the body arrives with its line break and leaves a letter to take or delete after the items, as any mail with text does | send a binding's mail to a friend who has never had one: they get the items and the note, and a second Mailworthy mail to them has no text; a mail to your bank alt never has text; `/mw report`: "first mail note: on; players mailed (every realm): N"; `/mw feature firstMailNote off` + `/reload`: no text at all | **not seen in game** (specs only) |
 | Square on a mailbox row (UX pass U4, 2026-11-15): `PAD3` bound with `SetOverrideBindingClick` on our own frame in PadKey's "window" set, like Cross and Circle; assumed free while the Mailworthy window drives the controller | with a controller at the mailbox and a binding that takes an item: the D-pad stops once per row (not on its pick button); Square on the row moves its pick (Me / Friend / Guild; a bank-here row: Here / Alt / ...) and the chip follows; with nothing to pick, Square does nothing; after closing the window Square is Blizzard's again; `/mw feature padPick off` + `/reload` gives Square back and makes the pick button a D-pad stop | open (2026-11-15) |

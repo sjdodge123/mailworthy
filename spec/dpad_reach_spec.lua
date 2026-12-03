@@ -548,7 +548,30 @@ describe("D-pad reach in every view", function()
         _G.MailworthySetupNext:Click()
         tick()
         assert.is_true(_G.MailworthySetupPins:IsVisible())
-        assertNavigable("setup, controls", 7)
+        assert.is_true(_G.MailworthySetupVendor:IsVisible() and _G.MailworthySetupBank:IsVisible())
+        assertNavigable("setup, controls", 9)
+        local _, _, _, vendorX, vendorY = _G.MailworthySetupVendor:GetPoint()
+        local _, _, _, bankX, bankY = _G.MailworthySetupBank:GetPoint()
+        assert.is_true(bankY == vendorY and bankX > vendorX, "side by side at the default font")
+        -- A font wide enough that the second switch would pass the window's edge: it goes under the first,
+        -- Back and Next under both, every button still reachable (Codex review, 2026-12-03: not covered).
+        local widthOf = ns.Widgets.WidthOf
+        ns.Widgets.WidthOf = function(b, default)
+            if b == _G.MailworthySetupVendor or b == _G.MailworthySetupBank then
+                b:SetWidth(300)
+                return 300
+            end
+            return widthOf(b, default)
+        end
+        ns.SetupUI.Refresh()
+        ns.Widgets.WidthOf = widthOf
+        _, _, _, vendorX, vendorY = _G.MailworthySetupVendor:GetPoint()
+        _, _, _, bankX, bankY = _G.MailworthySetupBank:GetPoint()
+        assert.is_true(bankX == vendorX and bankY < vendorY, "wrapped: the second under the first")
+        local _, _, _, _, nextY = _G.MailworthySetupNext:GetPoint()
+        assert.is_true(nextY < bankY - 22, "Next sits under the wrapped row")
+        assertNavigable("setup, controls, wrapped", 9)
+        ns.SetupUI.Refresh()
         _G.MailworthySetupNext:Click()
         tick()
         assert.equal("done", ns.SetupUI.Step())
