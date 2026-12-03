@@ -188,6 +188,51 @@ describe("a Potions binding", function()
         WowStub.state.bags[0][2].isBound = false
         WowStub.state.bags[0][2].isLocked = true
         assert.equal("in use", find(ns.Bags.Evaluate().keep, MANA).result.reason)
+        WowStub.state.bags[0][2].isLocked = false
+        assert.equal(BOB, to(MANA), "back to the binding once the game lets go of it")
+        WowStub.state.quests = { { title = "Thirsty Work", objectives = { { text = "Mana Potion: 2/2", type = "item" } } } }
+        ns.Fire("QUEST_LOG_UPDATE")
+        local quest = find(ns.Bags.Evaluate().keep, MANA)
+        assert.equal("a quest needs it", quest.result.reason)
+        assert.same({}, quest.choices or {})
+    end)
+
+    it("a record is a Potions binding only with `potions = true` and no profession or class (Codex review)", function()
+        local list = ns.Util.Store(MailworthyDB, "routes", (ns.Util.RealmKey()))
+        -- an Alchemy binding with a stray field: still Alchemy's, and takes no potion
+        list[#list + 1] = { to = BOB, profession = 171, potions = "yes", cap = 1000, at = 1 }
+        list[#list + 1] = { to = "Ann Other", profession = 171, potions = true, cap = 1000, at = 1 }
+        list[#list + 1] = { to = "Mage Friend", class = "MAGE", potions = true, cap = 1000, at = 1 }
+        for _, r in ipairs(ns.Routes.List()) do
+            assert.is_false(ns.Routes.IsPotions(r), r.key)
+            assert.are_not.equal("Potions", ns.Routes.What(r))
+        end
+        assert.same({ "171|bob surname", "171|ann other", "class:MAGE|mage friend" },
+            { ns.Routes.List()[1].key, ns.Routes.List()[2].key, ns.Routes.List()[3].key })
+        local result = ns.Bags.Evaluate()
+        assert.is_nil(find(result.mail, GREATER_MANA).result.to, "no potion goes on a malformed record")
+        assert.is_nil(find(result.mail, LESSER_HEALING).result.to)
+        assert.equal(BOB, find(result.mail, HERB).result.to, "the Alchemy binding still takes its herb")
+        assert.is_false(ns.Routes.IsPotions(nil))
+        assert.is_false(ns.Routes.IsPotions({ to = BOB, potions = 1 }))
+        assert.is_true(ns.Routes.IsPotions({ to = BOB, potions = true }))
+    end)
+
+    it("two Potions bindings, one naming this character: the bindings' usual order decides (Codex review)", function()
+        -- for all my characters: potions to this one; made first, it applies here: they stay
+        assert(ns.Routes.Add(ns.PlayerName(), ns.Routes.POTIONS))
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS, { class = "PALADIN" }))
+        local kept = find(ns.Bags.Evaluate().keep, GREATER_MANA)
+        assert.equal("Potions are for this character", kept.result.reason)
+        assert.same({}, kept.choices or {}, "and no pick sends them to Bob")
+        ns.Routes.Pick(GM_LINK, "potions|bob surname")
+        assert.is_nil(find(ns.Bags.Evaluate().mail, GREATER_MANA), "a stale pick neither")
+        ns.Routes.ClearPicks()
+        -- this character's own binding comes first, as for any binding: Bob's, set to This character
+        assert.is_true(ns.Routes.SetScope("potions|bob surname", "character"))
+        local sent = find(ns.Bags.Evaluate().mail, GREATER_MANA).result
+        assert.equal(BOB, sent.to, "this character's own binding wins, and Bob is who the preview shows")
+        assert.equal("potions|bob surname", sent.key)
     end)
 
     it("nothing keeps a potion for this character but the lock; the row's Me puts one back on its own rule (3A)", function()
@@ -325,5 +370,25 @@ describe("a Potions binding", function()
         assert.truthy(table.concat(WowStub.printed, "\n"):find(
             "Potions now stay with you: your other characters mail them here", 1, true))
         assert.equal("", ns.RoutesUI.PotionsNote(ns.Routes.Get(ns.Routes.Key(333, BOB)) or {}))
+    end)
+
+    it("a hint that wraps onto a third line pushes Back and Done down, never under it (Codex review)", function()
+        WowStub.state.guild = { clubId = 3, members = {
+            { name = BOB, level = 30, online = true, classID = 1, professions = { 333 } } } }
+        ns.RoutesUI.Show()
+        _G.MailworthyFriendsAdd:Click()
+        _G.MailworthyFriendsPick2:Click()
+        _G.MailworthyFriendsProfession2:Click() -- Potions, to a warrior: the longest hint
+        local hint = ns.RoutesUI.HintLabel()
+        assert.truthy(hint:GetText():find("a warrior has no mana", 1, true))
+        local before = _G.MailworthyFriendsDone.point[5]
+        rawset(hint, "GetStringHeight", function() return 30 end) -- two lines: as it was
+        ns.RoutesUI.Refresh()
+        assert.equal(before, _G.MailworthyFriendsDone.point[5])
+        rawset(hint, "GetStringHeight", function() return 48 end) -- three lines in a wide font
+        ns.RoutesUI.Refresh()
+        assert.equal(before - 18, _G.MailworthyFriendsDone.point[5], "Done sits under the hint as drawn")
+        assert.is_true(hint.point[5] - 48 >= _G.MailworthyFriendsDone.point[5] + 8, "a gap between them")
+        rawset(hint, "GetStringHeight", nil)
     end)
 end)

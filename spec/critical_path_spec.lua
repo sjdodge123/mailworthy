@@ -1033,6 +1033,9 @@ describe("critical path: mailing", function()
         local shown = {} -- every recipient is on a "To:" line before Send (AGENTS.md Safety)
         for _, to in ipairs(ns.MailWindow.Result().totals.recipients) do shown[to == "" and BANK_ALT or to] = true end
         assert.same({ [BANK_ALT] = true, [BOB] = true }, shown)
+        local lines = table.concat(ns.MailWindow.Texts().to, "\n") -- the lines as the window drew them
+        assert.truthy(lines:find("Bob", 1, true), "Bob has no To: line: " .. lines)
+        assert.truthy(lines:find("Potions", 1, true), "the To: line doesn't say what Bob gets: " .. lines)
         _G.MailworthyMailSend:Click()
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true })
@@ -2135,6 +2138,37 @@ describe("critical path: mailing", function()
         local preview = previewed(ns)
         assert.equal(BOB, preview[2592], "on: it goes back to Bob")
         assert.is_nil(ns.MailWindow.PickFor(2592), "Return to sender wins: no pick button on it")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })
+    end)
+
+    it("Return to sender and a Potions binding: Return to sender wins, the potion goes back to who mailed it", function()
+        potions()
+        taken()
+        WowStub.state.inbox = { { sender = MAIN, subject = "for you", daysLeft = 29.9,
+            items = { { itemID = 6149, name = "Greater Mana Potion", count = 2 } } } }
+        TakeInboxItem(1, 1)
+        ns.Fire("MAIL_SUCCESS", 6149)
+        WowStub.state.inbox = {}
+        WowStub.runTimers(2)
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS, { class = "PALADIN" }))
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assert.equal(BOB, previewed(ns)[6149], "off: the binding takes the potion MAIN mailed")
+        local function choices() -- the row's switch for the potion (its row may be on a later page)
+            for _, it in ipairs(ns.MailWindow.Result().mail) do
+                if it.itemID == 6149 then return #(it.choices or {}) end
+            end
+        end
+        assert.equal(1, choices(), "off: its row can be switched between Me and the binding")
+        _G.MailworthyMailReturn:Click()
+        local preview = previewed(ns)
+        assert.equal(MAIN, preview[6149], "on: it goes back to who mailed it, not to the binding's player")
+        assert.equal(0, choices(), "and no switch moves it")
+        assert.equal(BOB, preview[3827], "a potion nobody mailed still goes to the binding's player")
+        assert.is_nil(preview[1710], "the locked ones stay")
+        assertReturnsShown()
         _G.MailworthyMailSend:Click()
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })

@@ -63,6 +63,8 @@ function UI.Picked() return picked end
 --- "list" (the bindings), "add" (step 1: a player; step 2, once picked: the profession) or
 --- "guild" (the guild template: on / off, its rules; the editor for the guild master and officers).
 function UI.View() return view end
+--- The hint line's label (specs measure the footer under it).
+function UI.HintLabel() return hint end
 --- Whether a name in the current view carries the Mailworthy mark (its key is in the footer).
 function UI.Marked() return marked end
 --- The footer line (the mark's key, the controller legend), for specs.
@@ -437,13 +439,15 @@ local function fillRows(list, top, kindOf, emptyText)
     return y
 end
 
---- The hint on its own line above the bottom row (when it says something); returns the bottom row's y.
+--- The hint on its own line above the bottom row (when it says something); returns the bottom row's y:
+--- under the hint as drawn (Codex review, 2026-12-03: a hint on three lines, "Potions now go to Bob (healing
+--- potions only: a warrior has no mana). Remove it any time; ...", ran into Back and Done), two lines at least.
 local function hintLine(y)
     local text = hint:GetText()
     if text and text ~= "" then
         at(hint, 28, y - 6)
         hint:Show()
-        return y - 44
+        return W.Under(hint, y - 6, 38, 8)
     end
     hint:Hide()
     return y - 10
@@ -696,7 +700,7 @@ end
 --- Pure: what a new Potions binding's hint adds for a player without mana (" (healing potions only: a
 --- warrior has no mana)"), "" for any other binding.
 function UI.PotionsNote(route)
-    if not (route and route.potions and ns.Potions.NoMana(route.toClass)) then return "" end
+    if not (ns.Routes.IsPotions(route) and ns.Potions.NoMana(route.toClass)) then return "" end
     return string.format(" (healing potions only: a %s has no mana)",
         tostring(ns.Classes.Name(route.toClass) or route.toClass):lower())
 end
