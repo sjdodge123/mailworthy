@@ -219,7 +219,7 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
   (`MailWindow.ChipRoom`).
 - **A window that belongs to another window is anchored to it** and moves with it: on its right, on
   its left when the right has no room, at the screen's edge only with room on neither side
-  (`BankDock`'s `place`; one of our windows opened from another: `Widgets.PlaceBeside`). Anchored
+  (`Widgets.Docker`: the bank dock and the vendor dock; one of our windows opened from another: `Widgets.PlaceBeside`). Anchored
   only: nothing of ours goes into Blizzard's or a bag addon's frame.
 - **One way to build each thing.** A new window is a `Widgets.Shell` or `Widgets.ListWindow`; a
   choice between places is the segmented switch the mailbox rows have (the lit segment is where it

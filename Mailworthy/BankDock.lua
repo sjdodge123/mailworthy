@@ -58,7 +58,7 @@ local SEG_MIN = { 44, 36 } -- Here, Alt: the least each takes, and its width whe
 local SEG_GAP = 6          -- between a row and its switch
 local win, frame, button, pager, flip
 local buttonHost       -- the frame the bank button sits under
-local seenHost         -- the bank window the dock and the button last followed
+local docker           -- Widgets.Docker: keeps the dock beside the bank window on screen
 local rows = {}
 local hereHead, altHead, emptyLabel, statusLabel, freeLabel, depositButton, doneButton
 local open = false     -- the bank is open (BANKFRAME_OPENED .. BANKFRAME_CLOSED)
@@ -422,6 +422,7 @@ function Dock.Create()
     win = W.Shell({ name = "MailworthyBankDock", width = WIDTH, height = 200, title = "Mailworthy: bank", log = "bank dock",
         sub = "What your bags hold that is tagged BH: bank it here. Flip a row to Alt to mail it to your bank alt instead." })
     frame = win.frame
+    docker = W.Docker(frame, Dock.TAB_GAP, Dock.LEFT_GAP)
     hereHead = W.Label(frame, "GameFontNormal")
     altHead = W.Label(frame, "GameFontNormal")
     altHead:SetText("Going to your bank alt")
@@ -494,42 +495,15 @@ end
 -- Docked to the bank window (operator, 2026-11-30: "this window should dock to my bank window"): on its
 -- right, past its page tabs (Baganator's bank tabs hang off the same edge); with no room there, on its
 -- left; with room on neither side, at the screen's right edge. Anchored to the bank window, so it moves
--- with it.
-local function place()
-    frame:ClearAllPoints()
-    local bank = Dock.Host()
-    if not (bank and bank:IsVisible()) then
-        frame:SetPoint("CENTER")
-        return "center"
-    end
-    local right, screen = bank:GetRight(), UIParent:GetRight()
-    local left = type(bank.GetLeft) == "function" and bank:GetLeft() or nil
-    local fScale, bScale, uiScale = frame:GetEffectiveScale(), bank:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if right and screen and fScale and bScale and uiScale and fScale > 0 then
-        local k, width, screenWidth = bScale / fScale, frame:GetWidth(), screen * uiScale / fScale
-        if W.Side(0, right * k, width, screenWidth, Dock.TAB_GAP) == "right" then
-            frame:SetPoint("TOPLEFT", bank, "TOPRIGHT", Dock.TAB_GAP, 0)
-            return "right"
-        end
-        if left and W.Side(left * k, screenWidth, width, screenWidth, Dock.LEFT_GAP) == "left" then
-            frame:SetPoint("TOPRIGHT", bank, "TOPLEFT", -Dock.LEFT_GAP, 0)
-            return "left"
-        end
-    end
-    frame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -16, -120)
-    return "screen"
-end
-
+-- with it (Widgets.Docker: the placer and the follower the vendor dock uses too).
+--
 -- Follow the bank window: a bag addon shows its own a moment after the bank's event (Baganator hides
 -- BankFrame on the next frame the first time), so this runs at every refresh and twice after the bank
 -- opens. True when the window changed (the dock, if shown, was put beside the new one).
 local function follow()
     local host = open and Dock.Host() or nil
     attach(host)
-    if host == seenHost then return false end
-    seenHost = host
-    if host and frame and frame:IsShown() then place() end
-    return true
+    return docker ~= nil and docker.Follow(host)
 end
 
 local function fillRow(row, item, kind, hold, bankAlt)
@@ -643,8 +617,7 @@ end
 local function show(source)
     status = nil
     pager.page = 1
-    seenHost = open and Dock.Host() or nil
-    local side = place()
+    local side = docker.Place(Dock.Host())
     frame:Show()
     frame:Raise()
     Dock.Refresh()
@@ -668,10 +641,10 @@ function Dock.ReportLines()
     local free = Dock.FreeSlots()
     local _, whose = Dock.Host()
     return { string.format("bank dock: BankFrame %s, window %s, C_Bank.CanUseBank %s, bank type %s, open %s, blocker %s,"
-        .. " free slots %s, button %s",
+        .. " free slots %s, button %s, last placed %s",
         f and "yes" or "no", whose or "none", type(bank) == "table" and type(bank.CanUseBank) == "function" and "yes" or "no",
         tostring(bankType()), tostring(open), tostring(Dock.Blocker()), free ~= nil and tostring(free) or "unknown",
-        button and "yes" or "no"), "bank dock last run: " .. last }
+        button and "yes" or "no", docker and docker.Side() or "never"), "bank dock last run: " .. last }
 end
 
 ns.On("PLAYER_LOGIN", function()
