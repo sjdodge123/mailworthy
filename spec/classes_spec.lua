@@ -128,7 +128,8 @@ describe("class-only items", function()
         assert.equal("Mage items (reagents, Comprehension scrolls, and what only a mage can use)",
             _G.MailworthyFriendsProfession1:GetText())
         assert.is_true(ns.Widgets.IsToggled(_G.MailworthyFriendsProfession1))
-        assert.is_true(_G.MailworthyFriendsProfession9:IsShown(), "and every profession after it")
+        assert.equal("Potions (healing and mana potions)", _G.MailworthyFriendsProfession2:GetText(), "potions under it (2026-12-03)")
+        assert.is_true(_G.MailworthyFriendsProfession10:IsShown(), "and every profession after them")
         _G.MailworthyFriendsProfession1:Click()
         local r = ns.Routes.List()[1]
         assert.equal("MAGE", r.class)
@@ -136,6 +137,6 @@ describe("class-only items", function()
         assert.truthy(table.concat(WowStub.printed, "\n"):find("Mage items now go to Bob Surname", 1, true))
         assert.is_nil(ns.RoutesUI.Options({ name = BOB, class = "MAGE", professions = {} }, true)[1].class,
             "a guild rule: professions only")
-        assert.equal(8, #ns.RoutesUI.Options({ name = BOB, professions = {} }), "class unknown: professions only")
+        assert.equal(9, #ns.RoutesUI.Options({ name = BOB, professions = {} }), "class unknown: potions, then the professions")
     end)
 end)
