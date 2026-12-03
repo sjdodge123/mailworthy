@@ -415,6 +415,8 @@ local function gatherFacts(item, ctx)
     item.known = ns.Valuation.RecipeProfession(item) and ns.Recipes.Known(item.itemID) or nil
     item.vendor = item.noValue and 0 or ns.Prices.Vendor(item.link)
     item.price = ctx.priced and ns.Prices.Lookup(item.link) or nil
+    -- This account's own finished auctions of it (Auctions.lua; operator, 2026-12-03): Valuation.Own.
+    item.auctions = ctx.priced and ns.Auctions.For(item.link) or nil
     item.de = nil
     if ctx.gearRoutes and item.price == nil and ns.Routes.IsGear(item) then
         item.de = ns.Prices.DisenchantValueFor(item.link)
@@ -751,10 +753,31 @@ local function workings(item, settings)
         if tsm.historical then bits[#bits + 1] = "60-day price " .. money(tsm.historical) end
         if #bits > 0 then parts[#parts + 1] = "TSM: " .. table.concat(bits, ", ") end
     end
+    -- This account's own auctions of it (Auctions.lua), and what the verdict did with them (Valuation.Own).
+    local own, mine = r.own, item.auctions
+    if mine then
+        local text = string.format("your auctions: %d sold, %d expired in %d days", mine.sold or 0, mine.expired or 0,
+            mine.days or ns.Auctions.DAYS)
+        if own and own.spared then
+            text = text .. string.format(" (%d%% to sell: at least the %d%% guessed, so the usual rule stands)",
+                math.floor(own.chance * 100 + 0.5), math.floor(own.prior * 100 + 0.5))
+        elseif own and not own.used then
+            text = text .. string.format(" (%d%% to sell: that would count it for more, so the usual rule stands)",
+                math.floor(own.chance * 100 + 0.5))
+        elseif own then
+            text = text .. string.format(" (%d%% to sell: the sale and the deposit are counted by it%s)",
+                math.floor(own.chance * 100 + 0.5), own.turned and "; without them the gain would be "
+                    .. money(own.usual.ahNet - (r.vendor or 0)) or "")
+        else
+            text = text .. string.format(" (counted from %d)", ns.Valuation.OWN_MIN)
+        end
+        parts[#parts + 1] = text
+    end
     if r.ahNet then
         local deposit = money(r.deposit)
         if r.depositCounted ~= r.deposit then
-            deposit = deposit .. " counted " .. money(r.depositCounted) .. (r.saleRate and " (by TSM's sale rate)" or "")
+            deposit = deposit .. " counted " .. money(r.depositCounted) .. ((r.saleRate and " (by TSM's sale rate)")
+                or (own and own.used and " (by your own auctions)") or "")
         end
         parts[#parts + 1] = string.format("AH net %s (cut %d%%, deposit %s, postage %s)", money(r.ahNet),
             math.floor(settings.cut * 100 + 0.5), deposit, money(r.postage))

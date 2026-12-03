@@ -224,6 +224,84 @@ describe("widgets and labels", function()
         assert.equal(20, c3[1].wasCount)
     end)
 
+    -- One placer and one follower for the windows docked to one that isn't ours (the bank dock, the vendor
+    -- dock; tester, 2026-12-03: "mailworthy vendor menu needs to dock to the merchant window").
+    describe("docked windows (Widgets.Dock, Widgets.Docker)", function()
+        local f, host
+        local function measured(widget, right, width, left)
+            rawset(widget, "GetRight", function() return right end)
+            rawset(widget, "GetWidth", function() return width end)
+            rawset(widget, "GetEffectiveScale", function() return 1 end)
+            rawset(widget, "GetLeft", left and function() return left end or nil)
+        end
+        local function point(name) return (rawget(f, "points") or {})[name] end
+        before_each(function()
+            f = WowStub.newWidget("Frame", "SpecDocked")
+            host = WowStub.newWidget("Frame", "SpecHost")
+            f:Show() -- the stub's own widgets start hidden
+            host:Show()
+            measured(UIParent, 1000, 1000)
+            measured(f, nil, 300)
+            measured(host, 400, 300, 100)
+        end)
+        after_each(function()
+            for _, key in ipairs({ "GetRight", "GetWidth", "GetEffectiveScale", "GetLeft" }) do rawset(UIParent, key, nil) end
+        end)
+
+        it("Dock: right with its gap, else left with its own, else the screen's edge; the middle with no host on screen", function()
+            local W = ns.Widgets
+            assert.equal("right", W.Dock(f, host, 48, 8))
+            assert.same({ "TOPLEFT", host, "TOPRIGHT", 48, 0 }, point("TOPLEFT"))
+            measured(host, 700, 300, 400) -- 700 + 48 + 300 is past the screen; 400 - 8 - 300 is on it
+            assert.equal("left", W.Dock(f, host, 48, 8))
+            assert.same({ "TOPRIGHT", host, "TOPLEFT", -8, 0 }, point("TOPRIGHT"))
+            assert.is_nil(point("TOPLEFT"), "one anchor: the old one is cleared")
+            measured(host, 900, 800, 100)
+            assert.equal("screen", W.Dock(f, host, 48, 8))
+            assert.equal(UIParent, point("TOPRIGHT")[2])
+            host:Hide()
+            assert.equal("center", W.Dock(f, host, 48, 8))
+            assert.equal("center", W.Dock(f, nil, 48, 8))
+            assert.truthy(point("CENTER"))
+        end)
+
+        it("Dock: a host scaled differently is measured in the docked window's own units", function()
+            rawset(host, "GetEffectiveScale", function() return 2 end)
+            measured(UIParent, 1000, 1000)
+            rawset(host, "GetRight", function() return 340 end) -- 680 on a screen of 1000: 680 + 8 + 300 fits
+            assert.equal("right", ns.Widgets.Dock(f, host, 8, 8))
+            rawset(host, "GetRight", function() return 360 end) -- 720: it doesn't
+            rawset(host, "GetLeft", function() return 180 end)  -- 360 - 8 - 300 is on screen
+            assert.equal("left", ns.Widgets.Dock(f, host, 8, 8))
+        end)
+
+        it("Docker: follows a host that changes, puts a shown window beside one it isn't beside yet, leaves a docked one", function()
+            local d = ns.Widgets.Docker(f, 8, 8)
+            assert.is_nil(d.Side())
+            f:Hide()
+            assert.is_true(d.Follow(host), "a new host")
+            assert.is_nil(d.Side(), "hidden: nothing is placed")
+            f:Show()
+            assert.is_false(d.Follow(host), "the same host")
+            assert.equal("right", d.Side(), "shown and not beside it yet: placed")
+            local placed = point("TOPLEFT")
+            assert.is_false(d.Follow(host))
+            assert.equal(placed, point("TOPLEFT"), "docked: left alone")
+            local other = WowStub.newWidget("Frame", "SpecOtherHost")
+            other:Show()
+            measured(other, 900, 800, 100)
+            assert.is_true(d.Follow(other), "another window took its place")
+            assert.equal("screen", d.Side())
+            assert.equal(other, d.Host())
+            measured(other, 400, 300, 100) -- it made room: the next look docks it
+            assert.is_false(d.Follow(other))
+            assert.equal("right", d.Side())
+            assert.is_true(d.Follow(nil), "the host went away")
+            assert.equal("right", d.Side(), "left where it was")
+            assert.equal("center", d.Place(nil))
+        end)
+    end)
+
     describe("two presses (Widgets.ConfirmButton; UX review U7)", function()
         local W, b, done
         before_each(function()

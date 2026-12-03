@@ -20,6 +20,7 @@ Palette.lua
 Pins.lua
 Border.lua
 Prices.lua
+Auctions.lua
 Disenchant.lua
 Tiers.lua
 TierData.lua
@@ -33,6 +34,7 @@ Config.lua
 BankWhere.lua
 Classes.lua
 ClassSkills.lua
+Potions.lua
 Routes.lua
 Comms.lua
 Guild.lua

@@ -133,7 +133,21 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   moved. They change what an item is worth, never past a keep; and, like any price, what a price rule then does with it
   (a binding's cap and an Enchanting binding's Gear switch read the same capped price: `Valuation.UnitPrice`),
   always as the preview shows. A number TSM doesn't give leaves that part as without it, and a TSM call that
-  fails counts as TSM not installed, its price included (`/mw feature tsmSignals`). Grey junk stays, with an auction price too when a vendor buys it
+  fails counts as TSM not installed, its price included (`/mw feature tsmSignals`). **This account's own
+  auctions** go into every auction verdict too (`Auctions.lua`, `Valuation.Own`; operator, 2026-12-03: "can we keep
+  a tracker of how many times we posted an item and had it expire and then change our recommendation of ah vs V
+  based on that data?", picks "Expected gain", "3", "30 days", "not worth it: 0 of your 3 auctions sold"): each
+  sale and each expired auction is counted once, when its mail from the auction house is taken (a sale invoice's
+  money, an "Auction expired" mail's item; never a cancelled auction), per realm and faction for the whole account,
+  and remembered 30 days. From 3 finished auctions of an item, its chance of selling, (sold + 1) / (sold + expired
+  + 2) (TradeSkillMaster's sale rate as the starting guess in place of one in two), weighs the sale as well as the
+  deposit: gain = chance x (sale - vendor) - (1 - chance) x deposit - postage, so an item that keeps expiring
+  stays for the vendor ("not worth it: 0 of your 3 auctions sold") while one worth many times its vendor price
+  keeps being tried. It only ever lowers what an item is worth (a record of sales never mails what the rule
+  keeps, as a long shot neither), never past a keep, and never takes off the auction house an item that sold at
+  least as often as the starting guess. An expired auction that comes back as several stacks in one mail is one
+  expiry; a take the game refused counts nothing. On a client that can't tell an expiry (no
+  `AUCTION_EXPIRED_MAIL_SUBJECT`) nothing is counted or read (`/mw feature auctionHistory`). Grey junk stays, with an auction price too when a vendor buys it
   (vendor trash: what the merchant's Sell All Junk button sells, `Valuation.IsVendorTrash`; operator,
   2026-11-20: "Those items shouldnt be suggested to AH even if the price is favorable. those dont
   sell"), an item whose price call failed stays, and the hard keeps above come first.
@@ -160,6 +174,16 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   to all classes"; picks 4A, 5A, 6A on `media/vendor-dock-prototype.html`): a binding for that class takes
   them whatever their price, under the cap when there is a price; a character of that class keeps its own
   ("your Water Walking needs it"; the row's pick and a bank pin still move them).
+  A **Potions binding** (`Potions.lua`, `Routes.POTIONS`; a tester, 2026-12-03: "still not seeing potions
+  binding options"; the operator's picks 1A to 5A the same day on `media/potions-binding-prototype.html`)
+  mails Classic's healing and mana potions (12 item IDs, Minor to Major) to the player named, never to
+  another of their characters, like a profession's materials: whatever their price, under the cap when
+  there is a price. A mana potion never goes to a player who was a warrior or a rogue when bound; it
+  follows the normal rule. Nothing keeps a potion for this character but the lock (the row's Me puts one
+  back on its own rule for the visit). It is never a guild template rule nor a suggested binding, and
+  never takes a potion past a hard keep, a pin, a failed price call or Return to sender. One naming this
+  character keeps its potions here, and no pick moves them; with another Potions binding beside it, the
+  bindings' usual order says which applies (this character's own first, then the account's as they were made).
 
 ## Never write into Blizzard's controller UI (STRICT)
 
@@ -219,7 +243,7 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
   (`MailWindow.ChipRoom`).
 - **A window that belongs to another window is anchored to it** and moves with it: on its right, on
   its left when the right has no room, at the screen's edge only with room on neither side
-  (`BankDock`'s `place`; one of our windows opened from another: `Widgets.PlaceBeside`). Anchored
+  (`Widgets.Docker`: the bank dock and the vendor dock; one of our windows opened from another: `Widgets.PlaceBeside`). Anchored
   only: nothing of ours goes into Blizzard's or a bag addon's frame.
 - **One way to build each thing.** A new window is a `Widgets.Shell` or `Widgets.ListWindow`; a
   choice between places is the segmented switch the mailbox rows have (the lit segment is where it
@@ -247,9 +271,11 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
 ## Critical path (STRICT)
 
 `spec/critical_path_spec.lua` is the shipping gate: a mailbox visit with a realistic
-bag, by mouse and by controller, with and without Auctionator, with a binding, with a suggested binding
+bag, by mouse and by controller, with and without Auctionator, with a binding, with a Potions binding (made in
+the friends window by mouse and by controller; its locked, bank-pinned and price-call-failed potions never go to
+its player; naming this character, they stay; a warrior's gets no mana potions; Return to sender still wins), with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
-left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
+left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
 leaves it for the next), with a hunter's
 ammo, with a guild
 template (on and off), with Return to sender (on a main and on the bank alt), with the 5s

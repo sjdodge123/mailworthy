@@ -130,10 +130,12 @@ function Report.Build()
     for _, l in ipairs(ns.Conjured.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.ClassSkills.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.BankDock.ReportLines()) do lines[#lines + 1] = l end
+    for _, l in ipairs(ns.Vendor.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Recipes.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Ammo.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.TierCheck.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Ledger.ReportLines()) do lines[#lines + 1] = l end
+    for _, l in ipairs(ns.Auctions.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Contributions.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.BagAddons.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.BankAlt.ReportLines()) do lines[#lines + 1] = l end
