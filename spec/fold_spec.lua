@@ -365,6 +365,128 @@ describe("folding windows", function()
         end)
     end)
 
+    -- Codex review of the fold, 2026-12-03: four findings, each real.
+    describe("Codex review", function()
+        local BAR = 2840
+        local function blacksmith()
+            WowStub.state.professions = { { index = 1, name = "Blacksmithing", rank = 50, maxRank = 150, skillLine = 164 } }
+            put(0, 5, WowStub.item(BAR, "Copper Bar", { count = 10, sell = 10, class = 7, subclass = 7 }), 900)
+        end
+        local function bank()
+            BankFrame:Show()
+            WowStub.state.bankOpen = true
+            ns.Fire("BANKFRAME_OPENED")
+        end
+        after_each(function()
+            BankFrame:Hide()
+            WowStub.state.bankOpen = false
+        end)
+
+        it("1: a folded dock sells and banks nothing, whatever presses its buttons or calls its run", function()
+            MerchantFrame:Show()
+            ns.Fire("MERCHANT_SHOW")
+            local stacks = ns.Vendor.Stacks()
+            assert.equal(3, #stacks)
+            W.Fold(ns.Vendor.Frame(), "spec")
+            _G.MailworthyVendorSell:Click()
+            assert.is_false(ns.Vendor.Sell(stacks))
+            WowStub.runTimers()
+            assert.same({}, WowStub.state.sold or {}, "sold from a folded dock")
+            assert.is_false(ns.Vendor.Busy())
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            blacksmith()
+            bank()
+            local dock = ns.BankDock.Frame()
+            assert.is_true(dock:IsShown())
+            local here = ns.BankDock.Stacks(ns.BankDock.Listed().here)
+            assert.is_true(#here > 0)
+            W.Fold(dock, "spec")
+            _G.MailworthyBankDeposit:Click()
+            assert.is_false(ns.BankDock.Deposit(here))
+            WowStub.runTimers()
+            assert.same({}, WowStub.state.banked or {}, "banked from a folded dock")
+            assert.same({}, WowStub.state.used or {}, "and no item was used")
+            W.Unfold(dock, "spec")
+            _G.MailworthyBankDeposit:Click()
+            WowStub.runTimers()
+            assert.is_true(#WowStub.state.banked > 0, "opened again, Deposit all works as before")
+        end)
+
+        it("2: a fold keeps the mail window's flip line (Undo); closing it folded, or the mailbox closing, drops it", function()
+            blacksmith()
+            MailFrame:Show()
+            SendMailFrame:Show()
+            ns.Fire("MAIL_SHOW")
+            ns.MailWindow.Show("send")
+            local window = ns.MailWindow.Frame()
+            ns.MailWindow.PickFor(BAR, ns.Routes.ALT):Click()
+            assert.truthy(ns.MailWindow.Flip(), "a row flipped to Alt: its line, with Undo")
+            W.Fold(window, "spec")
+            assert.truthy(ns.MailWindow.Flip(), "folded: kept")
+            W.Unfold(window, "spec")
+            assert.truthy(ns.MailWindow.Flip(), "opened again as it was")
+            assert.is_true(_G.MailworthyMailFlipUndo:IsShown())
+            W.Fold(window, "spec")
+            _G.MailworthyMailWindowFoldedClose:Click()
+            assert.is_nil(ns.MailWindow.Flip(), "closed while folded: gone, as when it closes unfolded")
+            ns.MailWindow.Show("send")
+            ns.MailWindow.PickFor(BAR, ns.Routes.MINE):Click()
+            assert.truthy(ns.MailWindow.Flip())
+            W.Fold(window, "spec")
+            MailFrame:Hide()
+            SendMailFrame:Hide()
+            ns.Fire("MAIL_CLOSED")
+            assert.is_nil(ns.MailWindow.Flip(), "the mailbox closed on a folded window: gone")
+        end)
+
+        it("4: a folded bank dock keeps its flip line through a fold, not through the bank closing", function()
+            blacksmith()
+            bank()
+            local dock = ns.BankDock.Frame()
+            ns.BankDock.RowFor(BAR, "alt"):Click()
+            assert.is_true(_G.MailworthyBankFlipUndo:IsShown(), "the line after a flip")
+            W.Fold(dock, "spec")
+            W.Unfold(dock, "spec")
+            assert.is_true(_G.MailworthyBankFlipUndo:IsShown(), "a fold keeps it")
+            W.Fold(dock, "spec")
+            BankFrame:Hide()
+            WowStub.state.bankOpen = false
+            ns.Fire("BANKFRAME_CLOSED")
+            bank()
+            assert.is_true(W.Folded(dock), "it comes back folded")
+            _G.MailworthyBankButton:Click()
+            assert.is_true(dock:IsShown())
+            assert.is_false(_G.MailworthyBankFlipUndo:IsShown(), "the last visit's Undo is not offered")
+        end)
+
+        it("a folded mail window's line is a bag scan: not run while its bar is off screen, drawn again when it shows", function()
+            MailFrame:Show()
+            SendMailFrame:Show()
+            ns.Fire("MAIL_SHOW")
+            ns.MailWindow.Show("send")
+            local window = ns.MailWindow.Frame()
+            W.Fold(window, "spec")
+            assert.equal("· 1 item · 1 mail · to Roknua", line(window))
+            SendMailFrame:Hide() -- away from the mailbox: the bar went with its tab
+            MailFrame:Hide()
+            local scans, evaluate = 0, ns.Bags.Evaluate
+            ns.Bags.Evaluate = function(...)
+                scans = scans + 1
+                return evaluate(...)
+            end
+            put(0, 6, WowStub.item(2771, "Tin Ore", { count = 20, sell = 25, class = 7, subclass = 7 }), 400)
+            for _ = 1, 5 do ns.Fire("BAG_UPDATE_DELAYED") end
+            ns.Bags.Evaluate = evaluate
+            assert.equal("· 1 item · 1 mail · to Roknua", line(window), "not redrawn off screen")
+            MailFrame:Show()
+            SendMailFrame:Show()
+            bar(window).scripts.OnShow(bar(window)) -- the game runs it when the tab shows the bar again
+            assert.equal("· 2 items · 1 mail · to Roknua", line(window))
+            assert.is_true(scans <= 5, "the mail window's line was scanned for at every bag update: " .. scans)
+        end)
+    end)
+
     describe("the controller (pick 4A)", function()
         local watcher
         local function tick() watcher.scripts.OnUpdate(watcher, 0.2) end
@@ -413,6 +535,65 @@ describe("folding windows", function()
             _G.MailworthyPadTriangle:Click()
             assert.is_true(ns.MailWindow.Frame():IsVisible())
             assert.is_false(W.Folded(ns.MailWindow.Frame()))
+        end)
+
+        -- Codex review, 2026-12-03 (finding 3): beside a bag addon's bank window Triangle is the addon's, so
+        -- nothing but the mouse opened a dock folded with R3, at every visit once remembered.
+        it("no key to open it again, no fold: the bank dock beside a bag addon's bank window", function()
+            WowStub.state.professions = { { index = 1, name = "Blacksmithing", rank = 50, maxRank = 150, skillLine = 164 } }
+            WowStub.setBag(0, 5, WowStub.item(2840, "Copper Bar", { count = 10, sell = 10, class = 7, subclass = 7 }))
+            _G.Baganator = { API = { RegisterCornerWidget = function() end } }
+            local view = WowStub.newWidget("Frame", "Baganator_SingleViewBankViewFramedark")
+            _G[view:GetName()] = view
+            table.insert(_G.UISpecialFrames, view:GetName())
+            local dock = ns.BankDock.Frame()
+            local function open(game)
+                if game then BankFrame:Show() else BankFrame:Hide() end
+                if game then view:Hide() else view:Show() end
+                WowStub.state.bankOpen = true
+                ns.Fire("BANKFRAME_OPENED")
+                WowStub.runTimers()
+                tick()
+            end
+            local function close()
+                BankFrame:Hide()
+                view:Hide()
+                WowStub.state.bankOpen = false
+                ns.Fire("BANKFRAME_CLOSED")
+            end
+            open(false) -- Baganator's bank window
+            assert.is_true(dock:IsShown())
+            assert.is_false(_G.MailworthyBankDockFold:IsEnabled(), "the '-' is off there")
+            WowStub.state.now = WowStub.state.now + 1
+            _G.MailworthyPadFold:Click()
+            assert.is_true(dock:IsShown(), "R3 folds nothing the controller couldn't open again")
+            assert.is_false(W.Folded(dock))
+            close()
+            open(true) -- the game's own bank window: Triangle is ours there
+            assert.is_true(_G.MailworthyBankDockFold:IsEnabled())
+            WowStub.state.now = WowStub.state.now + 1
+            _G.MailworthyPadFold:Click()
+            assert.is_true(W.Folded(dock), "with a way back, it folds")
+            assert.is_true(MailworthyDB.folded.MailworthyBankDock)
+            close()
+            open(false)
+            assert.is_true(dock:IsShown(), "remembered folded, but no key would open it here: it opens")
+            assert.is_false(W.Folded(dock))
+            assert.is_true(MailworthyDB.folded.MailworthyBankDock, "what was left stays for where it can fold")
+            close()
+            open(true)
+            assert.is_true(W.Folded(dock), "the game's own bank window again: folded, as left")
+            WowStub.state.activeFrame = BankFrame
+            tick()
+            WowStub.state.now = WowStub.state.now + 1
+            _G.MailworthyPadBank:Click()
+            assert.is_true(dock:IsShown(), "Triangle opens it")
+            close()
+            WowStub.state.activeFrame = nil
+            _G.Baganator, _G[view:GetName()] = nil, nil
+            for i = #_G.UISpecialFrames, 1, -1 do
+                if _G.UISpecialFrames[i] == view:GetName() then table.remove(_G.UISpecialFrames, i) end
+            end
         end)
 
         it("the key has its own switch; in the bags R3 is still the pin's", function()

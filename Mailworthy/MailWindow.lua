@@ -135,7 +135,13 @@ function UI.Create()
     -- remembered (pick 3A); no fold while a Send is going (Stop stays on screen); opened again on the tab
     -- that shows, on the page it was on.
     W.FoldOptions(frame, { title = function() return "Mailworthy" end, summary = UI.FoldText, busy = ns.Mailer.Busy,
-        remember = true, log = "mail window", show = function() UI.Show(UI.OnInbox() and "inbox" or "send", true) end })
+        remember = true, log = "mail window", show = function() UI.Show(UI.OnInbox() and "inbox" or "send", true) end,
+        closed = function() S.FlipClosed() end,
+        -- With a controller, Triangle on the mail window opens it again (PadKey "mail" set).
+        padBack = function()
+            local mail = rawget(_G, "MailFrame")
+            return type(mail) == "table" and mail:IsShown() == true and ns.Features.On("padTriangle")
+        end })
     ns.Nav.OnSelect(S.OnNavSelect)
     -- The controller's shortcut to Send: Up from the top row lands on it (operator, 2026-11-09:
     -- "B: Up jumps"), and Down from the bottom row goes back to the top.

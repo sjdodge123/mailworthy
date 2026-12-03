@@ -239,6 +239,8 @@ end
 --- is full, or it refuses that item). A stack counts as banked only once it has left its slot.
 function Dock.Deposit(stacks)
     if moving or #stacks == 0 then return false end
+    -- Folded (Widgets.Fold): the list isn't on screen, so nothing is banked, whatever asked (Codex review, 2026-12-03).
+    if W.Folded(frame) then return false end
     local blocked = Dock.Blocker()
     if blocked then
         status = { text = "Nothing banked: " .. blocked .. ".", warn = true }
@@ -464,10 +466,17 @@ function Dock.Create()
     setupButton:SetPoint("TOPRIGHT", W.TitleRight(frame), -14) -- left of the window's "-" (Widgets.Fold)
     ns.Nav.Skip(setupButton) -- for the mouse; the controller: Settings > Bags and more > Quick setup...
     W.Tip(setupButton, "Quick setup", function() return ns.SetupUI.TIP end)
-    -- Closed: the flip's line goes. Folded, it stays for when the window opens again, as it was.
+    -- Closed: the flip's line goes. Folded, it stays for when the window opens again, as it was; closed
+    -- while folded (its bar's X, the bank closing), it goes too (Codex review, 2026-12-03: the next visit
+    -- offered the last one's Undo). With a controller, Triangle on the game's own bank window opens a folded
+    -- dock: beside a bag addon's bank window that key is the addon's, so the dock doesn't fold there.
     frame:HookScript("OnHide", function()
         if not W.Folded(frame) then flip.Set(nil) end
     end)
+    W.FoldOptions(frame, { closed = function() flip.Set(nil) end, padBack = function()
+        local _, whose = Dock.Host()
+        return whose == "Blizzard" and ns.Features.On("padBank") and ns.Features.On("bankButton")
+    end })
     -- The way in at the bank: created on UIParent, then parented (MailButton's reason).
     local bank = bankFrame()
     if bank and ns.Features.On("bankButton") and not InCombatLockdown() then

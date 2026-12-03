@@ -235,6 +235,8 @@ end
 --- Sell these stacks, one every INTERVAL seconds. Stops when the merchant closes or combat starts.
 function Vendor.Sell(stacks)
     if selling or #stacks == 0 then return false end
+    -- Folded (Widgets.Fold): the list isn't on screen, so nothing is sold, whatever asked (Codex review, 2026-12-03).
+    if W.Folded(frame) then return false end
     if not Vendor.AtMerchant() then
         status = { text = "Nothing sold: open a merchant window to sell.", warn = true }
         Vendor.Refresh()
@@ -416,6 +418,11 @@ function Vendor.Create()
             .. " would bring. Flip a row to Keep to lock it." })
     frame = win.frame
     docker = W.Docker(frame, Vendor.GAP, Vendor.GAP)
+    -- With a controller, Triangle on the merchant window opens a folded dock: no merchant window of the
+    -- game's on screen, or that key switched off, and it doesn't fold (Widgets `stuck`).
+    W.FoldOptions(frame, { padBack = function()
+        return Vendor.Host() ~= nil and ns.Features.On("padVendor") and ns.Features.On("vendorButton")
+    end })
     sellHead = W.Label(frame, "GameFontNormal")
     keptHead = W.Label(frame, "GameFontNormal")
     keptHead:SetText("Kept  |cffaaaaaalocked: it stays in your bags; flip it back to sell it|r")

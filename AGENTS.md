@@ -231,8 +231,9 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
   line in its place, `+` to open it as it was; R3 with a controller, and a folded window lets go of
   the controller. A new window gets it by being a `Shell` or `ListWindow`: give it a `summary`; only a
   window that asks a question and goes away passes `fold = false`. A folded window is hidden: nothing
-  is ever sent, sold or deposited from it, and it can't be folded while its run is going. Only a
-  window that opens by itself remembers a fold.
+  is ever sent, sold or deposited from it (its run checks `Widgets.Folded`), and it can't be folded
+  while its run is going. Only a window that opens by itself remembers a fold, and with the controller
+  UI on it folds only where a key opens it again (`padBack`).
 - **One name for each thing**, the same on the bag tag, the row's chip, the switch, the tooltip, the
   settings and in chat. Before naming something, look for the name it already has.
 - **A common action gets a button of its own on the screen where it is needed** (the mail window's

@@ -799,11 +799,30 @@ end
 --- A folded window's bar (specs, /mw report), or nil for a window that doesn't fold.
 function Widgets.FoldBar(f) return folds[f] and folds[f].bar or nil end
 
+-- With the controller UI on, a fold needs a way back that is a key (AGENTS "Input": every feature works with
+-- a controller, no required typing). A window whose way back is Triangle at its host says whether that key
+-- is there (`padBack`): at the bank with a bag addon's own bank window it isn't (the addon keeps Triangle;
+-- Codex review, 2026-12-03: R3 folded the dock and nothing but the mouse opened it again, at every visit
+-- once remembered). Without it the window doesn't fold there and opens unfolded.
+local function stuck(fold)
+    return fold.o.padBack ~= nil and ns.MailButton.GamepadUI() and fold.o.padBack() ~= true
+end
+
 --- Did the player leave this window folded (pick 3A)? Only a window that opens by itself is remembered:
---- its opening-by-itself path shows it folded (Widgets.ShowFolded) instead of open.
+--- its opening-by-itself path shows it folded (Widgets.ShowFolded) instead of open. Never where the
+--- controller couldn't open it again.
 function Widgets.FoldRemembered(f)
     local fold, store = folds[f], foldStore()
-    return fold ~= nil and fold.o.remember == true and store ~= nil and store[fold.name] == true
+    return fold ~= nil and fold.o.remember == true and store ~= nil and store[fold.name] == true and not stuck(fold)
+end
+
+--- Can this window be folded right now: it folds, no run of its own is going, and with a controller there
+--- is a key to open it again?
+function Widgets.FoldAllowed(f)
+    local fold = folds[f]
+    if not fold then return false end
+    if fold.o.busy ~= nil and fold.o.busy() == true then return false end
+    return not stuck(fold)
 end
 
 local function remember(fold, folded)
@@ -837,19 +856,34 @@ end
 
 --- What a window says folded and when it may fold: `o` = { title = fn() -> text, summary = fn() -> text or
 --- nil, busy = fn() -> true while a run is going (no fold then), remember = true for a window that opens by
---- itself, show = fn() (open it again as it was; default: Show, then `refresh()`), refresh = fn(), log = text }.
+--- itself, show = fn() (open it again as it was; default: Show, then `refresh()`), refresh = fn(), log = text,
+--- padBack = fn() -> true while the controller has a key that opens it again (Triangle at its host),
+--- closed = fn() (a folded window was closed: what its own OnHide clears when it closes unfolded) }.
 function Widgets.FoldOptions(f, o)
     local fold = folds[f]
     if not fold then return end
     for k, v in pairs(o or {}) do fold.o[k] = v end
 end
 
---- The "-" is off while the window's run is going (Send, Vendor all, Deposit all: Stop stays on screen).
+--- The "-" is off while the window's run is going (Send, Vendor all, Deposit all: Stop stays on screen),
+--- and where a controller couldn't open the window again.
 function Widgets.FoldSync(f)
     local fold = folds[f]
     if not fold then return end
-    local busy = fold.o.busy ~= nil and fold.o.busy() == true
-    if busy then fold.button:Disable() else fold.button:Enable() end
+    if Widgets.FoldAllowed(f) then fold.button:Enable() else fold.button:Disable() end
+end
+
+-- A folded window is closed (its bar's X, Escape, or its host closing): the bar goes, and the window's own
+-- cleanup runs as it does when it closes unfolded. What was remembered stays.
+local function closeFolded(fold, why)
+    if not fold.folded then return end
+    fold.folded = false
+    if fold.bar:IsShown() then fold.bar:Hide() end
+    if fold.o.closed then
+        local ok, err = pcall(fold.o.closed)
+        if not ok then ns.Log.Add("ui", "%s: closed-while-folded error: %s", fold.name, tostring(err)) end
+    end
+    ns.Log.Add("ui", "%s closed while folded (%s)", fold.o.log or fold.name, tostring(why))
 end
 
 -- The bar up in the window's place: under the same parent (the mail window hangs on the mail tab showing,
@@ -862,8 +896,9 @@ local function showBar(f, fold, parent)
         bar:SetFrameStrata(f:GetFrameStrata())
     end)
     if not ok then ns.Log.Add("ui", "%s: fold bar not placed: %s", fold.name, tostring(err)) end
-    Widgets.FoldSummary(f)
-    bar:Show()
+    local was = bar:IsShown()
+    bar:Show() -- its OnShow draws the line
+    if was then Widgets.FoldSummary(f) end
     bar:Raise()
 end
 
@@ -871,7 +906,7 @@ end
 function Widgets.Fold(f, how)
     local fold = folds[f]
     if not fold or fold.folded or not f:IsShown() then return false end
-    if fold.o.busy and fold.o.busy() == true then return false end
+    if not Widgets.FoldAllowed(f) then return false end
     local parent = f:GetParent() -- before Hide: the mail window goes back under the Send tab when it hides
     fold.folded = true           -- before Hide: an OnHide listener can tell a fold from a close (Widgets.Folded)
     showBar(f, fold, parent)
@@ -915,10 +950,7 @@ end
 --- What was remembered stays: it comes back as it was left.
 function Widgets.Close(f)
     local fold = folds[f]
-    if fold and fold.folded then
-        fold.folded = false
-        fold.bar:Hide()
-    end
+    if fold then closeFolded(fold, "its host closed") end
     if f:IsShown() then f:Hide() end
 end
 
@@ -959,6 +991,7 @@ createFold = function(f, name)
     -- skipped for the same reason). The controller: R3.
     ns.Nav.Skip(b)
     Widgets.Tip(b, "Fold", function()
+        if stuck(fold) then return "Not here with a controller: no key would open this window again." end
         return "Fold this window to its title bar. It stays where it is; + opens it again as it was."
             .. (ns.MailButton.GamepadUI() and ns.Features.On("padFold")
                 and ("\n" .. ns.Gamepad.Name(ns.Gamepad.STICK_RIGHT_PRESS) .. " on a controller.") or "")
@@ -991,11 +1024,10 @@ createFold = function(f, name)
     -- The bar hidden by its X or Escape (its own shown flag is off; hidden with its parent, it isn't): the
     -- window is closed. What was remembered stays (pick 3A: "until you open it again").
     bar:SetScript("OnHide", function(self)
-        if fold.folded and not self:IsShown() then
-            fold.folded = false
-            ns.Log.Add("ui", "%s closed while folded", fold.o.log or name)
-        end
+        if fold.folded and not self:IsShown() then closeFolded(fold, "its bar closed") end
     end)
+    -- On screen (again: the mail window's bar comes and goes with its tab): the line as the bags are now.
+    bar:SetScript("OnShow", function() Widgets.FoldSummary(f) end)
     bar:Hide()
     -- The window itself shown, by anything: it is open, so not folded, and no longer remembered folded.
     f:HookScript("OnShow", function()
@@ -1003,14 +1035,17 @@ createFold = function(f, name)
             fold.folded = false
             bar:Hide()
         end
-        remember(fold, false)
+        -- Opened unfolded only because a controller couldn't have opened it again: what was left stays.
+        if not stuck(fold) then remember(fold, false) end
     end)
 end
 
--- A folded window's line follows the bags and what a scan reads (locks, pins, bindings...).
+-- A folded window's line follows the bags and what a scan reads (locks, pins, bindings...), while its bar is
+-- on screen: a mail window left folded has no bar away from the mailbox, and its line is a bag scan, not to
+-- be run at every bag update of the session (each shot of a bow is one). The bar's OnShow draws it again.
 local function refreshFolded()
     for f, fold in pairs(folds) do
-        if fold.folded then Widgets.FoldSummary(f) end
+        if fold.folded and fold.bar:IsVisible() then Widgets.FoldSummary(f) end
     end
 end
 ns.On("BAG_UPDATE_DELAYED", refreshFolded)
