@@ -444,6 +444,23 @@ describe("selling V items at a vendor", function()
             assert.same({}, soldIDs())
         end)
 
+        -- Codex review, 2026-12-03: the spec above never reopened the merchant, so it passed without the
+        -- visit counter. Here the first visit's timers run during the second visit.
+        it("a merchant closed and reopened: the first visit's timers don't open the second visit's dock early", function()
+            ns.Fire("MERCHANT_SHOW") -- visit 1: its window never comes up
+            ns.Fire("MERCHANT_CLOSED")
+            local first = #WowStub.timers
+            ns.Fire("MERCHANT_SHOW") -- visit 2: waiting for its window
+            for _ = #WowStub.timers, first + 1, -1 do table.remove(WowStub.timers) end -- visit 2's own are still to come
+            WowStub.runTimers() -- visit 1's next-frame look and its fallback, a visit late
+            assert.is_false(ns.Vendor.Frame():IsShown(), "visit 1's fallback opened visit 2's dock before its window")
+            MerchantFrame:Show()
+            ns.Fire("BAG_UPDATE_DELAYED")
+            assert.is_false(ns.Vendor.Frame():IsShown(), "a refresh opens nothing by itself")
+            ns.Vendor.Toggle("spec")
+            assert.equal("right", (side()), "opened by hand: beside the window")
+        end)
+
         it("/mw report says where the dock was put", function()
             assert.truthy(ns.Report.Build():find("vendor dock: MerchantFrame hidden, open false, last placed never", 1, true))
             merchant()
