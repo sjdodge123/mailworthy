@@ -165,6 +165,11 @@ counted = deposit * relistFactor        -- 0.5: the game refunds it on a sale; a
                                         -- with TradeSkillMaster's sale rate: deposit * (1 - rate)
 a       = min(a, TSM's market value)    -- with TradeSkillMaster, while its realm data is within the age limit
 ahNet   = a * n * (1 - cut) - counted - postage
+own auctions (2026-12-03): with 3 or more of this account's auctions of the item finished in 30 days
+  chance  = (sold + 2 * guess) / (sold + expired + 2)      -- guess = TSM's sale rate, else 0.5
+  counted = deposit * (1 - chance)
+  ahNet   = vendor + chance * (a * n * (1 - cut) - vendor) - counted - postage
+  -- only takes an item off the auction house when chance < guess; else the lines above stand
 deNet   = d * n - postage               -- only when disenchant is enabled and the item can be disenchanted
 postage = 30c x stacks                  -- 30c per attached stack, so no batching needed
 best    = max(ahNet, deNet)
@@ -173,7 +178,7 @@ mail    = best - vendor >= max(minGain, vendor * minGainPct)
 long shot (2026-11-30): not mailed by the line above, the median lowered `a`, the last scan is a day
           old at most, no glut:
   p        = median * (lastScan / median) ^ (listed / (listed + n))   -- few listed: nearer the median
-  sells    = TSM's sale rate, else 0.5
+  sells    = the own chance above, else TSM's sale rate, else 0.5
   guess    = sells / sqrt(p / median)                                 -- a taller spike sells less often
   chance   = (daysThatReachedP + 2 * guess) / (earlierScannedDays + 2)
              -- TSM's market value under p: 5 more days against; up at p: chance = sells (the market moved)

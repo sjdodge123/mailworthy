@@ -54,6 +54,9 @@ ns.Features = { DEFAULTS = {
     tsmSignals = true, -- Prices.TSMSignals: TSM's market value and sale rate in every auction verdict
     paybacks = true, -- Paybacks.lua: the needs note, payback ideas and the payback pick
     firstMailNote = true, -- FirstMail.lua: Mailworthy's note in the first mail to a player (not an own character)
+    -- Auctions.lua: this account's sold and expired auctions, counted as their mail is taken (LedgerHooks'
+    -- take hooks), and their part in every auction verdict (Valuation.Own)
+    auctionHistory = true,
 } }
 
 function ns.Features.Describe()

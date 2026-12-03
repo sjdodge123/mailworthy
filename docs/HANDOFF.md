@@ -78,6 +78,7 @@ The short map is [docs/ARCHITECTURE.md](ARCHITECTURE.md); this table keeps each 
 | `PadKey.lua` | Mailworthy's **own override bindings** (watcher every 0.1 s, re-apply when replaced, clear on focus loss, at `PLAYER_REGEN_DISABLED` and when the interface hides, Alt+Z): set `mail` (Triangle), `window` (Triangle, D-pad, Cross, Circle), `bags` (L3 lock) |
 | `Prices.lua` | Auctionator adapter (`Lookup`: AH price per unit, age in days, exact, disenchant; nil without a price source), TradeSkillMaster adapter (`Source()`: "Auctionator" wins, else "TSM", else nil; `LookupTSM`: `TSM_API.GetCustomPriceValue` DBMinBuyout capped by DBMarket, no age / history; `SourceText()` for settings and `/mw report`), disenchant value from Siz DisenchantValue (`DisenchantValueOf`: `DisenchantValueAPI.GetValue(link)`, else Auctionator's call; `deSource`), vendor price (`GetItemInfo` 11th return), class ID, `DisenchantAddon()` / `DisenchantAddonInstalled()` (Siz DisenchantValue by its API table, Disenchantry by `DisenchantryDB`) |
 | `Disenchant.lua` | era disenchant tables ported from Disenchantry 1.1.5 (MIT; original-era rows only, Forever's ilvl 21-30 weapon essence quirk) and the pure expected value (chance x average quantity x material price, nil when a material has no price); `Value(itemFacts)` prices materials through `Prices.MaterialPrice` |
+| `Auctions.lua` | this account's sold and expired auctions per item (counted at confirmed takes of the auction house's mail; `MailworthyDB.auctions`, 30 days), handed to `Valuation.Own` by `Bags` (2026-12-03) |
 | `Valuation.lua` | **pure** decision rule: settings (defaults + saved, disenchant follows the disenchant addon, `keepProfessionMats` on), profession materials (`PROFESSION_MATS` by skill line ID x trade-goods subclass, `NeededBy`, `CraftingProfessions`; `settings.professions` filled by `Bags.Evaluate` from `Characters.Professions()`), deposit, thresholds, keep reasons, no-Auctionator rule, `Money` formatting |
 | `Quests.lua` | items an active quest asks for (`Quests.For(link)` -> quest title): quest log objectives of type "item" (`C_QuestLog`, Vanilla calls as fallback), matched by item name; cache dropped on `QUEST_LOG_UPDATE`; switch `questNeeds`. `Valuation` keeps them ("a quest needs it", a hard keep in `Routes.HARD_KEEPS`) |
 | `Conjured.lua` | conjured items (2026-11-10: a Healthstone, white and unpriced, was on the list for the bank alt): `Conjured.Is(itemID)` = a known Classic ID (`ITEMS`: healthstones with their Improved Healthstone IDs, soulstones, spellstones, firestones, mana gems, conjured food and water; each checked against Wowhead Classic) or the tooltip's "Conjured Item" line (`C_TooltipInfo.GetItemByID`, text `ITEM_CONJURED`, English fallback; a found line is kept for the session, "not conjured" only once `C_Item.IsItemDataCachedByID` says the item's data is loaded and until the next `MAIL_SHOW`; `ReportLines` for `/mw report`). `Bags.Evaluate` sets `item.conjured`; `Valuation` keeps it ("conjured item", in `Routes.HARD_KEEPS`, `Valuation.Unmailable`: not listed in the window, `/mw scan` names it under NOT MAILABLE); `Mailer.StillThere` refuses one too. No switch (a safety rule) |
@@ -828,6 +829,22 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   not counted. This is the one exception to "no body" (2026-11-11): one letter per player, ever.
   Switch: `firstMailNote`. Not shown in the preview (no label change was picked); the log says
   "and the first mail note" on that `SendMail` line.
+- **This account's own auctions in every auction verdict** (2026-12-03; operator: "when an auction
+  expires we get a message back from the ah saying it expired, can we keep a tracker of how many times we
+  posted an item and had it expire and then change our recommendation of ah vs V based on that data?";
+  picks: "Expected gain", "3", "30 days", "not worth it: 0 of your 3 auctions sold"). `Auctions.lua`
+  counts a sale (a `seller` invoice's money) and an expiry (the item of a mail whose subject is the
+  game's `AUCTION_EXPIRED_MAIL_SUBJECT`) once each, at the take the game confirms (`LedgerHooks`'
+  `commit` calls `Auctions.Took`; the take hooks are now installed for `ledger` or `auctionHistory`),
+  into `MailworthyDB.auctions[realm|faction][item name]`, per day, 30 days. `Bags` hands the counts to
+  `Valuation.Own` (`item.auctions`): from 3 finished auctions, chance = (sold + 1) / (sold + expired + 2)
+  (TSM's sale rate as the starting guess), gain = chance x (sale - vendor) - (1 - chance) x deposit -
+  postage, used only when lower than the rule's own figure (it never raises an item: Codex review). One
+  guard added while building, then the operator's pick ("Keep the guard", 2026-12-03): an item that sold at
+  least as often as the starting guess is never taken off the auction house by it (`own.spared`). A `MAIL_FAILED` without an item ID now drops the
+  oldest waiting item take (it was counted as taken when the mailbox closed, in the ledger too). Nothing is counted or read on a client without
+  the subject string (not in Forever's source: README "Beta unknowns"). Numbers and what they rest on:
+  ALGORITHM-RESEARCH 9. Switch: `auctionHistory`. Not seen in game.
 
 ## 7. State right now
 
