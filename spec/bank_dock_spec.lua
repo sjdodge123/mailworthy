@@ -128,6 +128,28 @@ describe("bank dock", function()
             _G.Auctionator.API.v1.GetAuctionPriceByItemLink = function(_, l) return prices[l] end
         end)
 
+        -- operator, 2026-12-03: "make the vendor and bank sell windows optional parts of the setup page, on by
+        -- default"; off = "Doesn't open by itself".
+        it("switched off in Quick setup: the bank opens without the window, the button still opens it", function()
+            assert.is_true(ns.Config.Opens("bank"), "on by default")
+            closeBank()
+            ns.SetupUI.Show()
+            ns.SetupUI.SetStep("controls")
+            _G.MailworthySetupBank:Click()
+            assert.is_false(ns.Config.Opens("bank"))
+            ns.SetupUI.Frame():Hide()
+            openBank()
+            WowStub.runTimers()
+            assert.is_false(ns.BankDock.Frame():IsShown(), "something to bank, but it doesn't open by itself")
+            assert.truthy(ns.Report.Build():find("opens by itself off (Quick setup)", 1, true))
+            ns.BankDock.Toggle("bank button")
+            assert.is_true(ns.BankDock.Frame():IsShown(), "a press opens it")
+            closeBank()
+            ns.Config.SetOpens("bank", true)
+            openBank()
+            assert.is_true(ns.BankDock.Frame():IsShown(), "switched back on: it opens with the bank again")
+        end)
+
         it("opens with the bank only when there is something to list; the switch bankDock turns that off", function()
             WowStub.setBag(0, 1, nil)
             WowStub.setBag(0, 2, nil)

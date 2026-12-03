@@ -641,10 +641,11 @@ function Dock.ReportLines()
     local free = Dock.FreeSlots()
     local _, whose = Dock.Host()
     return { string.format("bank dock: BankFrame %s, window %s, C_Bank.CanUseBank %s, bank type %s, open %s, blocker %s,"
-        .. " free slots %s, button %s, last placed %s",
+        .. " free slots %s, button %s, last placed %s, opens by itself %s",
         f and "yes" or "no", whose or "none", type(bank) == "table" and type(bank.CanUseBank) == "function" and "yes" or "no",
         tostring(bankType()), tostring(open), tostring(Dock.Blocker()), free ~= nil and tostring(free) or "unknown",
-        button and "yes" or "no", docker and docker.Side() or "never"), "bank dock last run: " .. last }
+        button and "yes" or "no", docker and docker.Side() or "never",
+        ns.Config.Opens("bank") and "on" or "off (Quick setup)"), "bank dock last run: " .. last }
 end
 
 ns.On("PLAYER_LOGIN", function()
@@ -657,7 +658,8 @@ ns.On("BANKFRAME_OPENED", function()
     open = true
     if not frame then return end
     -- Beside the bank when there is something to list (switch bankDock); the button is always there.
-    if ns.Features.On("bankDock") and not frame:IsShown() then
+    -- Unless Quick setup switched that off (Config.Opens; operator, 2026-12-03): then only a press opens it.
+    if ns.Features.On("bankDock") and ns.Config.Opens("bank") and not frame:IsShown() then
         local items = Dock.Items()
         if #items.here + #items.alt > 0 then show("the bank opening") end
     end
