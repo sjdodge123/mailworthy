@@ -28,6 +28,13 @@
 -- what that class's own skill levels on (ClassSkills.lua, 2026-11-20): locked lockboxes for a rogue,
 -- Comprehension scrolls for a mage, like a profession's materials (Routes.SkillItem).
 --
+-- A Potions binding (a tester, 2026-12-03: "still not seeing potions binding options"; the operator's
+-- picks 1A to 5A the same day, media/potions-binding-prototype.html): { to, potions = true, toClass }.
+-- It takes Classic's healing and mana potions by item ID (Potions.lua), like a profession's materials:
+-- whatever their price, under the cap (2A). A mana potion is left out when the bound player was a
+-- warrior or a rogue when bound (`toClass`, 1A). The mail goes to the player named: they drink them.
+-- Nothing keeps a potion for this character but the lock (3A); never a guild rule or a suggestion (4A).
+--
 -- Who can be bound: the party / raid (unit tokens), the guild (C_Club member
 -- info, which carries each member's two professions and presence, as Blizzard's
 -- Communities roster reads it on Forever; GetGuildRosterInfo as the fallback),
@@ -54,6 +61,7 @@ Routes.SCOPE_REPORT = { account = "all my characters", character = "this charact
 -- player's group (a party member's: "While grouped"). Kept in memory only, never saved.
 Routes.TEMP = { visit = "this visit", group = "while grouped" }
 Routes.ROUTE = "friend"     -- the verdict route of a diverted item
+Routes.POTIONS = "potions"  -- what Routes.Add takes for a Potions binding, and its key's first part
 
 -- Verdicts a binding never overrides (AGENTS safety: never a locked item, and nothing the game
 -- wouldn't let us attach): the kinds flagged `hard` in Valuation.KINDS (Valuation.HardKeep).
@@ -166,6 +174,7 @@ end
 --- "Mage items" for a class binding.
 function Routes.What(route)
     if route.payback then return "Made for them" end -- a payback pick (Paybacks.lua)
+    if route.potions then return "Potions" end
     if route.class then return (ns.Classes.Name(route.class) or tostring(route.class)) .. " items" end
     return (Routes.ProfessionName(route.profession) or "?") .. " materials"
 end
@@ -174,9 +183,16 @@ function Routes.Key(profession, to)
     return tostring(profession) .. "|" .. tostring(to):lower()
 end
 
---- A saved binding's key: "333|bob" for a profession, "class:MAGE|bob" for a class.
+--- A saved binding's key: "333|bob" for a profession, "class:MAGE|bob" for a class, "potions|bob" for potions.
 function Routes.KeyOf(r)
+    if r.potions then return Routes.Key(Routes.POTIONS, r.to) end
     return Routes.Key(r.class and ("class:" .. tostring(r.class)) or r.profession, r.to)
+end
+
+--- Pure: what a Potions binding takes, in words: "healing and mana potions", or "healing potions" for a
+--- player whose class has no mana (`class`: a token, or nil when it isn't known).
+function Routes.PotionsText(class)
+    return ns.Potions.ItemsText(class)
 end
 
 --- Pure: the class skill (ClassSkills.SKILLS' entry) whose item a class binding takes like a profession
@@ -204,6 +220,9 @@ end
 --- (Tiers) doesn't match, unless `tiers` is false or converting it still pays
 --- (Tiers.WorthConverting with `priceOf`: the friend converts it); the second return is then true.
 function Routes.Matches(route, item, tiers, priceOf)
+    -- A Potions binding: Classic's healing and mana potions by item ID (Potions.lua; operator, 2026-12-03,
+    -- pick 1A), a mana potion only for a player whose class, as known when bound, has mana.
+    if route.potions then return ns.Potions.Takes(item.itemID, route.toClass) end
     if route.class then -- a class binding: what only that class may use, and this character can't
         return Routes.SkillItem(route, item) ~= nil
             or ns.Classes.ForOther(item.classes, route.class, item.myClass) == true
@@ -236,6 +255,7 @@ end
 --- of their characters that has it. Second return: true when it's another character.
 function Routes.Crafter(route, peer)
     if route.class then return route.to, false end -- the player named: they're the class
+    if route.potions then return route.to, false end -- the player named: they drink them
     if route.payback then return route.to, false end -- a payback (Paybacks.lua): the character who mailed us
     if not peer or has(peer.professions, route.profession) then return route.to, false end
     for _, c in ipairs(peer.characters or {}) do
@@ -309,7 +329,7 @@ end
 --- grows, so the highest is the latest. `cache` (optional, a table): keeps the guild roster between
 --- calls (Routes.Active passes one per scan).
 function Routes.Skill(route, cache)
-    if route.class then return nil end
+    if route.class or route.potions then return nil end
     local to = Routes.Recipient(route)
     local profession = tonumber(route.profession)
     local best
@@ -646,7 +666,7 @@ end
 local function withKeys(list, scope)
     local out = {}
     for _, r in ipairs(list) do
-        if type(r) == "table" and r.to and (r.profession or r.class) then
+        if type(r) == "table" and r.to and (r.profession or r.class or r.potions == true) then
             local copy = {}
             for k, v in pairs(r) do copy[k] = v end
             copy.scope, copy.key = scope, Routes.KeyOf(r)
@@ -737,9 +757,11 @@ function Routes.Get(key)
     return copy
 end
 
---- Add a binding. `what`: a crafting profession's skill line ID, or a class token ("MAGE") for
---- a class binding. opts: scope ("account" default / "character"), cap (copper; false = none), gear (an
---- Enchanting binding's Gear switch: nil = on, Routes.NewGear; false = every piece).
+--- Add a binding. `what`: a crafting profession's skill line ID, a class token ("MAGE") for
+--- a class binding, or Routes.POTIONS for a Potions binding. opts: scope ("account" default /
+--- "character"), cap (copper; false = none), gear (an Enchanting binding's Gear switch: nil = on,
+--- Routes.NewGear; false = every piece), class (a Potions binding: the bound player's class when it is
+--- known, saved as `toClass`: a warrior or a rogue gets no mana potions).
 --- Returns the binding, or nil and why.
 function Routes.Add(name, what, opts)
     opts = opts or {}
@@ -750,8 +772,10 @@ function Routes.Add(name, what, opts)
     -- guild's rule for that profession is left out ("personal wins", Guild.Rules), and with "All my
     -- characters" the others mail them here. Not for a class: this character's class items are its own.
     local toSelf = Routes.IsMe(name)
-    local profession, class = tonumber(what), nil
-    if not profession then
+    local profession, class, potions = tonumber(what), nil, what == Routes.POTIONS
+    if potions then
+        profession = nil -- (a binding to yourself: your other characters mail their potions here)
+    elseif not profession then
         class = type(what) == "string" and ns.Classes.Token(what) or nil
         if not class then return nil, "not a crafting profession or a class" end
         if toSelf then return nil, "a class binding to this character means nothing" end
@@ -760,6 +784,10 @@ function Routes.Add(name, what, opts)
     end
     local route = { to = name, profession = profession, class = class,
         cap = opts.cap == nil and Routes.DEFAULT_CAP or (opts.cap or nil), at = Util.Now() }
+    if potions then
+        route.potions = true
+        route.toClass = toSelf and ns.Classes.Mine() or (opts.class and ns.Classes.Token(opts.class)) or nil
+    end
     if opts.gear ~= false then route.gear = Routes.NewGear(profession) end
     local key = Routes.KeyOf(route)
     if find(key) then return nil, "already bound" end

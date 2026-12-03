@@ -522,3 +522,41 @@ What it rests on: the list is read in a source, each item ID checked against Wow
 names only, not checked against Forever's item data). That the game has no call naming another class's
 spell reagents is judgement from Forever's API documentation (spell tooltips name reagents only for spells
 this character knows). The spell names in the keep's reason are judgement.
+
+## 10. A Potions binding (2026-12-03)
+
+(Section 9 is the auction history's, in its own PR.)
+
+The case: a tester's bags with Greater Mana Potion x2 and Mana Potion x2, both on their way to the auction
+house (about +7s over a vendor for each pair in the screenshot; worked back from that gain, the 5% cut, 30c
+postage and the 1s 20c vendor price, about 5 to 6s each, an estimate), and Greater Healing Potion x6 locked
+and staying. Tester: "still not seeing potions binding options". Mail routing's step 2 had a row for the
+player's class items and one per crafting profession; an Alchemy binding takes herbs and recipes, no binding
+took a potion. Nothing in the docs or the git history shows a potions binding asked for or decided before.
+Picks on `media/potions-binding-prototype.html` (operator, 2026-12-03: A on all five):
+
+- **1A**: healing and mana potions only, 12 Classic item IDs (Minor to Major Healing, Minor to Major Mana:
+  the table payback ideas already used, now `Potions.lua`). A mana potion is left out for a player who was a
+  warrior or a rogue when bound (`toClass`), as a payback idea leaves it out. Not picked: 1B every potion
+  (about 45 IDs), 1C potions, elixirs and flasks by the game's item class.
+- **2A**: like a profession's materials and a class's reagents: whatever the price, under the binding's cap
+  (10s each to start); at or above it the normal rule. Not picked: 2B the class price rule (no current
+  auction price: the bank alt). They differ only for a potion with no current price or without Auctionator.
+- **3A**: nothing keeps a potion for the sending character but the lock, as before the binding. Not picked:
+  3B a new keep for potions within 10 levels under the character's own.
+- **4A**: never a guild template rule. A rule travels as `<skill line>=<name>:<cap>`; an older Mailworthy
+  drops a rule whose skill line it doesn't know and then never completes the template (`Guild.DecodePart`,
+  `Comms.Assembler`), so one Potions rule would leave every member on an older version without guild rules.
+- **5A**: the row reads "Potions (healing and mana potions)" and sits under the class row. For a player
+  whose class has no mana the bracket says what the binding takes for them, "healing potions" (my call,
+  following 1A: the picked label would name mana potions the binding never sends them).
+
+With the picks, the tester's mana potions go to the bound player (under the 10s cap), the locked healing
+potions stay, and a potion with no auction price goes to the player instead of waiting on the bank alt.
+
+What it rests on: the 12 IDs are read in a source, each checked against Wowhead Classic's tooltip data
+(2026-12-03: the names, the required levels, the vendor prices, and that none binds; not checked against
+Forever's item data, so a potion Forever adds under a new ID isn't taken). The wire behaviour behind 4A is
+read in the source. That an ID table is safer than the item class is judgement: Classic Era files every
+consumable under one subclass, and how Forever files them has not been seen in game. The unit prices of the
+tester's potions are an estimate from the screenshot's gains, not measured.

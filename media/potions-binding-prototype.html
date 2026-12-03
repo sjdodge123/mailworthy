@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Potions binding prototype</title>
+<!-- Prototype (2026-12-03), a tester's message forwarded by the operator: "still not seeing potions binding
+     options". The Mail routing window's step 2 ("What should <player> get?") has a row for the player's
+     class items and one per crafting profession; nothing takes potions. Static sheet: the step with a
+     Potions row, the tester's three potions under each pick, then the picks.
+     Picked (operator, 2026-12-03): 1A, 2A, 3A, 4A, 5A. Built the same day (Potions.lua, Routes.lua). -->
+<style>
+  :root { --gold: #ffd100; --text: #f2e8d0; --dim: #b9ad92; --edge: #8a6a2a; --edge-hi: #e0b44c; --panel: #15110c;
+    --row: #221b12; --row-alt: #1c160f; --mint: #33ff99; --note: #9ec7ff; --ah-bg: #3366bf; --f-bg: #8c591f;
+    --ba-bg: #3d8533; --locked: #4da6ff; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 "Trebuchet MS", "Segoe UI", Arial, sans-serif; color: var(--text); background: #10140f;
+    background-image: radial-gradient(ellipse at 30% 20%, #3a4a3a 0%, #1d241c 45%, #0d110d 100%); background-attachment: fixed; }
+  .page { padding: 18px 24px 40px; max-width: 1180px; }
+  h1 { margin: 0 0 4px; font: bold 20px Georgia, serif; color: var(--gold); }
+  h2 { margin: 22px 0 6px; font: bold 16px Georgia, serif; color: var(--gold); }
+  p { margin: 0 0 10px; max-width: 900px; } .dim { color: var(--dim); }
+  .cols { display: grid; grid-template-columns: 500px 1fr; gap: 28px; align-items: start; }
+  @media (max-width: 1050px) { .cols { grid-template-columns: 1fr; } }
+  .frame { background: var(--panel); border: 3px solid var(--edge); border-radius: 10px; max-width: 100%;
+    box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--edge-hi), 0 12px 30px rgba(0,0,0,.6); }
+  .title { height: 34px; display: flex; align-items: center; justify-content: center; font: bold 15px Georgia, serif;
+    color: var(--gold); background: linear-gradient(#3b2d18, #241a0d); border-bottom: 2px solid var(--edge); border-radius: 7px 7px 0 0; }
+  .content { padding: 10px 14px 14px; }
+  .step { margin-bottom: 4px; } .step b { color: var(--gold); }
+  .opt { display: block; margin: 4px 0; padding: 4px 10px; text-align: center; font: bold 12px "Trebuchet MS", Arial, sans-serif;
+    color: var(--gold); background: linear-gradient(#9b1c1c, #5c0d0d); border: 1px solid var(--edge-hi); border-radius: 4px; }
+  .opt.on { background: linear-gradient(#3f7a2c, #244a18); }
+  .opt.new { outline: 2px dashed var(--mint); outline-offset: 2px; }
+  table { border-collapse: collapse; width: 100%; max-width: 1000px; margin: 6px 0 10px; }
+  th { text-align: left; color: var(--gold); font: bold 12px Georgia, serif; padding: 4px 8px; border-bottom: 1px solid var(--edge); }
+  td { padding: 5px 8px; vertical-align: top; }
+  tr:nth-child(odd) td { background: var(--row); } tr:nth-child(even) td { background: var(--row-alt); }
+  .chip { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: bold; color: #fff; white-space: nowrap; }
+  .ah { background: var(--ah-bg); } .f { background: var(--f-bg); } .ba { background: var(--ba-bg); }
+  .lock { color: var(--locked); }
+  .q { border-left: 3px solid var(--gold); padding: 8px 12px; background: rgba(0,0,0,.28); margin: 12px 0; max-width: 1000px; }
+  .q h3 { margin: 0 0 6px; font: bold 14px Georgia, serif; color: var(--gold); }
+  .q div { margin: 5px 0; } .q b.rec { color: var(--mint); }
+  .rests { color: var(--note); font-size: 12px; }
+  code { color: var(--note); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>A Potions binding</h1>
+  <p class="dim">Tester, 2026-12-03: "still not seeing potions binding options". Their bags hold Greater Mana Potion x2,
+    Mana Potion x2 and Greater Healing Potion x6 (locked). No binding takes a potion today: an Alchemy binding takes herbs
+    and recipes, a class binding what only that class can use and its reagents. Nothing in the docs or the git history
+    shows a potions binding asked for or decided before.</p>
+
+  <div class="cols">
+    <div class="frame">
+      <div class="title">Mail routing</div>
+      <div class="content">
+        <div class="step"><span class="dim">2 of 2</span> &nbsp;<b>What should Bambolina get?</b></div>
+        <div class="dim" style="margin-bottom:6px">Bambolina Bunny - Alchemy - guild, Mailworthy</div>
+        <span class="opt on">Paladin items (reagents, and what only a paladin can use)</span>
+        <span class="opt new">Potions (healing and mana potions)</span>
+        <span class="opt on">Alchemy (herbs, recipes)</span>
+        <span class="opt">Blacksmithing (metal and stone, recipes)</span>
+        <span class="opt">Cooking (meat and fish, recipes)</span>
+        <span class="opt">Enchanting (dust, essences, shards, green and blue gear, recipes)</span>
+        <span class="opt">Engineering (metal and stone, parts, explosives, devices, recipes)</span>
+        <span class="opt">First Aid (cloth, recipes)</span>
+        <span class="opt">Leatherworking (leather and hides, recipes)</span>
+        <span class="opt">Tailoring (cloth, recipes)</span>
+        <div class="dim" style="margin-top:8px">Over the cap (10s each to start) a potion goes to your bank alt instead.</div>
+      </div>
+    </div>
+    <div>
+      <p>The dashed row is the new one (label 5A, place 5A: under the class row). Pressing it saves an ordinary binding,
+        "Potions to Bambolina", with the same cap stepper, Skip once, Remove and scope switch as any other. At the mailbox
+        its rows read like a class binding's: a "To:" line for the player, the chip "to Bambolina" and the
+        <b>Me | Friend</b> switch on each potion.</p>
+      <p>The mail goes to the player named (they drink them), never redirected to another of their characters as a
+        profession binding's is. Every hard keep, a pin, a failed price call, Return to sender and the 5s reserve hold as
+        for any binding.</p>
+    </div>
+  </div>
+
+  <h2>The tester's potions</h2>
+  <p class="dim">Gains are read off the screenshot. The unit prices are worked back from them (gain, 5% cut, 30c postage,
+    a vendor price of 1 to 2.5s each): an estimate, about 5 to 7s each, so under the 10s starting cap.</p>
+  <table>
+    <tr><th>In the bags</th><th>Today</th><th>With "Potions to Bambolina", picks 1A 2A 3A</th><th>What changes it</th></tr>
+    <tr><td>Greater Mana Potion x2</td><td><span class="chip ah">AH</span> about +7s over a vendor</td>
+      <td><span class="chip f">to Bambolina</span></td>
+      <td>2B: the same here (it has a price). 3B: stays if the sender is level 31 to 41 with mana. A cap of 5s: back to the AH.</td></tr>
+    <tr><td>Mana Potion x2</td><td><span class="chip ah">AH</span> about +7s 50c over a vendor</td>
+      <td><span class="chip f">to Bambolina</span></td>
+      <td>2B: the same here. 3B: stays if the sender is level 22 to 32 with mana. Bound to a warrior or rogue: AH as today (1A, 1B).</td></tr>
+    <tr><td>Greater Healing Potion x6</td><td><span class="lock">stays: locked</span></td>
+      <td><span class="lock">stays: locked</span> (a hard keep)</td>
+      <td>Unlocked: to Bambolina under every pick, except 3B with a sender of level 21 to 31.</td></tr>
+    <tr><td>A potion with no auction price yet</td><td><span class="chip ba">bank alt</span> no price yet</td>
+      <td><span class="chip f">to Bambolina</span></td><td>2B: bank alt, as today.</td></tr>
+    <tr><td>Any of them, without Auctionator</td><td><span class="chip ba">bank alt</span> common item</td>
+      <td><span class="chip f">to Bambolina</span></td><td>2B: bank alt, as today.</td></tr>
+    <tr><td>Undermine Clam Chowder x5</td><td><span class="chip ah">AH</span></td><td><span class="chip ah">AH</span> (food is not a potion)</td>
+      <td>Nothing here: food and bandages are a separate ask.</td></tr>
+  </table>
+
+  <h2>Picks</h2>
+  <p><b style="color:var(--mint)">Picked 2026-12-03: 1A, 2A, 3A, 4A, 5A</b> (built the same day). For a player whose class has no
+    mana the row's bracket reads "healing potions". The vendor prices were checked after the sheet was written: 1s 20c
+    for both mana potions, 1s 25c for the Greater Healing Potion, so about 5 to 6s each.</p>
+
+  <div class="q">
+    <h3>1. What does a Potions binding take?</h3>
+    <div><b class="rec">A (recommended).</b> Healing and mana potions only: 12 items by ID, Minor to Major Healing and
+      Minor to Major Mana (the table payback ideas already use, <code>Paybacks.HEALING</code> / <code>MANA</code>). A mana
+      potion is left out when the bound player was a warrior or a rogue when bound (as payback ideas leave it out).</div>
+    <div><b>B.</b> Every potion: those 12 plus rejuvenation, rage, protection, swiftness, free action, invisibility and
+      the rest, about 45 items by ID. Elixirs and flasks stay out.</div>
+    <div><b>C.</b> Everything an alchemist makes to drink: potions, elixirs and flasks, told by the game's item class
+      (Consumable: Potion / Elixir / Flask), no ID table.</div>
+    <div class="rests">Rests on: A, read in the source (the 12 IDs are in the code; each gets checked against Wowhead
+      Classic when built). B, the count is from memory; every ID would be checked the same way. C, not seen in game:
+      Classic Era files every consumable under one subclass, and how Forever files them is unknown, so it would be a
+      Beta unknown and could match nothing, or food too.</div>
+  </div>
+
+  <div class="q">
+    <h3>2. Which price rule?</h3>
+    <div><b class="rec">A (recommended).</b> Like a profession's materials and a class's reagents (pick 4A of
+      2026-12-02): whatever the price, under the binding's cap (10s each to start); at or above the cap the normal rule
+      (auction house / bank alt). With no auction price, or without Auctionator, it still goes to the player.</div>
+    <div><b>B.</b> Like a class binding's class-only items: only with a current auction price under the cap. No price,
+      a stale one or no Auctionator: the bank alt, as today.</div>
+    <div class="rests">Rests on: judgement. A potion is bound to be drunk, not sold, like a reagent; B protects a potion
+      whose worth isn't known from being given away.</div>
+  </div>
+
+  <div class="q">
+    <h3>3. Me first: the sender's own potions</h3>
+    <div><b class="rec">A (recommended).</b> As today: nothing keeps a potion for this character but the lock (the
+      tester's Greater Healing Potions stay because they are locked). Every unlocked potion the binding takes goes; the
+      row's switch set to Me puts one back on its own rule for the visit.</div>
+    <div><b>B.</b> A new keep: a potion this character would drink stays ("you drink these": required level no more
+      than 10 under its own, the band payback ideas use; mana only on a class with mana). Older and other potions go.</div>
+    <div class="rests">Rests on: A, read in the source (no rule keeps a potion today: unlocked ones are already sold or
+      banked). B, judgement (the 10-level band), and it needs each potion's required level from the game.</div>
+  </div>
+
+  <div class="q">
+    <h3>4. Can a guild template rule carry it?</h3>
+    <div><b class="rec">A (recommended).</b> No: a personal binding only, like a class binding.</div>
+    <div><b>B.</b> Yes, in a new message beside the template's (a follow-up PR of its own: a new wire kind, the guild
+      editor's row, its Safety line).</div>
+    <div class="rests">Rests on: read in the source. A template rule travels as <code>&lt;skill line&gt;=&lt;name&gt;:&lt;cap&gt;</code>;
+      an older Mailworthy drops a rule whose skill line it doesn't know and then never completes the template
+      (<code>Comms.Assembler</code> waits for every part), so a Potions rule inside it would leave every member on an older
+      version with no guild rules at all.</div>
+  </div>
+
+  <div class="q">
+    <h3>5. The row's label and place</h3>
+    <div><b class="rec">A (recommended).</b> "Potions (healing and mana potions)", under the class row and above the
+      professions. The binding reads "Potions to Bambolina", a row's reason "Potions go to Bambolina".</div>
+    <div><b>B.</b> The same label, last, under Tailoring.</div>
+    <div><b>C.</b> "Healing and mana potions", under the class row.</div>
+    <div class="dim">With 1B the bracket reads "(healing, mana and the other potions)"; with 1C the name is "Potions and
+      elixirs (what an alchemist makes to drink)".</div>
+  </div>
+</div>
+</body>
+</html>

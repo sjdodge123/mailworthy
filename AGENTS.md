@@ -160,6 +160,15 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   to all classes"; picks 4A, 5A, 6A on `media/vendor-dock-prototype.html`): a binding for that class takes
   them whatever their price, under the cap when there is a price; a character of that class keeps its own
   ("your Water Walking needs it"; the row's pick and a bank pin still move them).
+  A **Potions binding** (`Potions.lua`, `Routes.POTIONS`; a tester, 2026-12-03: "still not seeing potions
+  binding options"; the operator's picks 1A to 5A the same day on `media/potions-binding-prototype.html`)
+  mails Classic's healing and mana potions (12 item IDs, Minor to Major) to the player named, never to
+  another of their characters, like a profession's materials: whatever their price, under the cap when
+  there is a price. A mana potion never goes to a player who was a warrior or a rogue when bound; it
+  follows the normal rule. Nothing keeps a potion for this character but the lock (the row's Me puts one
+  back on its own rule for the visit). It is never a guild template rule nor a suggested binding, and
+  never takes a potion past a hard keep, a pin, a failed price call, Return to sender or a binding naming
+  this character.
 
 ## Never write into Blizzard's controller UI (STRICT)
 
@@ -247,7 +256,9 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
 ## Critical path (STRICT)
 
 `spec/critical_path_spec.lua` is the shipping gate: a mailbox visit with a realistic
-bag, by mouse and by controller, with and without Auctionator, with a binding, with a suggested binding
+bag, by mouse and by controller, with and without Auctionator, with a binding, with a Potions binding (made in
+the friends window by mouse and by controller; its locked, bank-pinned and price-call-failed potions never go to
+its player; naming this character, they stay; a warrior's gets no mana potions), with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
 left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
 leaves it for the next), with a hunter's
