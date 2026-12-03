@@ -395,7 +395,8 @@ Items 1 to 4 were **built on 2026-11-30** (operator: "can you do 1-4?"), as one 
 
 Not built:
 
-5. Learn the sale chance from this account's own listings (sold against expired).
+5. Learn the sale chance from this account's own listings (sold against expired). **Built 2026-12-03**
+   (section 9).
 6. With TradeSkillMaster installed, key into what it has and Auctionator hasn't (7.6): its market
    value as the check on a bait listing, its region sale rate as the chance. **Built 2026-11-30**
    (7.7).
@@ -523,9 +524,106 @@ names only, not checked against Forever's item data). That the game has no call 
 spell reagents is judgement from Forever's API documentation (spell tooltips name reagents only for spells
 this character knows). The spell names in the keep's reason are judgement.
 
-## 10. A Potions binding (2026-12-03)
+## 9. This account's own auctions: sold against expired (2026-12-03)
 
-(Section 9 is the auction history's, in its own PR.)
+Operator: "when an auction expires we get a message back from the ah saying it expired, can we keep a
+tracker of how many times we posted an item and had it expire and then change our recommendation of ah vs
+V based on that data?" No item was named; the options were put on 7.2's item with a usual price: a green,
+vendor 2s 50c, auction price 8s, 24h deposit 1s 44c, postage 30c. Today's rule: +4s 8c, AH, whatever its
+record.
+
+**The options**, as put to the operator, and the picks:
+
+| Option | sold 0, expired 3 | Effect |
+|---|---|---|
+| **Expected gain** (picked) | 20%: -43c, V | the chance weighs the sale and the deposit |
+| Deposit only | +3s 65c, AH | the rate replaces "half the deposit", as TSM's region rate does; an item that never sells stays AH (+3s 36c at 0%) |
+| Three strikes | V | three expiries in a row, whatever the price: a 50s item goes V too, giving up about 7s 55c of expected gain |
+| Track and show only | AH | counts shown, nothing decided |
+
+- **Expected gain**: chance = (sold + 1) / (sold + expired + 2) (the rule of succession: a starting guess
+  of one in two that counts as two auctions, `Valuation.OWN_PRIOR`; with TradeSkillMaster's region sale
+  rate, that rate is the guess), and 7.2's formula: gain = chance x (sale - vendor) - (1 - chance) x
+  deposit - postage.
+- **From 3 finished auctions** (`Valuation.OWN_MIN`; 1 and 5 were the others: at 1 the 8s green goes V
+  after a single expiry, 33%, +44c).
+- **Remembered 30 days** (`Auctions.DAYS`; 60 days and "never forgotten" were the others).
+- **Wording**: "not worth it: 0 of your 3 auctions sold" on the row; the tooltip's sentence adds "Your
+  auctions: 0 sold, 3 expired (30 days)."
+
+The picked table, as the code computes it (`spec/auctions_spec.lua`):
+
+| Item | Record | Chance | Gain | Verdict |
+|---|---|---|---|---|
+| 8s green | none, or under 3 finished | | +4s 8c | AH (today's rule) |
+| 8s green | sold 0, expired 3 | 20% | -43c | V |
+| 8s green | sold 1, expired 2 | 40% | +88c | V (under the 1s minimum) |
+| 8s green | sold 2, expired 1 | 60% | +2s 19c | AH |
+| 8s green | sold 3, expired 0 | 80% | +3s 50c | AH |
+| 50s item, same vendor price | sold 0, expired 3 | 20% | +7s 55c | AH |
+| 50s item | sold 0, expired 15 | 6% | under 1s | V |
+
+The table put to the operator said +2s 18c and +3s 49c on the fourth and fifth rows: it rounded the counted
+deposit up, the code rounds it down as it always has. Same verdicts, a copper apart.
+
+**How it is counted** (`Auctions.lua`). One finished auction is one mail from the auction house, counted
+once, when its money or item is taken and the game confirms it (the mail ledger's take hooks): a sale is a
+`seller` invoice's money (`GetInboxInvoiceInfo`, read in Forever's `MailFrame.lua`; the pending invoice has
+no money and is never taken), an expiry is a system mail without an invoice whose subject is the game's
+`AUCTION_EXPIRED_MAIL_SUBJECT`. "Posted" is sold + expired; a cancelled auction is not counted (the player
+took it down, the market didn't). By item name, because a sale invoice names its item and nothing else; per
+realm and faction, for the whole account (the bank alt takes the mail, every character's verdicts read
+it). Counted in mails, with the units kept beside them: a stack of 20 that comes back is one expiry, not
+twenty.
+
+**What it rests on.**
+
+- Read in a source: the invoice call and its types (Forever's `MailFrame.lua`); the auction house being
+  the retail one (`C_AuctionHouse.PostItem` / `PostCommodity` in its API documentation).
+- **Not in Forever's source**: the global string `AUCTION_EXPIRED_MAIL_SUBJECT` (its UI source has no
+  global strings). It has been in every client since the original game and is how TradeSkillMaster's
+  Accounting and Postal tell an expiry, but nobody has seen it on Forever: README "Beta unknowns". Without
+  it nothing is counted or read at all, sales neither (sales alone would say every item always sells).
+- Judgement, not measured: the starting guess of one in two and its weight of two auctions (the long
+  shot's own, 7.5); 3 finished auctions as enough; 30 days. Section 7.3 put the number needed to measure a
+  sale chance at about 30 outcomes per bucket; three per item is a prior nudged by evidence, not a
+  measurement.
+- Not known from a mail: the price an auction was posted at. An item posted far over the market and left
+  to expire counts against the item like any expiry.
+- A commodity bought in parts sends one sale mail per purchase and one expiry mail for what is left, so a
+  stack that mostly sold counts several sales against one expiry: it leans toward trying again.
+
+**One guard, added while building and then picked** (`own.spared` in `Valuation`; put to the operator
+with the case below, 2026-12-03: "Keep the guard"): the history only takes
+an item off the auction house when it sold **less often than the starting guess** (one in two, or TSM's
+rate). The formula values even a good record a little under the plain rule for an item right at the
+minimum gain (the plain rule counts the sale in full): the 8s green's twin listed at 4s 76c is +1s by
+the plain rule and 56c by the formula after selling 3 times in 4, which would read "not worth it: 3 of your
+4 auctions sold". With the guard such an item keeps the rule's own verdict and figures. It changes no
+number in the picked table.
+
+It only ever lowers what an item is worth: never past a hard keep, a pin, a profession's keep or a failed
+price call, all of which come before it. Disenchanting takes over when it then pays more. A long shot
+counts the own chance at the usual price in place of one in two (or TSM's rate) when it is the lower.
+
+**Codex review (2026-12-03)**, five findings, all real, all fixed with a spec each:
+
+1. The formula alone could *raise* an item: the plain rule counts half the deposit, the formula at 20 sold
+   and 0 expired counts a twentieth of it, so a green the rule keeps at +75c (auction 4s 50c) was mailed at
+   +1s 32c; and 3 sold, 0 expired raised a long shot's chance. Now the history's figure is used only when
+   it is the lower one (`own.used`), and a long shot takes the own chance only when it is under the
+   starting guess. So "it only ever lowers" holds: a good record leaves an item exactly as it was. Whether
+   a record of sales should *promote* an item the rule keeps is a rule nobody picked; it would be the
+   operator's pick.
+2. `MAIL_FAILED` may come without an item ID (Forever's API documentation); the refused take then stayed
+   waiting and the mailbox closing counted it, an expiry here and a received mail in the ledger. A refusal
+   without an ID now drops the oldest waiting item take.
+3. The guard compared floating point: 1 sold in 5 against TSM's one in five came out a hair under it.
+4. An expired commodity comes back as one mail with a stack per attachment: each stack counted an expiry.
+   Counted once per mail now (by the attachment slots taken, per mailbox visit), units added.
+5. The tooltip's item was rebuilt without the counts while the Mailworthy window was open.
+
+## 10. A Potions binding (2026-12-03)
 
 The case: a tester's bags with Greater Mana Potion x2 and Mana Potion x2, both on their way to the auction
 house (about +7s over a vendor for each pair in the screenshot; worked back from that gain, the 5% cut, 30c

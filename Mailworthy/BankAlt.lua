@@ -309,6 +309,10 @@ local function tagText(verdict, item, settings)
     -- ... and its sale rate decided how much of the deposit to count: said after the verdict's sentence.
     local sells = r.saleRate and string.format(" TradeSkillMaster: about %d%% of postings sell.",
         math.max(1, math.floor(r.saleRate * 100 + 0.5))) or ""
+    -- This account's own auctions of it (Auctions.lua; operator, 2026-12-03: "Your auctions: 0 sold, 3
+    -- expired (30 days)."), on every auction-house sentence, counted in the verdict or not yet.
+    local mine = ns.Auctions.Text(item.auctions)
+    if mine ~= "" then sells = sells .. " " .. mine end
     local unpin = " " .. ns.Pins.PressText() .. " it again to unpin."
     if verdict == "ah" and r.longShot then
         -- Both prices and both outcomes (operator, 2026-11-30: the V tag's line named only the median,
@@ -457,7 +461,10 @@ local function onTooltip(tooltip, data)
     local shown, shownResult = windowItem(link, itemID)
     if not shown and not BankAlt.Active() and not ns.Pins.Any() then return end
     local c = shown and { result = shownResult } or current()
-    local item = shown and { result = shown.result, price = shown.price, advice = BankAlt.Verdict(shown) }
+    -- (`auctions`: Codex review, 2026-12-03: left out here, the count was missing from the tooltip exactly
+    -- while the Mailworthy window was open)
+    local item = shown and { result = shown.result, price = shown.price, auctions = shown.auctions,
+            advice = BankAlt.Verdict(shown) }
         or (link and c.byLink[link]) or (itemID and c.byItemID[itemID]) or nil
     local mode = BankAlt.Mode()
     -- A main that never sent says something only about its pinned items (their tag shows).

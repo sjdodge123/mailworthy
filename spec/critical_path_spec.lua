@@ -10,7 +10,7 @@
 -- change nothing mailed), without a bank alt or with it skipped for the visit, with
 -- Return to sender (on a main and on the bank alt itself), with a hunter's ammo (the type the equipped
 -- bow fires stays, pinned or mailed by someone else), with a friend's first mail (Mailworthy's note, once; never
--- to the bank alt), and on SavedVariables an older build
+-- to the bank alt), with this account's own auction history (an item that keeps expiring stays), and on SavedVariables an older build
 -- left behind (an early alpha's, and v0.30.0's guild template with a full mail log). CI runs this
 -- file on its own before the rest, and a tag can't publish unless it passes.
 --
@@ -1221,6 +1221,66 @@ describe("critical path: mailing", function()
         _G.MailworthyPadCross:Click()
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+    end)
+
+    -- Auctions.lua (operator, 2026-12-03): this account's own sold and expired auctions, counted as the
+    -- auction house's mail is taken, in every auction verdict. What they keep stays; the rest goes as previewed.
+    --- `times` mails from the auction house for `name`, each taken as a player takes it: an expired auction's
+    --- item back, or a sale's money.
+    local function auctionMails(itemID, name, times, sold)
+        for i = 1, times do
+            WowStub.state.inbox = { { sender = "Alliance Auction House", canReply = false, daysLeft = 29.9 - i / 1000,
+                subject = (sold and "Auction successful: " or "Auction expired: ") .. name, money = sold and 3306 or 0,
+                items = sold and {} or { { itemID = itemID, name = name, count = 20 } } } }
+            WowStub.state.invoices = sold and { { type = "seller", item = name, buyout = 3480, deposit = 100, cut = 174,
+                count = 20 } } or {}
+            if sold then TakeInboxMoney(1) else TakeInboxItem(1, 1) end
+            ns.Fire("MAIL_SUCCESS", not sold and itemID or nil)
+        end
+        WowStub.state.inbox, WowStub.state.invoices = {}, {}
+    end
+
+    it("auctions that keep expiring (mouse): the item stays for the vendor, the rest goes as previewed", function()
+        mailbox()
+        auctionMails(2770, "Copper Ore", 20, false)
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.is_nil(preview[2770], "the ore came back 20 times and never sold: it stays")
+        assert.equal(BANK_ALT, preview[2592], "the wool, with no auctions behind it, still goes")
+        assert.equal(BANK_ALT, preview[6515])
+        for _, it in ipairs(ns.MailWindow.Result().keep) do
+            if it.itemID == 2770 then assert.is_true(ns.Valuation.Is(it.result, ns.Valuation.K.notWorth)) end
+        end
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+    end)
+
+    it("auctions that sell (controller), and the history switched off: the item goes, as previewed", function()
+        mailbox()
+        auctionMails(2770, "Copper Ore", 20, false)
+        auctionMails(2770, "Copper Ore", 30, true)
+        -- a locked item's auctions change nothing about it: it stays (Silver Ore is locked)
+        auctionMails(2775, "Silver Ore", 9, true)
+        WowStub.state.gamepadUI = true
+        WowStub.state.activeFrame = MailFrame
+        local watcher = _G.MailworthyPadWatcher
+        watcher.scripts.OnUpdate(watcher, 0.2)
+        _G.MailworthyPadTriangle:Click()
+        watcher.scripts.OnUpdate(watcher, 0.2)
+        local preview = previewed(ns)
+        assert.equal(BANK_ALT, preview[2770], "it sold more often than it came back: it goes")
+        assert.is_nil(preview[2775], "locked: it stays, whatever sold")
+        ns.Nav.Select(_G.MailworthyMailSend)
+        WowStub.state.now = WowStub.state.now + 1
+        _G.MailworthyPadCross:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        -- switched off, an item that never sold is valued as before
+        ns.HandleSlash("feature auctionHistory off")
+        auctionMails(2592, "Wool Cloth", 40, false)
+        ns.HandleSlash("feature auctionHistory on")
+        assert.is_nil(ns.Auctions.For("Wool Cloth"), "nothing was counted while it was off")
     end)
 
     it("a long shot (mouse): a spike worth the cost of a failed listing goes to the bank alt, as previewed", function()

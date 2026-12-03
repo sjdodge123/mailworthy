@@ -40,6 +40,10 @@ Valuation.LONG_SHOT_TSM_DAYS = 5 -- TSM's market value under the price counts as
                                  -- weighs 14 days, half of the weight in the last two
 Valuation.LONG_SHOT_PRIOR = 2    -- ... which counts as this many days of history
 Valuation.LONG_SHOT_NEAR = 0.9   -- a day's high "reached" a price at 90% of it
+-- This account's own auctions of an item (Auctions.lua; operator, 2026-12-03: "Expected gain", "3", "30 days"):
+Valuation.OWN_MIN = 3   -- finished auctions (sold + expired) before an item's own history counts
+Valuation.OWN_PRIOR = 2 -- the starting guess (one in two, or TSM's sale rate) counts as this many auctions
+Valuation.OWN_EPSILON = 1e-9 -- "at least the starting guess", past the floating point
 Valuation.DEPOSIT_MULTIPLIER = { 1, 4, 12 } -- AH durations 1 / 2 / 3 = 2h / 8h / 24h
 Valuation.DURATION_HOURS = { 2, 8, 24 }
 
@@ -535,6 +539,26 @@ function Valuation.UnitPrice(price, field)
     return unit, scans, over, overDays
 end
 
+--- Pure: this account's own chance of selling an item, from its finished auctions (operator, 2026-12-03:
+--- "can we keep a tracker of how many times we posted an item and had it expire and then change our
+--- recommendation of ah vs V based on that data?"; picked "Expected gain", from "3" finished auctions).
+--- `item.auctions` (Bags, from Auctions.For): { sold, expired } mails of the last 30 days. The chance is
+--- the rule of succession, (sold + 1) / (sold + expired + 2): the starting guess of one in two counts as
+--- OWN_PRIOR auctions; with TradeSkillMaster's region sale rate, that rate is the guess. Returns { chance,
+--- sold, expired, prior }, or nil under OWN_MIN finished auctions, without a price or after a failed
+--- price call. The numbers are judgement (docs/ALGORITHM-RESEARCH.md 9): nothing measured yet.
+function Valuation.Own(item, price)
+    local a = type(item) == "table" and type(item.auctions) == "table" and item.auctions or nil
+    if not a or type(price) ~= "table" or price.failed then return nil end
+    local sold = math.max(0, math.floor(tonumber(a.sold) or 0))
+    local expired = math.max(0, math.floor(tonumber(a.expired) or 0))
+    if sold + expired < Valuation.OWN_MIN then return nil end
+    local tsm = Valuation.TSM(price)
+    local prior = tsm and tsm.saleRate or Valuation.LONG_SHOT_SELLS
+    return { chance = (sold + Valuation.OWN_PRIOR * prior) / (sold + expired + Valuation.OWN_PRIOR),
+        sold = sold, expired = expired, prior = prior }
+end
+
 --- Pure: the share of the deposit counted as spent. Without a sale rate, the setting's half (the game
 --- refunds it on a sale, and raw materials sell); with TradeSkillMaster's, the share of postings that
 --- don't sell: 90% for an item that sells one time in ten, 20% for one that sells four in five. A glut
@@ -601,7 +625,12 @@ function Valuation.LongShot(item, price, r, settings)
     if unit <= r.ahUnit then return nil end
     -- 1. and 2. The chance it sells there: a guess from the spike's height, then the item's own history.
     local tsm = Valuation.TSM(price)
-    local sells = math.max(Valuation.LONG_SHOT_MIN_SELLS, tsm and tsm.saleRate or Valuation.LONG_SHOT_SELLS)
+    -- The chance at the usual price: TSM's rate, else one in two; this account's own (r.own) when that is
+    -- lower, never when it is higher (Codex review, 2026-12-03: 3 sold, 0 expired made a long shot of a
+    -- spike the rule keeps; the history only ever lowers).
+    local sells = (tsm and tsm.saleRate) or Valuation.LONG_SHOT_SELLS
+    if r.own and r.own.chance < sells then sells = r.own.chance end
+    sells = math.max(Valuation.LONG_SHOT_MIN_SELLS, sells)
     local guess = sells / math.sqrt(unit / r.ahUnit)
     local seen, of = 0, 0
     for i = 2, #days do
@@ -820,7 +849,8 @@ end
 
 --- item: { link, itemID, count, stacks, quality, classID, vendor (copper per unit; nil = not
 ---   loaded yet), bound, quest, conjured (Conjured.Is), ownSkill / classSkill (this character's class
----   skill that levels on it: ClassSkills), questFor (the title of an active quest
+---   skill that levels on it: ClassSkills), auctions ({ sold, expired }: this account's own finished
+---   auctions of it, Auctions.For), questFor (the title of an active quest
 ---   that needs it), inUse (locked by the game), locked (Mailworthy lock), pin ("bank" / "here" / "vendor": Pins.Effective) }
 --- price: nil when there's no price source at all (no Auctionator); else
 ---   { ah = copper per unit or nil, age = days or nil, de = copper per item or nil }
@@ -833,7 +863,11 @@ end
 ---   (the higher median the last scan beat, if it did), scans (days
 ---   behind it), liquidity (Valuation.Liquidity), ahNet, deNet, gain, threshold,
 ---   longShot (Valuation.LongShot: route "ah" with no gain of its own), tsmCap ({ market, was }: TSM's
----   market value lowered the unit price), saleRate (TSM's, when the deposit was counted by it) } (copper, totals).
+---   market value lowered the unit price), saleRate (TSM's, when the deposit was counted by it), own
+---   (Valuation.Own, when this account's own auctions of it counted: plus usual = the rule's figures without
+---   them, used = ahNet and depositCounted are the history's (not when it would value the item higher: it
+---   only ever lowers), turned = it took the item off the auction house, spared = it would have, but the
+---   item sold too often for that) } (copper, totals).
 function Valuation.Evaluate(item, price, settings)
     settings = settings or Valuation.DEFAULTS
     if item.locked then return keep(K.locked) end
@@ -1020,7 +1054,25 @@ evaluate = function(item, price, settings)
         r.deposit = Valuation.Deposit(item.vendor, n, settings.duration, item.stacks)
         -- (a hair over, so 1s 20c at one in ten is 12c, not the 11c that 0.1 as a float makes it)
         r.depositCounted = math.floor(r.deposit * Valuation.DepositShare(r.saleRate, r.liquidity.glut, settings) + 0.000001)
-        r.ahNet = math.floor(r.ahUnit * n * (1 - settings.cut)) - r.depositCounted - postage
+        local sale = math.floor(r.ahUnit * n * (1 - settings.cut))
+        r.ahNet = sale - r.depositCounted - postage
+        -- This account's own auctions of it (Valuation.Own): the chance weighs the sale as well as the
+        -- deposit, gain = chance x (sale - vendor) - (1 - chance) x deposit - postage, so ahNet is what it is
+        -- expected to bring: the sale when it sells, the vendor's price when it comes back. `usual` keeps
+        -- the rule's own figures (see the guard below).
+        local own = Valuation.Own(item, price)
+        if own then
+            own.usual = { ahNet = r.ahNet, depositCounted = r.depositCounted, saleRate = r.saleRate }
+            local counted = math.floor(r.deposit * Valuation.DepositShare(own.chance, r.liquidity.glut, settings) + 0.000001)
+            local net = vendor + math.floor(own.chance * (sale - vendor) + 0.000001) - counted - postage
+            -- Never above the rule's own figure (Codex review, 2026-12-03: a record of 20 sold, 0 expired
+            -- counted so little of the deposit that an item the rule keeps, +75c, was mailed at +1s 32c).
+            -- The history only ever lowers what an item is worth: a good record leaves it as it was.
+            r.own = own
+            if net < r.ahNet then
+                own.used, r.saleRate, r.depositCounted, r.ahNet = true, nil, counted, net
+            end
+        end
     end
     if settings.disenchant and price.de ~= nil and Valuation.CanDisenchant(item) then
         r.deNet = math.floor(price.de * n) - postage
@@ -1037,10 +1089,34 @@ evaluate = function(item, price, settings)
     -- like anything else below.
     if Valuation.IsVendorTrash(item) then return keep(K.trash, { vendor = vendor }) end
 
-    local best, route = r.ahNet, "ah"
-    if r.deNet ~= nil and (best == nil or r.deNet > best) then best, route = r.deNet, "de" end
-    r.gain = best - vendor
+    local function pick(ahNet)
+        local best, route = ahNet, "ah"
+        if r.deNet ~= nil and (best == nil or r.deNet > best) then best, route = r.deNet, "de" end
+        return best - vendor, route
+    end
+    local route
+    r.gain, route = pick(r.ahNet)
     r.threshold = Valuation.Threshold(vendor, settings)
+    -- Its own auctions took it under the minimum gain, where the rule without them would mail it. That
+    -- stands only for an item that sold less often than the starting guess (one in two, or TSM's rate):
+    -- the history is evidence against it, `turned`. One that sold at least that often keeps the rule's own
+    -- verdict and figures, `spared`: the formula values even a spotless record under the plain rule near
+    -- the line, and "not worth it: 3 of your 3 auctions sold" would be wrong (a guard added while building;
+    -- operator, 2026-12-03: "Keep the guard"; docs/ALGORITHM-RESEARCH.md 9).
+    if r.own and r.gain < r.threshold then
+        local usual = r.own.usual
+        local usualGain, usualRoute = pick(usual.ahNet)
+        if usualGain >= r.threshold then
+            -- (a hair under: a record that is exactly the guess, 1 sold in 5 at TSM's one in five, comes
+            -- out 0.19999999999999998; Codex review, 2026-12-03)
+            if r.own.chance >= r.own.prior - Valuation.OWN_EPSILON then
+                r.ahNet, r.depositCounted, r.saleRate = usual.ahNet, usual.depositCounted, usual.saleRate
+                r.gain, route, r.own.spared, r.own.used = usualGain, usualRoute, true, nil
+            else
+                r.own.turned = true
+            end
+        end
+    end
     if r.gain >= r.threshold then
         return mail(route, route == "ah" and "auction house" or "disenchant", r, item, settings)
     end
@@ -1058,7 +1134,11 @@ evaluate = function(item, price, settings)
         r.longShot, r.gain = shot, nil
         return r
     end
-    return keep(K.notWorth, r)
+    local kept = keep(K.notWorth, r)
+    -- What turned it, on the row and in the tooltip (operator, 2026-12-03: "not worth it: 0 of your 3
+    -- auctions sold"). Display only: code reads the kind and `own.turned`.
+    if r.own and r.own.turned then kept.reason = kept.reason .. ": " .. ns.Auctions.OfText(r.own.sold, r.own.expired) end
+    return kept
 end
 
 --- Pure: the verdict for an item the price source has no auction price for, or only one older
