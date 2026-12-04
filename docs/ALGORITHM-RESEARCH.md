@@ -658,3 +658,33 @@ Forever's item data, so a potion Forever adds under a new ID isn't taken). The w
 read in the source. That an ID table is safer than the item class is judgement: Classic Era files every
 consumable under one subclass, and how Forever files them has not been seen in game. The unit prices of the
 tester's potions are an estimate from the screenshot's gains, not measured.
+
+### 10.1 One binding per kind (2026-12-04)
+
+The case: the operator, the day after 0.51 shipped the one binding: "i want separate bindings for healing and
+mana potions". One Potions binding sent all 12 potions to one player, so healing potions for a tank and mana
+potions for a healer could not both be bound. Picks (operator, 2026-12-04, the first option of each question):
+
+- **Rows: two replace the one.** Step 2 offers "Healing potions" (the 6 healing IDs) and "Mana potions" (the 6
+  mana IDs), each its own binding with its own player, cap and Remove. Both kinds to one player is two
+  presses and two of the 12 bindings a scope holds, where it was one. Not picked: three rows (the one for
+  both kept beside the two).
+- **Saved ones: split in two.** A Potions binding saved by 0.51 or 0.52 becomes "Healing potions to <player>"
+  and "Mana potions to <player>" at login, where it was in the list, with its cap, date and class; healing only
+  for a warrior or a rogue. The same potions go to the same player as before. Not picked: leave it as one
+  binding for both until removed.
+- **No mana: no Mana potions row.** A warrior or a rogue is offered Healing potions only, `Routes.Add` refuses
+  a Mana potions binding for one, and a saved one takes nothing, so pick 1A's rule stands. A player whose
+  class isn't known is offered both, as before. Not picked: offer it for anyone ("my press wins").
+- **Wording: "Healing potions" / "Mana potions"** on the row, in the bindings list, on the mail row's chip and
+  in the hint. Not picked: the range in brackets on the step 2 rows ("(Minor to Major)").
+
+Mine, following the picks: the split keeps both halves even where it takes a list past the 12-binding limit
+(a full list of twelve Potions bindings becomes twenty-four); dropping one would stop mail that went before,
+and nothing can be added until the list is back under the limit. A build older than this one reads the new
+records as no binding (0.51 and 0.52 know only the both-kinds record), so after a downgrade the potions
+follow the normal rule until the update is back.
+
+What it rests on: nothing new is measured. The kinds are the two ID tables of section 10 (read in a source);
+that the split mails what was mailed before is covered by specs (`spec/potions_spec.lua`, the critical path's
+older-SavedVariables case), not seen in game.

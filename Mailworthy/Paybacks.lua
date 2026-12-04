@@ -51,7 +51,7 @@ Paybacks.RANGED = { [2] = "bow", [3] = "gun", [18] = "crossbow", [19] = "wand", 
 Paybacks.SHARPENING = { [2862] = true, [2863] = true, [2871] = true, [7964] = true, [12404] = true, [18262] = true }
 Paybacks.WEIGHTSTONE = { [3239] = true, [3240] = true, [3241] = true, [7965] = true, [12643] = true }
 Paybacks.SCOPES = { [4405] = true, [4406] = true, [4407] = true, [10546] = true, [10548] = true }
--- Alchemy's healing and mana potions (Classic's IDs, Potions.lua: a Potions binding takes the same ones): a mana
+-- Alchemy's healing and mana potions (Classic's IDs, Potions.lua: the Healing potions and Mana potions bindings take the same ones): a mana
 -- potion only for a class with mana.
 Paybacks.HEALING, Paybacks.MANA, Paybacks.NO_MANA = ns.Potions.HEALING, ns.Potions.MANA, ns.Potions.NO_MANA
 Paybacks.WAND_CLASSES = { MAGE = true, PRIEST = true, WARLOCK = true }

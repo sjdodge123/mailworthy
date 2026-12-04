@@ -28,12 +28,15 @@
 -- what that class's own skill levels on (ClassSkills.lua, 2026-11-20): locked lockboxes for a rogue,
 -- Comprehension scrolls for a mage, like a profession's materials (Routes.SkillItem).
 --
--- A Potions binding (a tester, 2026-12-03: "still not seeing potions binding options"; the operator's
--- picks 1A to 5A the same day, media/potions-binding-prototype.html): { to, potions = true, toClass }.
--- It takes Classic's healing and mana potions by item ID (Potions.lua), like a profession's materials:
--- whatever their price, under the cap (2A). A mana potion is left out when the bound player was a
--- warrior or a rogue when bound (`toClass`, 1A). The mail goes to the player named: they drink them.
--- Nothing keeps a potion for this character but the lock (3A); never a guild rule or a suggestion (4A).
+-- A potions binding (a tester, 2026-12-03: "still not seeing potions binding options"; the operator's
+-- picks 1A to 5A the same day, media/potions-binding-prototype.html), one per kind (operator,
+-- 2026-12-04: "i want separate bindings for healing and mana potions"): { to, potions = "healing" or
+-- "mana", toClass }. It takes Classic's healing or mana potions by item ID (Potions.lua), like a
+-- profession's materials: whatever their price, under the cap (2A). A Mana potions binding is never made
+-- for a player who is a warrior or a rogue when bound (`toClass`, 1A), and one saved for such a player
+-- takes nothing. The mail goes to the player named: they drink them. Nothing keeps a potion for this
+-- character but the lock (3A); never a guild rule or a suggestion (4A). The one binding for both kinds
+-- that 0.51 and 0.52 saved (`potions = true`) becomes the two at login (Routes.MigratePotions).
 --
 -- Who can be bound: the party / raid (unit tokens), the guild (C_Club member
 -- info, which carries each member's two professions and presence, as Blizzard's
@@ -61,7 +64,8 @@ Routes.SCOPE_REPORT = { account = "all my characters", character = "this charact
 -- player's group (a party member's: "While grouped"). Kept in memory only, never saved.
 Routes.TEMP = { visit = "this visit", group = "while grouped" }
 Routes.ROUTE = "friend"     -- the verdict route of a diverted item
-Routes.POTIONS = "potions"  -- what Routes.Add takes for a Potions binding, and its key's first part
+-- What Routes.Add takes for a potions binding, by kind, and its key's first part.
+Routes.POTIONS = { healing = "potions:healing", mana = "potions:mana" }
 
 -- Verdicts a binding never overrides (AGENTS safety: never a locked item, and nothing the game
 -- wouldn't let us attach): the kinds flagged `hard` in Valuation.KINDS (Valuation.HardKeep).
@@ -174,7 +178,8 @@ end
 --- "Mage items" for a class binding.
 function Routes.What(route)
     if route.payback then return "Made for them" end -- a payback pick (Paybacks.lua)
-    if Routes.IsPotions(route) then return "Potions" end
+    local potions = Routes.PotionsKind(route)
+    if potions then return ns.Potions.NAMES[potions] end
     if route.class then return (ns.Classes.Name(route.class) or tostring(route.class)) .. " items" end
     return (Routes.ProfessionName(route.profession) or "?") .. " materials"
 end
@@ -183,23 +188,36 @@ function Routes.Key(profession, to)
     return tostring(profession) .. "|" .. tostring(to):lower()
 end
 
---- A saved binding's key: "333|bob" for a profession, "class:MAGE|bob" for a class, "potions|bob" for potions.
+--- A saved binding's key: "333|bob" for a profession, "class:MAGE|bob" for a class,
+--- "potions:healing|bob" / "potions:mana|bob" for potions.
 function Routes.KeyOf(r)
-    if Routes.IsPotions(r) then return Routes.Key(Routes.POTIONS, r.to) end
+    local potions = Routes.PotionsKind(r)
+    if potions then return Routes.Key(Routes.POTIONS[potions], r.to) end
     return Routes.Key(r.class and ("class:" .. tostring(r.class)) or r.profession, r.to)
 end
 
---- Pure: is this record a Potions binding: `potions` exactly true, and neither a profession nor a class
---- (Codex review, 2026-12-03: a record with a profession and a stray `potions = "yes"` took potions; such a
---- record is its profession's or its class's binding, as before).
-function Routes.IsPotions(route)
-    return type(route) == "table" and route.potions == true and route.profession == nil and route.class == nil
+--- Pure: the kind of potions a record is a binding for, "healing" or "mana", or nil: `potions` exactly
+--- one of the two, and neither a profession nor a class (Codex review, 2026-12-03: a record with a
+--- profession and a stray `potions = "yes"` took potions; such a record is its profession's or its
+--- class's binding, as before). The old `potions = true` (both kinds, 0.51 and 0.52) is no binding
+--- either: Routes.MigratePotions makes the two of it at login.
+function Routes.PotionsKind(route)
+    if type(route) ~= "table" or route.profession ~= nil or route.class ~= nil then return nil end
+    local kind = route.potions
+    return type(kind) == "string" and Routes.POTIONS[kind] ~= nil and kind or nil
 end
 
---- Pure: what a Potions binding takes, in words: "healing and mana potions", or "healing potions" for a
---- player whose class has no mana (`class`: a token, or nil when it isn't known).
-function Routes.PotionsText(class)
-    return ns.Potions.ItemsText(class)
+--- Pure: is this record a potions binding (Healing potions or Mana potions)?
+function Routes.IsPotions(route)
+    return Routes.PotionsKind(route) ~= nil
+end
+
+--- Pure: the kind ("healing" / "mana") that `what`, as Routes.Add takes it, names, or nil.
+function Routes.PotionsWhat(what)
+    for kind, name in pairs(Routes.POTIONS) do
+        if what == name then return kind end
+    end
+    return nil
 end
 
 --- Pure: the class skill (ClassSkills.SKILLS' entry) whose item a class binding takes like a profession
@@ -227,9 +245,11 @@ end
 --- (Tiers) doesn't match, unless `tiers` is false or converting it still pays
 --- (Tiers.WorthConverting with `priceOf`: the friend converts it); the second return is then true.
 function Routes.Matches(route, item, tiers, priceOf)
-    -- A Potions binding: Classic's healing and mana potions by item ID (Potions.lua; operator, 2026-12-03,
-    -- pick 1A), a mana potion only for a player whose class, as known when bound, has mana.
-    if Routes.IsPotions(route) then return ns.Potions.Takes(item.itemID, route.toClass) end
+    -- A potions binding: Classic's healing or mana potions by item ID, its own kind only (Potions.lua;
+    -- operator, 2026-12-03, pick 1A; 2026-12-04, one binding per kind), a mana potion only for a player
+    -- whose class, as known when bound, has mana.
+    local potions = Routes.PotionsKind(route)
+    if potions then return ns.Potions.Takes(item.itemID, potions, route.toClass) end
     if route.class then -- a class binding: what only that class may use, and this character can't
         return Routes.SkillItem(route, item) ~= nil
             or ns.Classes.ForOther(item.classes, route.class, item.myClass) == true
@@ -765,10 +785,10 @@ function Routes.Get(key)
 end
 
 --- Add a binding. `what`: a crafting profession's skill line ID, a class token ("MAGE") for
---- a class binding, or Routes.POTIONS for a Potions binding. opts: scope ("account" default /
---- "character"), cap (copper; false = none), gear (an Enchanting binding's Gear switch: nil = on,
---- Routes.NewGear; false = every piece), class (a Potions binding: the bound player's class when it is
---- known, saved as `toClass`: a warrior or a rogue gets no mana potions).
+--- a class binding, or Routes.POTIONS.healing / Routes.POTIONS.mana for a potions binding. opts: scope
+--- ("account" default / "character"), cap (copper; false = none), gear (an Enchanting binding's Gear
+--- switch: nil = on, Routes.NewGear; false = every piece), class (a potions binding: the bound player's
+--- class when it is known, saved as `toClass`: no Mana potions binding for a warrior or a rogue).
 --- Returns the binding, or nil and why.
 function Routes.Add(name, what, opts)
     opts = opts or {}
@@ -779,9 +799,15 @@ function Routes.Add(name, what, opts)
     -- guild's rule for that profession is left out ("personal wins", Guild.Rules), and with "All my
     -- characters" the others mail them here. Not for a class: this character's class items are its own.
     local toSelf = Routes.IsMe(name)
-    local profession, class, potions = tonumber(what), nil, what == Routes.POTIONS
+    local profession, class, potions = tonumber(what), nil, Routes.PotionsWhat(what)
+    local toClass
     if potions then
         profession = nil -- (a binding to yourself: your other characters mail their potions here)
+        toClass = toSelf and ns.Classes.Mine() or (opts.class and ns.Classes.Token(opts.class)) or nil
+        -- No Mana potions binding for a warrior or a rogue (operator, 2026-12-04: "No Mana row for them").
+        if not ns.Potions.Offered(potions, toClass) then
+            return nil, "a " .. tostring(ns.Classes.Name(toClass) or toClass):lower() .. " has no mana"
+        end
     elseif not profession then
         class = type(what) == "string" and ns.Classes.Token(what) or nil
         if not class then return nil, "not a crafting profession or a class" end
@@ -791,10 +817,7 @@ function Routes.Add(name, what, opts)
     end
     local route = { to = name, profession = profession, class = class,
         cap = opts.cap == nil and Routes.DEFAULT_CAP or (opts.cap or nil), at = Util.Now() }
-    if potions then
-        route.potions = true
-        route.toClass = toSelf and ns.Classes.Mine() or (opts.class and ns.Classes.Token(opts.class)) or nil
-    end
+    if potions then route.potions, route.toClass = potions, toClass end
     if opts.gear ~= false then route.gear = Routes.NewGear(profession) end
     local key = Routes.KeyOf(route)
     if find(key) then return nil, "already bound" end
@@ -1005,7 +1028,60 @@ ns.On("MAIL_CLOSED", function()
 end)
 
 ns.On("GROUP_ROSTER_UPDATE", function() Routes.GroupChanged() end)
-ns.On("PLAYER_LOGIN", function() ns.Mailer.OnChanged(Routes.AfterRun) end)
+--- Pure: one saved list with every old Potions binding (0.51, 0.52: `potions = true`, healing and mana
+--- potions to one player) made into the two it stands for (operator, 2026-12-04: "Split it in two"):
+--- Healing potions and Mana potions to that player, where it was in the list, with its cap, date and
+--- class; healing only for a warrior or a rogue (who got no mana potions before either). One the list
+--- already holds isn't made twice. A record with a profession or a class is that binding, as before. The
+--- split may leave the list one over Routes.MAX: nothing is dropped (what was mailed before still is),
+--- and nothing more can be added until one is removed. Returns the number of bindings it split.
+function Routes.SplitPotions(list)
+    if type(list) ~= "table" then return 0 end
+    local have, split = {}, 0
+    for _, r in ipairs(list) do
+        if Routes.IsPotions(r) and r.to then have[Routes.KeyOf(r)] = true end
+    end
+    local i = 1
+    while i <= #list do
+        local r = list[i]
+        if type(r) == "table" and r.potions == true and r.profession == nil and r.class == nil and r.to then
+            table.remove(list, i)
+            split = split + 1
+            for _, kind in ipairs(ns.Potions.KINDS) do
+                local copy = {}
+                for k, v in pairs(r) do copy[k] = v end
+                copy.potions = kind
+                local key = Routes.KeyOf(copy)
+                if ns.Potions.Offered(kind, r.toClass) and not have[key] then
+                    have[key] = true
+                    table.insert(list, i, copy)
+                    i = i + 1
+                end
+            end
+        else
+            i = i + 1
+        end
+    end
+    return split
+end
+
+--- Split the old Potions bindings of this character and of every realm of the account (login).
+function Routes.MigratePotions()
+    local split = Routes.SplitPotions(MailworthyCharDB and MailworthyCharDB.routes)
+    for _, list in pairs(Util.Table(MailworthyDB and MailworthyDB.routes)) do
+        split = split + Routes.SplitPotions(list)
+    end
+    if split > 0 then
+        ns.Log.Add("routes", "%d Potions binding(s) split into Healing potions and Mana potions", split)
+        ns.Bags.InputsChanged("routes")
+    end
+    return split
+end
+
+ns.On("PLAYER_LOGIN", function()
+    Routes.MigratePotions()
+    ns.Mailer.OnChanged(Routes.AfterRun)
+end)
 
 -- Candidates: who can be bound ------------------------------------------------------
 
