@@ -29,7 +29,7 @@ local _, ns = ...
 local UI = {}
 ns.RoutesUI = UI
 
-UI.BINDING_ROWS, UI.CANDIDATE_ROWS, UI.PROFESSION_ROWS = 4, 6, 10 -- class items, potions, 8 professions
+UI.BINDING_ROWS, UI.CANDIDATE_ROWS, UI.PROFESSION_ROWS = 4, 6, 11 -- class items, healing and mana potions, 8 professions
 local WIDTH = 560
 local BIND_ROW, LIST_ROW = 50, 26
 local GEAR_LINE = 26     -- an Enchanting row's third line: the Gear switch
@@ -569,10 +569,10 @@ end
 
 --- Step 2's choices for the picked player: their class's items first when their class is known
 --- (operator, 2026-11-08: a mage-only scroll to a mage friend; not for guild rules, which are
---- per profession), then potions (a tester, 2026-12-03; the operator's pick 5A: "Potions (healing and mana
---- potions)", under the class row; never a guild rule, pick 4A; for a player whose class has no mana the
---- bracket says what the binding takes for them: "healing potions"), then every crafting profession.
---- { { id, class, potions, toClass, text, suggested }, ... }.
+--- per profession), then potions (a tester, 2026-12-03; the operator's pick 5A: under the class row; never
+--- a guild rule, pick 4A), a row for each kind (operator, 2026-12-04: "Two rows replace it", "Healing
+--- potions / Mana potions"; no Mana potions row for a warrior or a rogue: "No Mana row for them"), then
+--- every crafting profession. { { id, class, potions ("healing" / "mana"), toClass, text, suggested }, ... }.
 function UI.Options(candidate, forGuild)
     local list = {}
     local class = candidate and ns.Classes.Token(candidate.class)
@@ -587,8 +587,11 @@ function UI.Options(candidate, forGuild)
     if not forGuild then
         -- This character as the player (Routes.Me: no class on it): its own class.
         local toClass = class or (candidate and candidate.sources and candidate.sources.me and ns.Classes.Mine()) or nil
-        list[#list + 1] = { potions = true, toClass = toClass,
-            text = "Potions (" .. ns.Routes.PotionsText(toClass) .. ")" }
+        for _, kind in ipairs(ns.Potions.KINDS) do
+            if ns.Potions.Offered(kind, toClass) then
+                list[#list + 1] = { potions = kind, toClass = toClass, text = ns.Potions.NAMES[kind] }
+            end
+        end
     end
     local suggested = {}
     for _, p in ipairs(candidate and ns.Routes.Suggested(candidate) or {}) do suggested[p.id] = true end
@@ -697,14 +700,6 @@ function UI.Pick(i)
 end
 
 
---- Pure: what a new Potions binding's hint adds for a player without mana (" (healing potions only: a
---- warrior has no mana)"), "" for any other binding.
-function UI.PotionsNote(route)
-    if not (ns.Routes.IsPotions(route) and ns.Potions.NoMana(route.toClass)) then return "" end
-    return string.format(" (healing potions only: a %s has no mana)",
-        tostring(ns.Classes.Name(route.toClass) or route.toClass):lower())
-end
-
 --- Step 2: the profession; a binding is saved for all the account's characters here, a
 --- guild rule goes to the draft (published with Publish to guild).
 function UI.Bind(i)
@@ -725,7 +720,7 @@ function UI.Bind(i)
     if target == "guild" and p.potions then return end -- never offered there (pick 4A)
     local route, err
     if p.potions then
-        route, err = ns.Routes.Add(picked.name, ns.Routes.POTIONS, { class = p.toClass })
+        route, err = ns.Routes.Add(picked.name, ns.Routes.POTIONS[p.potions], { class = p.toClass })
     else
         route, err = ns.Routes.Add(picked.name, p.class or p.id)
     end
@@ -736,8 +731,8 @@ function UI.Bind(i)
     local text = ns.Routes.IsMe(route.to)
         and string.format("%s now stay with you%s. Remove it any time.", ns.Routes.What(route),
             route.scope == "character" and "" or ": your other characters mail them here")
-        or string.format("%s now go to %s%s. Remove it any time; at the mailbox, Skip once drops it for one visit.",
-            ns.Routes.What(route), route.to, UI.PotionsNote(route))
+        or string.format("%s now go to %s. Remove it any time; at the mailbox, Skip once drops it for one visit.",
+            ns.Routes.What(route), route.to)
     setHint(text)
     ns.Print(text)
     picked, view = nil, "list"

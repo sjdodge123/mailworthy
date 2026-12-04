@@ -57,7 +57,7 @@ local function scanKey(settings)
     for _, k in ipairs(keys) do parts[#parts + 1] = k .. "=" .. tostring(settings[k]) end
     for _, r in ipairs(ns.Routes.Active()) do
         parts[#parts + 1] = table.concat({ "route", tostring(r.to),
-            tostring(r.profession or r.class or (ns.Routes.IsPotions(r) and ns.Routes.POTIONS)), tostring(r.cap) }, ":")
+            tostring(r.profession or r.class or ns.Routes.PotionsKind(r)), tostring(r.cap) }, ":")
     end
     for _, slot in ipairs(ns.Bags.Slots()) do
         parts[#parts + 1] = table.concat({ slot.bag, slot.slot, slot.link, slot.count, tostring(slot.inUse) }, ":")

@@ -1,16 +1,23 @@
 -- Potions (a tester, 2026-12-03, forwarded by the operator: "still not seeing potions binding options").
--- What a Potions binding takes (Routes, "Potions to Bob") and what a payback idea calls a healing or a
--- mana potion (Paybacks.lua): Classic's healing and mana potions, by item ID.
+-- What a potions binding takes (Routes, "Healing potions to Bob", "Mana potions to Carol") and what a
+-- payback idea calls a healing or a mana potion (Paybacks.lua): Classic's healing and mana potions, by
+-- item ID.
 --
 -- The operator's picks (2026-12-03, on media/potions-binding-prototype.html; docs/ALGORITHM-RESEARCH.md
 -- section 10):
---   1A  healing and mana potions only, these 12 items; a mana potion is left out when the bound player
---       was a warrior or a rogue when bound (as a payback idea leaves it out);
+--   1A  healing and mana potions only, these 12 items; a mana potion never goes to a player who was a
+--       warrior or a rogue when bound (as a payback idea leaves it out);
 --   2A  like a profession's materials: whatever the price, under the binding's cap;
 --   3A  nothing keeps a potion for this character but the lock, as before;
 --   4A  never a guild template rule (an older Mailworthy drops a rule whose skill line it doesn't know
 --       and then never completes the template: Guild.DecodePart, Comms.Assembler);
---   5A  the row reads "Potions (healing and mana potions)", under the class row.
+--   5A  the row under the class row.
+-- Two bindings, one per kind (operator, 2026-12-04: "i want separate bindings for healing and mana
+-- potions"; picks: "Two rows replace it", "Split it in two", "No Mana row for them", "Healing potions /
+-- Mana potions"): a Healing potions binding takes the six healing potions, a Mana potions binding the six
+-- mana potions, each with its own player, cap and Remove. The one binding for both that 0.51 and 0.52
+-- saved becomes the two at login (Routes.MigratePotions). A warrior or a rogue is never offered Mana
+-- potions, and a Mana potions binding for one takes nothing.
 --
 -- By item ID, not by the game's item class: how Forever files consumables (one subclass, as Classic Era
 -- does, or Potion / Elixir / Flask) isn't known, and an ID holds before the item's data loads. Each ID
@@ -49,15 +56,23 @@ function Potions.NoMana(class)
     return class ~= nil and Potions.NO_MANA[class] == true
 end
 
---- Pure: does a Potions binding for a player of `class` (a token, or nil when it wasn't known when
---- bound) take this item? A healing potion always, a mana potion unless the class has no mana.
-function Potions.Takes(itemID, class)
-    local kind = Potions.Kind(itemID)
+-- The two kinds, in the order the friends window lists them, and the name each has everywhere a binding
+-- is named (the step 2 row, the bindings list, the mail window's "To:" line, the row's reason, the hint;
+-- operator, 2026-12-04). The mail row's chip reads "to <name>", as for every binding.
+Potions.KINDS = { "healing", "mana" }
+Potions.NAMES = { healing = "Healing potions", mana = "Mana potions" }
+
+--- Pure: is `kind` one a player of `class` (a token, or nil when it isn't known) can be bound for?
+--- Healing potions always, mana potions unless the class has no mana.
+function Potions.Offered(kind, class)
     if kind == "mana" then return not Potions.NoMana(class) end
-    return kind ~= nil
+    return kind == "healing"
 end
 
---- Pure: what a Potions binding for a player of `class` takes, in words (the add view's row, the hint).
-function Potions.ItemsText(class)
-    return Potions.NoMana(class) and "healing potions" or "healing and mana potions"
+--- Pure: does a binding for `kind` ("healing" / "mana") to a player of `class` (a token, or nil when it
+--- wasn't known when bound) take this item? Only a potion of its own kind, and a mana potion never for
+--- a class without mana.
+function Potions.Takes(itemID, kind, class)
+    local is = Potions.Kind(itemID)
+    return is ~= nil and is == kind and Potions.Offered(kind, class)
 end

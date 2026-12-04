@@ -335,21 +335,23 @@ describe("D-pad reach in every view", function()
         assertNavigable("friends add, step 1", 3)
         _G.MailworthyFriendsPick1:Click()
         tick()
-        -- you: the Potions row (2026-12-03), then the eight professions, Back and Done
-        assert.equal("Potions (healing and mana potions)", _G.MailworthyFriendsProfession1:GetText())
-        assertNavigable("friends add, step 2", 11)
-        -- a player whose class is known: the class row, the Potions row under it, every row a D-pad stop
+        -- you: the Healing potions and Mana potions rows (2026-12-04), then the eight professions, Back and Done
+        assert.equal("Healing potions", _G.MailworthyFriendsProfession1:GetText())
+        assert.equal("Mana potions", _G.MailworthyFriendsProfession2:GetText())
+        assertNavigable("friends add, step 2", 12)
+        -- a player whose class is known: the class row, the two potions rows under it, every row a D-pad stop
         _G.MailworthyFriendsBack:Click()
         tick()
         ns.RoutesUI.Candidates()[2].class = "PALADIN"
         _G.MailworthyFriendsPick2:Click()
         tick()
-        assert.equal("Potions (healing and mana potions)", _G.MailworthyFriendsProfession2:GetText())
-        assert.is_true(_G.MailworthyFriendsProfession10:IsVisible(), "ten rows: none cut off")
+        assert.equal("Healing potions", _G.MailworthyFriendsProfession2:GetText())
+        assert.equal("Mana potions", _G.MailworthyFriendsProfession3:GetText())
+        assert.is_true(_G.MailworthyFriendsProfession11:IsVisible(), "eleven rows: none cut off")
         local stops = {}
         for _, c in ipairs(ns.Nav.Candidates()) do stops[c.button] = true end
-        for i = 1, 10 do assert.is_true(stops[_G["MailworthyFriendsProfession" .. i]] == true, "row " .. i .. " is a D-pad stop") end
-        assertNavigable("friends add, step 2 with a class row and the Potions row", 12)
+        for i = 1, 11 do assert.is_true(stops[_G["MailworthyFriendsProfession" .. i]] == true, "row " .. i .. " is a D-pad stop") end
+        assertNavigable("friends add, step 2 with a class row and the two potions rows", 13)
         ns.RoutesUI.Frame():Hide()
         ns.Guild.DraftAdd(BOB, ENCHANTING)
         ns.Guild.DraftAdd("Ann Other", 197)

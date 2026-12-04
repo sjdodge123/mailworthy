@@ -1,16 +1,19 @@
--- A Potions binding (a tester, 2026-12-03: "still not seeing potions binding options"; the operator's
+-- Potions bindings (a tester, 2026-12-03: "still not seeing potions binding options"; the operator's
 -- picks the same day, media/potions-binding-prototype.html): 1A healing and mana potions by item ID, a
 -- mana potion never for a warrior or a rogue; 2A like a profession's materials, whatever the price,
 -- under the cap; 3A nothing keeps a potion for this character but the lock; 4A never a guild rule;
--- 5A the row "Potions (healing and mana potions)" under the class row.
+-- 5A the rows under the class row. One binding per kind (operator, 2026-12-04: "i want separate bindings
+-- for healing and mana potions"; picks: two rows replace the one, a saved Potions binding is split in
+-- two, no Mana potions row for a warrior or a rogue, "Healing potions" / "Mana potions").
 local loadAddon = require("spec.support.load_addon")
 
 local GREATER_MANA, MANA, GREATER_HEALING, LESSER_HEALING = 6149, 3827, 1710, 858
 local CHOWDER, ELIXIR, HERB, ORE = 16766, 2454, 2447, 2770
-local BOB = "Bob Surname"
+local BOB, CAROL = "Bob Surname", "Carol Healer"
+local HEALING_KEY, MANA_KEY = "potions:healing|bob surname", "potions:mana|bob surname"
 local BANK_ALT = "Roknua Themicrulah"
 
-describe("a Potions binding", function()
+describe("potions bindings", function()
     local ns, prices
     local GM_LINK = WowStub.link(GREATER_MANA, "Greater Mana Potion")
     local GH_LINK = WowStub.link(GREATER_HEALING, "Greater Healing Potion")
@@ -22,10 +25,18 @@ describe("a Potions binding", function()
         local it = find(ns.Bags.Evaluate().mail, itemID)
         return it and (it.result.to or BANK_ALT) or nil
     end
+    --- Both kinds to Bob (Mana potions only for a class with mana): the healing binding, the mana one.
     local function bind(class, opts)
         opts = opts or {}
         opts.class = class
-        return assert(ns.Routes.Add(BOB, ns.Routes.POTIONS, opts))
+        local healing = assert(ns.Routes.Add(BOB, ns.Routes.POTIONS.healing, opts))
+        local mana = ns.Potions.Offered("mana", ns.Classes.Token(class))
+            and assert(ns.Routes.Add(BOB, ns.Routes.POTIONS.mana, opts)) or nil
+        return healing, mana
+    end
+    local function unbind()
+        ns.Routes.Remove(HEALING_KEY)
+        ns.Routes.Remove(MANA_KEY)
     end
 
     before_each(function()
@@ -70,18 +81,30 @@ describe("a Potions binding", function()
         assert.same(mana, ns.Potions.MANA_NAMES)
         for id in pairs(healing) do
             assert.equal("healing", ns.Potions.Kind(id))
-            assert.is_true(ns.Potions.Takes(id, "WARRIOR"), "anyone drinks a healing potion")
+            assert.is_true(ns.Potions.Takes(id, "healing", "WARRIOR"), "anyone drinks a healing potion")
+            assert.is_false(ns.Potions.Takes(id, "mana", "PALADIN"), "a Mana potions binding takes no healing potion")
         end
         for id in pairs(mana) do
             assert.equal("mana", ns.Potions.Kind(id))
-            assert.is_true(ns.Potions.Takes(id, nil), "class unknown: it goes")
-            assert.is_true(ns.Potions.Takes(id, "PALADIN"))
-            assert.is_false(ns.Potions.Takes(id, "WARRIOR"))
-            assert.is_false(ns.Potions.Takes(id, "ROGUE"))
+            assert.is_true(ns.Potions.Takes(id, "mana", nil), "class unknown: it goes")
+            assert.is_true(ns.Potions.Takes(id, "mana", "PALADIN"))
+            assert.is_false(ns.Potions.Takes(id, "mana", "WARRIOR"))
+            assert.is_false(ns.Potions.Takes(id, "mana", "ROGUE"))
+            assert.is_false(ns.Potions.Takes(id, "healing", "PALADIN"), "a Healing potions binding takes no mana potion")
+            assert.is_false(ns.Potions.Takes(id, nil, "PALADIN"), "no kind: nothing")
+            assert.is_false(ns.Potions.Takes(id, true, "PALADIN"), "the old both-kinds value is no kind")
         end
         assert.is_nil(ns.Potions.Kind(ELIXIR), "an elixir is no potion here (pick 1A)")
         assert.is_nil(ns.Potions.Kind(CHOWDER))
-        assert.is_false(ns.Potions.Takes(nil))
+        assert.is_false(ns.Potions.Takes(nil, "healing"))
+        assert.is_false(ns.Potions.Takes(ELIXIR, "healing"))
+        assert.same({ "healing", "mana" }, ns.Potions.KINDS)
+        assert.same({ healing = "Healing potions", mana = "Mana potions" }, ns.Potions.NAMES)
+        assert.is_true(ns.Potions.Offered("healing", "WARRIOR"))
+        assert.is_false(ns.Potions.Offered("mana", "WARRIOR"))
+        assert.is_false(ns.Potions.Offered("mana", "ROGUE"))
+        assert.is_true(ns.Potions.Offered("mana", nil))
+        assert.is_false(ns.Potions.Offered("elixirs", "PALADIN"))
         assert.equal(ns.Potions.HEALING, ns.Paybacks.HEALING)
         assert.equal(ns.Potions.MANA, ns.Paybacks.MANA)
         assert.equal(ns.Potions.NO_MANA, ns.Paybacks.NO_MANA)
@@ -95,23 +118,31 @@ describe("a Potions binding", function()
         assert.equal("noprice", find(result.mail, LESSER_HEALING).result.route)
     end)
 
-    it("takes healing and mana potions like a profession's materials: whatever the price, under its cap (2A)", function()
-        local route = bind("PALADIN")
-        assert.equal("potions|bob surname", route.key)
-        assert.is_true(route.potions)
+    it("each takes its own kind like a profession's materials: whatever the price, under its cap (2A)", function()
+        local healing, route = bind("PALADIN")
+        assert.equal(HEALING_KEY, healing.key)
+        assert.equal(MANA_KEY, route.key)
+        assert.equal("healing", healing.potions)
+        assert.equal("mana", route.potions)
         assert.equal("PALADIN", route.toClass)
         assert.equal(ns.Routes.DEFAULT_CAP, route.cap)
-        assert.equal("Potions to Bob Surname", ns.Routes.Describe(route))
+        assert.equal("Healing potions to Bob Surname", ns.Routes.Describe(healing))
+        assert.equal("Mana potions to Bob Surname", ns.Routes.Describe(route))
+        assert.equal(2, ns.Routes.Count(), "two bindings")
         local result = ns.Bags.Evaluate()
         local gm = find(result.mail, GREATER_MANA).result
         assert.equal(BOB, gm.to, "the case that raised it: Greater Mana Potion x2 at 6s each")
-        assert.equal("Potions go to Bob Surname", gm.reason)
+        assert.equal("Mana potions go to Bob Surname", gm.reason)
         assert.equal("friend", gm.route)
         assert.equal(route.key, gm.key)
-        assert.equal("Potions", gm.what)
+        assert.equal("Mana potions", gm.what)
         assert.is_nil(gm.guild, "never counted for a guild")
         assert.equal(BOB, find(result.mail, MANA).result.to)
-        assert.equal(BOB, find(result.mail, GREATER_HEALING).result.to, "unlocked, it goes too")
+        local gh = find(result.mail, GREATER_HEALING).result
+        assert.equal(BOB, gh.to, "unlocked, it goes too")
+        assert.equal(healing.key, gh.key)
+        assert.equal("Healing potions", gh.what)
+        assert.equal("Healing potions go to Bob Surname", gh.reason)
         assert.equal(BOB, find(result.mail, LESSER_HEALING).result.to, "no auction price: still the player's")
         -- nothing else: food, an elixir, a herb (an Alchemy binding's), ore
         for _, id in ipairs({ CHOWDER, ELIXIR, HERB, ORE }) do
@@ -139,24 +170,67 @@ describe("a Potions binding", function()
         assert.equal(BANK_ALT, to(ORE))
     end)
 
-    it("a warrior or a rogue gets no mana potions: those follow the normal rule (1A)", function()
+    it("healing potions to one player, mana potions to another (operator, 2026-12-04)", function()
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS.healing, { class = "WARRIOR" }))
+        local result = ns.Bags.Evaluate()
+        assert.equal(BOB, find(result.mail, GREATER_HEALING).result.to)
+        assert.equal(BOB, find(result.mail, LESSER_HEALING).result.to)
+        assert.is_nil(find(result.mail, GREATER_MANA).result.to, "a Healing potions binding leaves the mana potions alone")
+        assert.equal("ah", find(result.mail, GREATER_MANA).result.route)
+        assert.same({}, find(result.mail, GREATER_MANA).choices or {}, "and no pick sends one to Bob")
+        local mana = assert(ns.Routes.Add(CAROL, ns.Routes.POTIONS.mana, { class = "PRIEST" }))
+        assert.equal("potions:mana|carol healer", mana.key)
+        result = ns.Bags.Evaluate()
+        assert.equal(CAROL, find(result.mail, GREATER_MANA).result.to)
+        assert.equal(CAROL, find(result.mail, MANA).result.to)
+        assert.equal(BOB, find(result.mail, GREATER_HEALING).result.to, "the healing potions still go to Bob")
+        assert.equal(1, #find(result.mail, GREATER_MANA).choices, "a mana potion's row offers Carol only")
+        assert.equal(mana.key, find(result.mail, GREATER_MANA).choices[1].key)
+        assert.equal(HEALING_KEY, find(result.mail, GREATER_HEALING).choices[1].key)
+        ns.Routes.Pick(GM_LINK, HEALING_KEY)
+        assert.equal(CAROL, to(GREATER_MANA), "a stale pick of the healing binding moves no mana potion")
+        ns.Routes.ClearPicks()
+        -- each has its own cap and its own Remove
+        prices[GM_LINK] = 1500
+        ns.Routes.StepCap(HEALING_KEY, 1)
+        assert.is_nil(find(ns.Bags.Evaluate().mail, GREATER_MANA).result.to, "over the mana binding's cap: the normal rule")
+        prices[GM_LINK] = 600
+        assert.is_true(ns.Routes.Remove(mana.key))
+        assert.equal(BANK_ALT, to(GREATER_MANA))
+        assert.equal(BOB, to(GREATER_HEALING), "removing one leaves the other")
+        -- the same kind twice for one player isn't made; the other kind is
+        assert.same({ nil, "already bound" }, { ns.Routes.Add(BOB, ns.Routes.POTIONS.healing) })
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS.mana))
+    end)
+
+    it("a warrior or a rogue gets no mana potions: no binding is made, those follow the normal rule (1A)", function()
         bind("WARRIOR")
+        assert.same({ nil, "a warrior has no mana" }, { ns.Routes.Add(BOB, ns.Routes.POTIONS.mana, { class = "WARRIOR" }) })
+        assert.same({ nil, "a rogue has no mana" }, { ns.Routes.Add(BOB, ns.Routes.POTIONS.mana, { class = "Rogue" }) })
+        assert.equal(1, ns.Routes.Count())
         local result = ns.Bags.Evaluate()
         assert.is_nil(find(result.mail, GREATER_MANA).result.to, "a warrior has no mana")
         assert.equal("ah", find(result.mail, GREATER_MANA).result.route)
         assert.is_nil(find(result.mail, MANA).result.to)
         assert.equal(BOB, find(result.mail, GREATER_HEALING).result.to)
         assert.same({}, find(result.mail, GREATER_MANA).choices or {}, "and no pick sends one")
-        ns.Routes.Remove("potions|bob surname")
+        unbind()
         bind("ROGUE")
         assert.equal(BANK_ALT, to(MANA))
         assert.equal(BOB, to(LESSER_HEALING))
-        ns.Routes.Remove("potions|bob surname")
+        -- a Mana potions record saved for a warrior anyway (a hand-edited file): it takes nothing
+        local list = ns.Util.Store(MailworthyDB, "routes", (ns.Util.RealmKey()))
+        list[#list + 1] = { to = BOB, potions = "mana", toClass = "WARRIOR", cap = 1000, at = 1 }
+        assert.equal(2, ns.Routes.Count())
+        assert.equal(BANK_ALT, to(MANA))
+        assert.same({}, find(ns.Bags.Evaluate().mail, MANA).choices or {})
+        table.remove(list)
+        unbind()
         bind(nil)
         assert.equal(BOB, to(MANA), "a class not known when bound: every potion goes")
-        ns.Routes.Remove("potions|bob surname")
-        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS, { class = "Warrior" }))
-        assert.equal("WARRIOR", ns.Routes.Get("potions|bob surname").toClass, "the class's name is read too")
+        unbind()
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS.healing, { class = "Warrior" }))
+        assert.equal("WARRIOR", ns.Routes.Get(HEALING_KEY).toClass, "the class's name is read too")
     end)
 
     it("never past a hard keep, a failed price call or a bank pin", function()
@@ -165,7 +239,7 @@ describe("a Potions binding", function()
         local locked = find(ns.Bags.Evaluate().keep, GREATER_HEALING)
         assert.equal("locked", locked.result.reason)
         assert.same({}, locked.choices or {}, "no pick moves a locked potion")
-        ns.Routes.Pick(GH_LINK, "potions|bob surname")
+        ns.Routes.Pick(GH_LINK, HEALING_KEY)
         assert.is_nil(find(ns.Bags.Evaluate().mail, GREATER_HEALING), "a stale pick neither")
         ns.Routes.ClearPicks()
         ns.Locks.ToggleItem(GREATER_HEALING, GH_LINK, "spec")
@@ -197,15 +271,19 @@ describe("a Potions binding", function()
         assert.same({}, quest.choices or {})
     end)
 
-    it("a record is a Potions binding only with `potions = true` and no profession or class (Codex review)", function()
+    it("a record is a potions binding only with `potions` a kind and no profession or class (Codex review)", function()
         local list = ns.Util.Store(MailworthyDB, "routes", (ns.Util.RealmKey()))
         -- an Alchemy binding with a stray field: still Alchemy's, and takes no potion
         list[#list + 1] = { to = BOB, profession = 171, potions = "yes", cap = 1000, at = 1 }
-        list[#list + 1] = { to = "Ann Other", profession = 171, potions = true, cap = 1000, at = 1 }
-        list[#list + 1] = { to = "Mage Friend", class = "MAGE", potions = true, cap = 1000, at = 1 }
+        list[#list + 1] = { to = "Ann Other", profession = 171, potions = "healing", cap = 1000, at = 1 }
+        list[#list + 1] = { to = "Mage Friend", class = "MAGE", potions = "mana", cap = 1000, at = 1 }
+        list[#list + 1] = { to = "No Kind", potions = "elixirs", cap = 1000, at = 1 } -- no such kind: no binding
+        list[#list + 1] = { to = "Old Both", potions = true, cap = 1000, at = 1 } -- after login: no binding (the split is at login)
+        assert.equal(3, ns.Routes.Count())
         for _, r in ipairs(ns.Routes.List()) do
             assert.is_false(ns.Routes.IsPotions(r), r.key)
-            assert.are_not.equal("Potions", ns.Routes.What(r))
+            assert.is_nil(ns.Routes.PotionsKind(r), r.key)
+            assert.is_nil(ns.Routes.What(r):find("otions", 1, true), ns.Routes.What(r))
         end
         assert.same({ "171|bob surname", "171|ann other", "class:MAGE|mage friend" },
             { ns.Routes.List()[1].key, ns.Routes.List()[2].key, ns.Routes.List()[3].key })
@@ -215,31 +293,103 @@ describe("a Potions binding", function()
         assert.equal(BOB, find(result.mail, HERB).result.to, "the Alchemy binding still takes its herb")
         assert.is_false(ns.Routes.IsPotions(nil))
         assert.is_false(ns.Routes.IsPotions({ to = BOB, potions = 1 }))
-        assert.is_true(ns.Routes.IsPotions({ to = BOB, potions = true }))
+        assert.is_false(ns.Routes.IsPotions({ to = BOB, potions = true }), "the old both-kinds record")
+        assert.is_true(ns.Routes.IsPotions({ to = BOB, potions = "healing" }))
+        assert.equal("mana", ns.Routes.PotionsKind({ to = BOB, potions = "mana" }))
+        assert.equal("healing", ns.Routes.PotionsWhat(ns.Routes.POTIONS.healing))
+        assert.equal("mana", ns.Routes.PotionsWhat("potions:mana"))
+        assert.is_nil(ns.Routes.PotionsWhat("potions"), "the old name makes nothing")
+        assert.same({ nil, "not a crafting profession or a class" }, { ns.Routes.Add(BOB, "potions") })
     end)
 
-    it("two Potions bindings, one naming this character: the bindings' usual order decides (Codex review)", function()
-        -- for all my characters: potions to this one; made first, it applies here: they stay
-        assert(ns.Routes.Add(ns.PlayerName(), ns.Routes.POTIONS))
-        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS, { class = "PALADIN" }))
-        local kept = find(ns.Bags.Evaluate().keep, GREATER_MANA)
-        assert.equal("Potions are for this character", kept.result.reason)
+    it("a Potions binding saved by 0.51 or 0.52 becomes the two at login (operator, 2026-12-04: split it in two)", function()
+        local account = ns.Util.Store(MailworthyDB, "routes", (ns.Util.RealmKey()))
+        account[1] = { to = "Herb Friend", profession = 171, cap = 1000, at = 1 }
+        account[2] = { to = BOB, potions = true, toClass = "PALADIN", cap = 2500, at = 7 }
+        account[3] = { to = "War Friend", potions = true, toClass = "WARRIOR", cap = 500, at = 8 }
+        account[4] = { to = "Ore Friend", profession = 164, cap = 1000, at = 2 }
+        MailworthyDB.routes["Other Realm|Horde"] = { { to = "Far Away", potions = true, at = 3 } } -- no class, no cap
+        MailworthyCharDB.routes = { { to = CAROL, potions = true, toClass = "PRIEST", cap = 1000, at = 9 } }
+        assert.equal(2, ns.Routes.Count(), "before login: the old records are no bindings")
+        assert.equal(4, ns.Routes.MigratePotions())
+        local keys = {}
+        for i, r in ipairs(account) do keys[i] = ns.Routes.KeyOf(r) end
+        assert.same({ "171|herb friend", HEALING_KEY, MANA_KEY, "potions:healing|war friend", "164|ore friend" }, keys,
+            "where it was in the list; a warrior's: healing only")
+        assert.same({ to = BOB, potions = "healing", toClass = "PALADIN", cap = 2500, at = 7 }, account[2])
+        assert.same({ to = BOB, potions = "mana", toClass = "PALADIN", cap = 2500, at = 7 }, account[3])
+        assert.same({ { to = "Far Away", potions = "healing", at = 3 }, { to = "Far Away", potions = "mana", at = 3 } },
+            MailworthyDB.routes["Other Realm|Horde"], "every realm's list; no cap stays no cap")
+        assert.same({ { to = CAROL, potions = "healing", toClass = "PRIEST", cap = 1000, at = 9 },
+            { to = CAROL, potions = "mana", toClass = "PRIEST", cap = 1000, at = 9 } }, MailworthyCharDB.routes)
+        assert.equal(0, ns.Routes.MigratePotions(), "once")
+        -- the same potions to the same players as before: this character's binding first
+        local result = ns.Bags.Evaluate()
+        assert.equal(CAROL, find(result.mail, GREATER_MANA).result.to)
+        assert.equal(CAROL, find(result.mail, GREATER_HEALING).result.to)
+        assert.equal("Healing potions to Carol Healer", ns.Routes.Describe(ns.Routes.List()[1]))
+        assert.equal("Mana potions to Carol Healer", ns.Routes.Describe(ns.Routes.List()[2]))
+        ns.Routes.Remove("potions:mana|carol healer")
+        assert.equal(BOB, to(GREATER_MANA), "then the account's, each removable on its own")
+        assert.equal(CAROL, to(GREATER_HEALING))
+        -- at login, by itself
+        account[#account + 1] = { to = "Late Friend", potions = true, toClass = "ROGUE", cap = 1000, at = 4 }
+        ns.Fire("PLAYER_LOGIN")
+        assert.equal("healing", account[#account].potions)
+        assert.equal("Late Friend", account[#account].to)
+    end)
+
+    it("the split never makes a binding twice, drops nothing over the limit and leaves other records alone", function()
+        local list = {
+            { to = BOB, potions = "healing", toClass = "PALADIN", cap = 5000, at = 1 }, -- made by this build already
+            { to = BOB, potions = true, toClass = "PALADIN", cap = 1000, at = 2 },
+            { to = BOB, potions = true, toClass = "PALADIN", cap = 1000, at = 3 }, -- the same binding twice
+            { to = "Ann Other", profession = 171, potions = true, cap = 1000, at = 4 }, -- Alchemy's, as before
+            { potions = true }, -- no player: nothing
+            "junk",
+        }
+        assert.equal(2, ns.Routes.SplitPotions(list))
+        assert.same({
+            { to = BOB, potions = "healing", toClass = "PALADIN", cap = 5000, at = 1 },
+            { to = BOB, potions = "mana", toClass = "PALADIN", cap = 1000, at = 2 },
+            { to = "Ann Other", profession = 171, potions = true, cap = 1000, at = 4 },
+            { potions = true },
+            "junk",
+        }, list)
+        assert.equal(0, ns.Routes.SplitPotions(nil))
+        -- a full list of twelve Potions bindings: twenty-four after, none lost, and no more can be added
+        local full = ns.Util.Store(MailworthyDB, "routes", (ns.Util.RealmKey()))
+        for i = 1, ns.Routes.MAX do full[i] = { to = "Friend " .. string.char(64 + i), potions = true, cap = 1000, at = i } end
+        assert.equal(ns.Routes.MAX, ns.Routes.MigratePotions())
+        assert.equal(2 * ns.Routes.MAX, ns.Routes.Count())
+        assert.same({ nil, "too many bindings" }, { ns.Routes.Add("One More", 171) })
+        assert.equal("Friend A", to(GREATER_MANA), "the first still gets them")
+    end)
+
+    it("two Mana potions bindings, one naming this character: the bindings' usual order decides (Codex review)", function()
+        -- for all my characters: mana potions to this one; made first, it applies here: they stay
+        assert(ns.Routes.Add(ns.PlayerName(), ns.Routes.POTIONS.mana))
+        bind("PALADIN")
+        local result = ns.Bags.Evaluate()
+        local kept = find(result.keep, GREATER_MANA)
+        assert.equal("Mana potions are for this character", kept.result.reason)
         assert.same({}, kept.choices or {}, "and no pick sends them to Bob")
-        ns.Routes.Pick(GM_LINK, "potions|bob surname")
+        assert.equal(BOB, find(result.mail, GREATER_HEALING).result.to, "the healing potions aren't this character's: Bob")
+        ns.Routes.Pick(GM_LINK, MANA_KEY)
         assert.is_nil(find(ns.Bags.Evaluate().mail, GREATER_MANA), "a stale pick neither")
         ns.Routes.ClearPicks()
         -- this character's own binding comes first, as for any binding: Bob's, set to This character
-        assert.is_true(ns.Routes.SetScope("potions|bob surname", "character"))
+        assert.is_true(ns.Routes.SetScope(MANA_KEY, "character"))
         local sent = find(ns.Bags.Evaluate().mail, GREATER_MANA).result
         assert.equal(BOB, sent.to, "this character's own binding wins, and Bob is who the preview shows")
-        assert.equal("potions|bob surname", sent.key)
+        assert.equal(MANA_KEY, sent.key)
     end)
 
     it("nothing keeps a potion for this character but the lock; the row's Me puts one back on its own rule (3A)", function()
         WowStub.state.class = { "Mage", "MAGE", 8 }
         WowStub.state.level = 35
         WowStub.state.professions = { { index = 1, name = "Alchemy", rank = 200, maxRank = 225, skillLine = 171 } }
-        local route = bind("PALADIN")
+        local _, route = bind("PALADIN")
         local gm = find(ns.Bags.Evaluate().mail, GREATER_MANA)
         assert.equal(BOB, gm.result.to, "a mage of its level, an alchemist: it still goes")
         assert.equal(route.key, gm.choices[1].key)
@@ -259,117 +409,164 @@ describe("a Potions binding", function()
     end)
 
     it("the mail goes to the player named, never to another of their characters; Skip once and Remove work", function()
-        local route = bind("PALADIN")
+        local healing, route = bind("PALADIN")
         -- Bob's Mailworthy says his alt is the alchemist: a profession binding would follow it there
         ns.Fire("CHAT_MSG_ADDON", "Mailworthy", "H2|165|Alice Alt=171", "GUILD", BOB)
         assert.same({ BOB, false }, { ns.Routes.Recipient(route) })
+        assert.same({ BOB, false }, { ns.Routes.Recipient(healing) })
         assert.is_nil(ns.Routes.Skill(route))
+        assert.is_nil(ns.Routes.Skill(healing))
         assert.equal(BOB, to(GREATER_MANA))
         ns.Routes.SkipOnce(route.key)
         assert.equal(BANK_ALT, to(GREATER_MANA), "skipped this visit: the normal rule")
+        assert.equal(BOB, to(GREATER_HEALING), "skipping one leaves the other")
         ns.Fire("MAIL_CLOSED")
         assert.equal(BOB, to(GREATER_MANA))
-        assert.same({ nil, "already bound" }, { ns.Routes.Add(BOB, ns.Routes.POTIONS) })
+        assert.same({ nil, "already bound" }, { ns.Routes.Add(BOB, ns.Routes.POTIONS.mana) })
         assert.is_true(ns.Routes.SetScope(route.key, "character"))
-        assert.is_true(MailworthyCharDB.routes[1].potions)
+        assert.equal("mana", MailworthyCharDB.routes[1].potions)
         assert.equal(BOB, to(GREATER_MANA))
         local report = table.concat(ns.Routes.ReportLines(), "\n")
-        assert.truthy(report:find("binding: Potions to Bob Surname (this character, to my alt at 10s each or more", 1, true), report)
+        assert.truthy(report:find("binding: Mana potions to Bob Surname (this character, to my alt at 10s each or more", 1, true), report)
+        assert.truthy(report:find("binding: Healing potions to Bob Surname (all my characters", 1, true), report)
         assert.is_true(ns.Routes.Remove(route.key))
         assert.equal(BANK_ALT, to(GREATER_MANA))
     end)
 
     it("two bindings: this character's wins, and an Alchemy binding still gets only its herbs", function()
         bind("PALADIN")
-        assert(ns.Routes.Add("Ann Other", ns.Routes.POTIONS, { scope = "character" }))
+        assert(ns.Routes.Add("Ann Other", ns.Routes.POTIONS.mana, { scope = "character" }))
         assert(ns.Routes.Add("Herb Friend", 171))
         local result = ns.Bags.Evaluate()
         assert.equal("Ann Other", find(result.mail, GREATER_MANA).result.to)
         assert.equal("Herb Friend", find(result.mail, HERB).result.to)
         assert.equal(2, #find(result.mail, GREATER_MANA).choices, "the row can pick either player")
+        assert.equal(BOB, find(result.mail, GREATER_HEALING).result.to, "Ann has no Healing potions binding")
+        assert.equal(1, #find(result.mail, GREATER_HEALING).choices)
     end)
 
     it("a binding naming this character: its potions stay, no pick moves them; its other characters mail them here", function()
         WowStub.state.class = { "Warrior", "WARRIOR", 1 }
-        local route = assert(ns.Routes.Add(ns.PlayerName(), ns.Routes.POTIONS))
+        local route = assert(ns.Routes.Add(ns.PlayerName(), ns.Routes.POTIONS.healing))
         assert.equal("WARRIOR", route.toClass, "this character's own class")
-        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS, { class = "PALADIN", scope = "character" }))
-        ns.Routes.Remove("potions|bob surname")
+        assert.same({ nil, "a warrior has no mana" }, { ns.Routes.Add(ns.PlayerName(), ns.Routes.POTIONS.mana) },
+            "this warrior: no Mana potions binding to itself")
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS.healing, { class = "PALADIN", scope = "character" }))
+        ns.Routes.Remove(HEALING_KEY)
         local result = ns.Bags.Evaluate()
         local gh = find(result.keep, GREATER_HEALING)
-        assert.equal("Potions are for this character", gh.result.reason)
+        assert.equal("Healing potions are for this character", gh.result.reason)
         assert.same({}, gh.choices or {})
-        assert.equal("ah", find(result.mail, GREATER_MANA).result.route, "a warrior's binding leaves the mana potions alone")
+        assert.equal("ah", find(result.mail, GREATER_MANA).result.route, "a Healing potions binding leaves the mana potions alone")
         -- one saved on another character for this one
         ns.Routes.Remove(route.key)
         local list = ns.Util.Store(MailworthyDB, "routes", (ns.Util.RealmKey()))
-        list[#list + 1] = { to = ns.PlayerName(), potions = true, cap = 1000, at = 1 }
-        list[#list + 1] = { to = BOB, potions = "yes", cap = 1000, at = 1 } -- not a binding: `potions` must be true
+        list[#list + 1] = { to = ns.PlayerName(), potions = "mana", cap = 1000, at = 1 }
+        list[#list + 1] = { to = BOB, potions = "yes", cap = 1000, at = 1 } -- not a binding: `potions` must be a kind
         assert.equal(1, ns.Routes.Count())
-        assert.equal("Potions are for this character", find(ns.Bags.Evaluate().keep, GREATER_MANA).result.reason)
+        result = ns.Bags.Evaluate()
+        assert.equal("Mana potions are for this character", find(result.keep, GREATER_MANA).result.reason)
+        assert.is_nil(find(result.mail, GREATER_HEALING).result.to, "and the healing potions follow the normal rule")
     end)
 
     it("never a guild rule, never a suggested binding (4A)", function()
-        assert.same({ nil, "not a crafting profession" }, { ns.Routes.AddTemp(BOB, ns.Routes.POTIONS, "visit") })
+        for _, what in pairs(ns.Routes.POTIONS) do
+            assert.same({ nil, "not a crafting profession" }, { ns.Routes.AddTemp(BOB, what, "visit") })
+            assert.is_nil(ns.Guild.DraftAdd(BOB, what))
+        end
+        assert.is_nil(ns.Guild.DecodePart("100|Guild Master|1/1|potions:mana=Bob Surname:1000"), "no such rule on the wire")
         assert.is_nil(ns.Guild.DecodePart("100|Guild Master|1/1|potions=Bob Surname:1000"), "no such rule on the wire")
         WowStub.state.guild = { clubId = 7, name = "Bank Of Azeroth", members = {
             { name = "Guild Master", rank = 0, online = true }, { name = BOB, rank = 3, online = true } } }
         WowStub.state.guildRank = 0
-        local rule = ns.Guild.DraftAdd(BOB, ns.Routes.POTIONS)
-        assert.is_nil(rule)
+        for _, what in pairs(ns.Routes.POTIONS) do assert.is_nil(ns.Guild.DraftAdd(BOB, what)) end
         for _, o in ipairs(ns.RoutesUI.Options({ name = BOB, class = "PALADIN", professions = {} }, true)) do
-            assert.is_nil(o.potions, "the guild editor has no Potions row")
+            assert.is_nil(o.potions, "the guild editor has no potions row")
         end
-        -- a personal Potions binding leaves every guild rule in force
+        -- a personal potions binding leaves every guild rule in force
         for _, m in ipairs(ns.Guild.Encode(WowStub.state.serverTime - 60, "Guild Master", { { profession = 171, to = BOB } })) do
             ns.Fire("CHAT_MSG_ADDON", "Mailworthy", m, "GUILD", BOB)
         end
         ns.Guild.SetUse(true)
-        assert(ns.Routes.Add("Ann Other", ns.Routes.POTIONS))
+        assert(ns.Routes.Add("Ann Other", ns.Routes.POTIONS.mana))
         local result = ns.Bags.Evaluate()
         assert.equal(BOB, find(result.mail, HERB).result.to, "the guild's Alchemy rule still takes the herb")
         assert.equal("Ann Other", find(result.mail, GREATER_MANA).result.to)
         assert.same({}, ns.Routes.Suggestions(result, BANK_ALT), "and potions are never suggested")
     end)
 
-    it("the friends window: the Potions row under the class row, saying what the player gets (5A)", function()
+    it("the friends window: a row for each kind under the class row; no Mana potions row for a warrior (5A, 2026-12-04)", function()
         local options = ns.RoutesUI.Options({ name = BOB, class = "PALADIN", professions = {} })
         assert.equal("Paladin items (reagents, and what only a paladin can use)", options[1].text)
-        assert.equal("Potions (healing and mana potions)", options[2].text)
-        assert.is_true(options[2].potions)
-        assert.equal("Alchemy (herbs, recipes)", options[3].text)
-        assert.equal(10, #options)
+        assert.equal("Healing potions", options[2].text)
+        assert.equal("healing", options[2].potions)
+        assert.equal("Mana potions", options[3].text)
+        assert.equal("mana", options[3].potions)
+        assert.equal("Alchemy (herbs, recipes)", options[4].text)
+        assert.equal(11, #options)
         assert.equal(ns.RoutesUI.PROFESSION_ROWS, #options, "a row for each")
         options = ns.RoutesUI.Options({ name = BOB, class = "WARRIOR", professions = {} })
-        assert.equal("Potions (healing potions)", options[2].text, "a warrior: what the binding takes for them")
+        assert.equal("Healing potions", options[2].text)
+        assert.equal("Alchemy (herbs, recipes)", options[3].text, "a warrior: no Mana potions row")
+        assert.equal(10, #options)
+        options = ns.RoutesUI.Options({ name = BOB, class = "ROGUE", professions = {} })
+        assert.equal("Alchemy (herbs, recipes)", options[3].text, "a rogue neither")
         options = ns.RoutesUI.Options({ name = BOB, professions = {} })
-        assert.equal("Potions (healing and mana potions)", options[1].text, "class unknown: first")
+        assert.equal("Healing potions", options[1].text, "class unknown: first, and both")
+        assert.equal("Mana potions", options[2].text)
+        for _, o in ipairs(options) do
+            assert.is_nil(o.text:find("Potions (", 1, true), "the one row for both is gone")
+        end
         WowStub.state.guild = { clubId = 3, members = {
-            { name = BOB, level = 30, online = true, classID = 1, professions = { 333 } } } }
+            { name = BOB, level = 30, online = true, classID = 1, professions = { 333 } },
+            { name = CAROL, level = 30, online = true, classID = 5, professions = {} } } }
         ns.RoutesUI.Show()
         _G.MailworthyFriendsAdd:Click()
         _G.MailworthyFriendsPick2:Click() -- 1 is you
-        assert.equal("Potions (healing potions)", _G.MailworthyFriendsProfession2:GetText())
+        assert.equal(BOB, ns.RoutesUI.Picked().name)
+        assert.equal("Healing potions", _G.MailworthyFriendsProfession2:GetText())
+        assert.equal("Alchemy (herbs, recipes)", _G.MailworthyFriendsProfession3:GetText(), "Bob is a warrior")
+        assert.is_false(_G.MailworthyFriendsProfession11:IsShown())
         assert.is_false(ns.Widgets.IsToggled(_G.MailworthyFriendsProfession2), "not a suggestion: no green fill")
         _G.MailworthyFriendsProfession2:Click()
         local r = ns.Routes.List()[1]
-        assert.is_true(r.potions)
+        assert.equal("healing", r.potions)
         assert.equal(BOB, r.to)
         assert.equal("WARRIOR", r.toClass)
         assert.equal("list", ns.RoutesUI.View())
         assert.truthy(table.concat(WowStub.printed, "\n"):find(
-            "Potions now go to Bob Surname (healing potions only: a warrior has no mana). Remove it any time", 1, true),
+            "Healing potions now go to Bob Surname. Remove it any time", 1, true),
             table.concat(WowStub.printed, "\n"))
         assert.truthy(_G.MailworthyFriendsRemove1:IsShown())
         assert.is_false(_G.MailworthyFriendsGear1:IsShown(), "no Gear switch")
+        -- the priest: both rows, each its own binding
+        _G.MailworthyFriendsAdd:Click()
+        _G.MailworthyFriendsPick3:Click()
+        assert.equal(CAROL, ns.RoutesUI.Picked().name)
+        assert.equal("Healing potions", _G.MailworthyFriendsProfession2:GetText())
+        assert.equal("Mana potions", _G.MailworthyFriendsProfession3:GetText())
+        assert.is_true(_G.MailworthyFriendsProfession11:IsShown(), "eleven rows: class, two potions, eight professions")
+        _G.MailworthyFriendsProfession3:Click()
+        assert.truthy(table.concat(WowStub.printed, "\n"):find("Mana potions now go to Carol Healer. Remove it any time", 1, true))
+        assert.equal(2, ns.Routes.Count())
+        assert.equal(CAROL, to(GREATER_MANA))
+        assert.equal(BOB, to(GREATER_HEALING))
+        -- the same row again: already bound, said in the window
+        _G.MailworthyFriendsAdd:Click()
+        _G.MailworthyFriendsPick3:Click()
+        _G.MailworthyFriendsProfession3:Click()
+        assert.truthy(ns.RoutesUI.HintLabel():GetText():find("Not bound: already bound", 1, true))
+        assert.equal(2, ns.Routes.Count())
+        _G.MailworthyFriendsBack:Click()
+        _G.MailworthyFriendsBack:Click()
         -- you first: a binding to yourself, your other characters mail them here
         _G.MailworthyFriendsAdd:Click()
         _G.MailworthyFriendsPick1:Click()
-        assert.equal("Potions (healing and mana potions)", _G.MailworthyFriendsProfession1:GetText(), "this paladin")
-        _G.MailworthyFriendsProfession1:Click()
+        assert.equal("Healing potions", _G.MailworthyFriendsProfession1:GetText(), "this paladin")
+        assert.equal("Mana potions", _G.MailworthyFriendsProfession2:GetText())
+        _G.MailworthyFriendsProfession2:Click()
         assert.truthy(table.concat(WowStub.printed, "\n"):find(
-            "Potions now stay with you: your other characters mail them here", 1, true))
-        assert.equal("", ns.RoutesUI.PotionsNote(ns.Routes.Get(ns.Routes.Key(333, BOB)) or {}))
+            "Mana potions now stay with you: your other characters mail them here", 1, true))
     end)
 
     it("a hint that wraps onto a third line pushes Back and Done down, never under it (Codex review)", function()
@@ -378,9 +575,9 @@ describe("a Potions binding", function()
         ns.RoutesUI.Show()
         _G.MailworthyFriendsAdd:Click()
         _G.MailworthyFriendsPick2:Click()
-        _G.MailworthyFriendsProfession2:Click() -- Potions, to a warrior: the longest hint
+        _G.MailworthyFriendsProfession2:Click() -- Healing potions
         local hint = ns.RoutesUI.HintLabel()
-        assert.truthy(hint:GetText():find("a warrior has no mana", 1, true))
+        assert.truthy(hint:GetText():find("Healing potions now go to Bob Surname", 1, true))
         local before = _G.MailworthyFriendsDone.point[5]
         rawset(hint, "GetStringHeight", function() return 30 end) -- two lines: as it was
         ns.RoutesUI.Refresh()
