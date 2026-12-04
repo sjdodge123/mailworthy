@@ -56,8 +56,9 @@ function Potions.NoMana(class)
     return class ~= nil and Potions.NO_MANA[class] == true
 end
 
--- The two kinds, in the order the friends window lists them, and the name each has everywhere (the
--- row, the bindings list, the mail row's chip, the hint; operator, 2026-12-04).
+-- The two kinds, in the order the friends window lists them, and the name each has everywhere a binding
+-- is named (the step 2 row, the bindings list, the mail window's "To:" line, the row's reason, the hint;
+-- operator, 2026-12-04). The mail row's chip reads "to <name>", as for every binding.
 Potions.KINDS = { "healing", "mana" }
 Potions.NAMES = { healing = "Healing potions", mana = "Mana potions" }
 

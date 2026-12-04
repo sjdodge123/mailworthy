@@ -676,8 +676,10 @@ potions for a healer could not both be bound. Picks (operator, 2026-12-04, the f
 - **No mana: no Mana potions row.** A warrior or a rogue is offered Healing potions only, `Routes.Add` refuses
   a Mana potions binding for one, and a saved one takes nothing, so pick 1A's rule stands. A player whose
   class isn't known is offered both, as before. Not picked: offer it for anyone ("my press wins").
-- **Wording: "Healing potions" / "Mana potions"** on the row, in the bindings list, on the mail row's chip and
-  in the hint. Not picked: the range in brackets on the step 2 rows ("(Minor to Major)").
+- **Wording: "Healing potions" / "Mana potions"** on the step 2 row, in the bindings list, on the mail
+  window's "To:" line, in the row's reason ("Healing potions go to Bob") and in the hint. The mail row's chip
+  reads "to <name>" as for every binding (`MailRows`): it names the player, not what they get, and was left
+  as it is (the question's option said "the chip" too; that was wrong about what the chip shows). Not picked: the range in brackets on the step 2 rows ("(Minor to Major)").
 
 Mine, following the picks: the split keeps both halves even where it takes a list past the 12-binding limit
 (a full list of twelve Potions bindings becomes twenty-four); dropping one would stop mail that went before,
