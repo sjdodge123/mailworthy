@@ -105,11 +105,14 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   (Settings, "Keep my best bandage and potions": on, and off on the bank alt until it is set there, pick
   "Settings toggle"; `/mw feature keepBest`); off, a bandage or a potion follows the rules it had.
 - Re-check each slot right before attaching it; skip anything that changed. Right before each mail goes,
-  the Send Mail tab must carry exactly the stacks that mail attached, same items and same counts, nothing
-  else (`Mailer.Mismatch`; operator, 2026-12-06: "Yes, tighten it"; before, only their number was compared,
+  the Send Mail tab must carry exactly the stacks that mail attached, nothing else and nothing missing
+  (`Mailer.Mismatch`; operator, 2026-12-06: "Yes, tighten it"; before, only their number was compared,
   so a stack another addon's button or a click attached in place of one that didn't would have gone
-  unpreviewed): otherwise the attachments are given back and nothing more is sent. A slot the game gives no
-  item or count for can't be checked: nothing goes on it.
+  unpreviewed): the same item, the same count and, where the game gives the attachment's link, the same
+  variant (a random-suffix green shares its item ID with another; `Mailer.Variant`). Otherwise the
+  attachments are given back and nothing more is sent. What can't be checked doesn't go: a slot the game
+  gives no item or count for stops the run, and a client that doesn't say which attachment slots are used
+  (`HasSendMailItem`) never sends.
 - **Deposit all** at the bank (`BankDock.lua`; operator, 2026-11-29: "a deposit all BH items button") is not
   mail, but its call is the one that uses an item (eats the food, equips the gear) when no bank is open.
   It moves only what the dock lists (the bag items tagged BH; never a Mailworthy-locked item: "a locked
