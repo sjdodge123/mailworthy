@@ -781,14 +781,17 @@ and each spare placed takes its slot, here and on the alt, so the next is compar
 carried bag and a bank bag is the carried one's, and between two alts of one level the name's. An alt is a
 recipient only once its bags are recorded (it logged in with this version) and it is on this realm and
 faction; its bank's bags count once it has opened its bank, and are left out, not guessed, before. What an
-alt already has counts as its own: the spare bags lying in its bags, and the bags mailed to it since it was
-last at a mailbox (30 days at most), so two spares never go for one slot; the bag a new one would replace is
+alt already has counts as its own: the spare bags lying in its bags, and every plain bag this account mailed
+it, by any route, until it takes it out of the mail (30 days at most; with the mail ledger and the auction
+history both switched off no take is seen, and a mailbox visit stands for it), so two spares never go for one
+slot; the bag a new one would replace is
 not counted as a spare of the alt's. The keep sits after the hard keeps, the pins and the profession, class
 and best keeps; a locked, pinned or soulbound bag, one whose price call failed and one Return to sender has a
 claim on this visit are outside the rule and keep the place they had (they don't take a slot in the count
 either). A bag whose size the client hasn't loaded stays as item data not loaded. The row's switch has the
 alt after the bindings, by its first name: Me puts a handed-down bag back on its own rule for the visit, and
-on a bag that stays the alt's segment sends it. The row reuses the binding chip, "to <name>" in F's colour
+on a bag that stays the alt's segment sends it, offered only for a slot of the alt's that no handed-down bag
+and no other kept bag's offer took; each row of a split group keeps its own pick. The row reuses the binding chip, "to <name>" in F's colour
 (one name for each thing: mail to a player), and the mail's subject is "Mailworthy: a bigger bag for you".
 The bank alt hands down and is handed to like any character; the account bank's bags are not compared. With
 no bag sizes from the game, or on a client that can't read a bag's tooltip, the rule is off and a bag follows
@@ -796,6 +799,8 @@ the rule it had.
 
 What it rests on: that Forever's bank holds a player's bags in the tabs after the first, and the calls that
 give their sizes, are read in Blizzard's source (Camelot/BankFrame.lua, BankDocumentation.lua, 2026-12-06),
-not seen in game; a bag's slot count is the tooltip's "N Slot Bag" line, as the payback ideas read it since
+not seen in game; a tab list that is empty, or shorter than the game's count of bought tabs, is taken as not
+arrived yet (the bank stays unseen), while a client without those calls counts as a bank with no bag slots
+(else every bag would wait for a bank that can never be read); a bag's slot count is the tooltip's "N Slot Bag" line, as the payback ideas read it since
 2026-11-22. Which alt should get a bag and whether an alt's upgrade beats a sale are the operator's judgement;
 nothing here is measured. README "Beta unknowns" lists what to check in game.

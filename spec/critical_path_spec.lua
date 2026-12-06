@@ -2648,6 +2648,43 @@ describe("critical path: mailing", function()
         assert.equal(8, MailworthyDB.bags[heirKey()].sent[1].slots)
     end)
 
+    it("hand down bags: three of one bag, one stays for the slot it beats and two go to the alt, exactly those stacks", function()
+        spareBags()
+        local S = WowStub.state
+        S.numSlots[4] = 6 -- it carries 14/14/12/6 now: one 8-slot bag is an upgrade here
+        for _, slot in ipairs({ 13, 16, 17 }) do -- three Woolen Bags (with the one in slot 14: four)
+            WowStub.setBag(0, slot, WowStub.item(WOOLEN_BAG, "Woolen Bag", { class = 1, subclass = 0, sell = 50 }))
+        end
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local going, kept = 0, 0
+        for _, it in ipairs(ns.MailWindow.Result().mail) do
+            if it.itemID == WOOLEN_BAG then
+                assert.equal(HEIR, it.result.to)
+                going = going + it.stacks
+            end
+        end
+        for _, it in ipairs(ns.MailWindow.Result().keep) do
+            if it.itemID == WOOLEN_BAG then kept = kept + it.stacks end
+        end
+        -- Sadie carries 6/6/6 and an empty slot: the first 8 fills the empty one, the next three beat her 6s;
+        -- one of the four stays here for the carried 6.
+        assert.equal(1, kept, "one stays: bigger than the 6-slot bag it carries")
+        assert.equal(3, going, "the rest: one per slot of the alt's they beat")
+        local preview = previewed(ns)
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [HEIR] = true })
+        assert.same({ 3, 3 }, { mailed(WOOLEN_BAG) }, "exactly the three previewed stacks left")
+        assert.equal(3, #MailworthyDB.bags[heirKey()].sent)
+        local left = 0
+        for slot = 1, 20 do
+            local it = WowStub.state.bags[0][slot]
+            if it and it.itemID == WOOLEN_BAG then left = left + 1 end
+        end
+        assert.equal(1, left, "the one that stays is still in the bags")
+    end)
+
     it("hand down bags (controller): Square on the row puts it back on its own rule, Cross sends as previewed", function()
         spareBags()
         WowStub.state.gamepadUI = true
@@ -2669,9 +2706,15 @@ describe("critical path: mailing", function()
         local reachable = false
         for _, c in ipairs(ns.Nav.Candidates()) do reachable = reachable or c.button == row end
         assert.is_true(reachable, "the bag's row isn't a controller target")
+        local pickKey
+        for _, it in ipairs(ns.MailWindow.Result().mail) do
+            if it.itemID == WOOLEN_BAG then pickKey = ns.Routes.PickKey(it) end
+        end
+        assert.truthy(pickKey)
         ns.Nav.Select(row)
         press("MailworthyPadSquare")
         local preview = previewed(ns)
+        assert.equal(ns.Routes.MINE, ns.Routes.Picked(pickKey))
         assert.equal(BANK_ALT, preview[WOOLEN_BAG], "Square on the row: Me, its own rule (the auction house)")
         assert.is_nil(preview[MAGEWEAVE_BAG])
         ns.Nav.Select(_G.MailworthyMailSend)
@@ -2680,7 +2723,7 @@ describe("critical path: mailing", function()
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
         assert.equal(0, #mailsTo(HEIR), "nothing went to the alt")
         ns.Fire("MAIL_CLOSED")
-        assert.is_nil(ns.Routes.Picked(WowStub.link(WOOLEN_BAG, "Woolen Bag")), "the press lasts one mailbox visit")
+        assert.is_nil(ns.Routes.Picked(pickKey), "the press lasts one mailbox visit")
     end)
 
     it("hand down bags: until the bank has been seen a bag stays; once seen, it goes to the alt", function()

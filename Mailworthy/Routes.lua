@@ -654,6 +654,12 @@ function Routes.NextPick(current, choices, alt)
     return states[1]
 end
 
+--- Pure: what a valued item's pick is kept by: its link, or for a share of a spare bag's stacks its own
+--- key (`item.pickKey`, Bags' planBags: one row stays, another goes to an alt, each with its switch).
+function Routes.PickKey(item)
+    return type(item) == "table" and (item.pickKey or item.link) or nil
+end
+
 function Routes.Pick(link, state)
     if not link then return end
     picks[link] = state
@@ -674,14 +680,15 @@ function Routes.Choose(item, state, how)
         local ok, before = ns.BankWhere.Set(item.itemID, where ~= item.bankRow and where or nil, item.link,
             item.bankFor and item.bankFor.id, how or "row")
         if not ok then return nil end
-        local dropped = picks[item.link]
-        if dropped ~= nil then Routes.Pick(item.link, nil) end
+        local dropped = picks[Routes.PickKey(item)]
+        if dropped ~= nil then Routes.Pick(Routes.PickKey(item), nil) end
         return { itemID = item.itemID, link = item.link, where = where, before = before, pick = dropped,
             profession = item.bankFor }
     end
-    Routes.Pick(item.link, state)
+    Routes.Pick(Routes.PickKey(item), state)
     return nil
 end
+--- The pick kept by `link` (an item's link, or Routes.PickKey's key for a spare bag's share).
 function Routes.Picked(link) return link and picks[link] or nil end
 function Routes.ClearPicks() picks = {} end
 

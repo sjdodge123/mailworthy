@@ -474,7 +474,8 @@ local function decide(item, ctx)
     local bankHere = ns.Routes.BankHere(own)
     local alt = ns.Routes.AltOffered(item, own, price, settings, routes)
     local pickState = result.key or ns.Routes.MINE
-    local pick = (#choices > 0 or alt) and ns.Routes.Picked(item.link) or nil
+    -- (`pickKey`: a spare bag's share has a pick of its own, Routes.PickKey)
+    local pick = (#choices > 0 or alt) and ns.Routes.Picked(ns.Routes.PickKey(item)) or nil
     -- A pick of a binding that is gone (removed, or it no longer takes the item) is no pick: it changes
     -- nothing, and it mustn't hold back the saved side below (Codex review, 2026-11-29).
     if pick and pick ~= ns.Routes.MINE and pick ~= ns.Routes.ALT then
@@ -575,7 +576,7 @@ local function planBags(ctx)
             if ns.Routes.Divertible(own, item.price) and not ns.Valuation.Unmailable(own) and not item.bound
                 and not own.neededBy and not (settings.returns and settings.returns[item.itemID]) then
                 if size == false then -- its size isn't loaded yet: it stays until it is (Valuation: notLoaded)
-                    shares[item] = { { slots = item.slots, hand = { keep = ns.HandDown.UNKNOWN } } }
+                    shares[item] = { { key = "unknown", slots = item.slots, hand = { keep = ns.HandDown.UNKNOWN } } }
                 else
                     for _, slot in ipairs(item.slots) do
                         spares[#spares + 1] = { slots = size, item = item, slot = slot }
@@ -743,6 +744,9 @@ function Bags.Evaluate(settings)
             for _, share in ipairs(shares) do
                 local part = Bags.Part(item, share.slots)
                 part.handDown = share.hand
+                -- Its own place on the row's switch: two of one bag going to two alts share a link, and a
+                -- pick kept by the link moved both rows (Codex review, 2026-12-06).
+                part.pickKey = item.link .. "#" .. share.key
                 value(part, ctx)
                 tally(result, part, stacksTo)
             end

@@ -441,18 +441,36 @@ end
 
 --- While the Mailworthy window shows, the item as the window has it (its settings: postage and
 --- bindings), so the tooltip says what the window does; nil otherwise.
-local function windowItem(link, itemID)
+local function windowItem(link, itemID, slot)
     local window = ns.MailWindow.Frame()
     local result = window and window:IsVisible() and ns.MailWindow.Result()
     if not result then return nil end
-    local byID
+    local byLink, byID
     for _, list in ipairs({ result.mail, result.keep }) do
         for _, it in ipairs(list) do
-            if link and it.link == link then return it, result end
+            if link and it.link == link then
+                -- The row that holds this bag slot: stacks of one item may go different ways (a spare bag
+                -- that stays beside one for an alt, Return to sender's share).
+                for _, s in ipairs(slot and it.slots or {}) do
+                    if s.bag .. ":" .. s.slot == slot then return it, result end
+                end
+                byLink = byLink or it
+            end
             if itemID and it.itemID == itemID then byID = byID or it end
         end
     end
-    return byID, byID and result or nil
+    local found = byLink or byID
+    return found, found and result or nil
+end
+
+--- The bag slot a tooltip is shown for, "bag:slot", when its owner is a bag item button (its GetBagID /
+--- GetID, read only, as Border reads them); nil for any other owner.
+local function ownerSlot(tooltip)
+    local owner = call(tooltip.GetOwner, tooltip)
+    if type(owner) ~= "table" then return nil end
+    local bag, slot = call(owner.GetBagID, owner), call(owner.GetID, owner)
+    if type(bag) ~= "number" or type(slot) ~= "number" then return nil end
+    return bag .. ":" .. slot
 end
 
 local function onTooltip(tooltip, data)
@@ -462,14 +480,19 @@ local function onTooltip(tooltip, data)
     if size == "off" then return end
     local link = select(2, call(rawget(_G, "TooltipUtil") and TooltipUtil.GetDisplayedItem, tooltip))
     local itemID = type(data) == "table" and tonumber(data.id) or nil
-    local shown, shownResult = windowItem(link, itemID)
+    -- The slot hovered, when the tooltip is a bag button's: identical stacks can have different places
+    -- (Codex review, 2026-12-06: of two bags, one staying and one for an alt, both tooltips said the same).
+    local slot = ownerSlot(tooltip)
+    local shown, shownResult = windowItem(link, itemID, slot)
     if not shown and not BankAlt.Active() and not ns.Pins.Any() then return end
     local c = shown and { result = shownResult } or current()
+    local inSlot = not shown and slot and c.bySlot[slot] or nil
+    if inSlot and link and inSlot.link ~= link then inSlot = nil end
     -- (`auctions`: Codex review, 2026-12-03: left out here, the count was missing from the tooltip exactly
     -- while the Mailworthy window was open)
     local item = shown and { result = shown.result, price = shown.price, auctions = shown.auctions,
             advice = BankAlt.Verdict(shown) }
-        or (link and c.byLink[link]) or (itemID and c.byItemID[itemID]) or nil
+        or inSlot or (link and c.byLink[link]) or (itemID and c.byItemID[itemID]) or nil
     local mode = BankAlt.Mode()
     -- A main that never sent says something only about its pinned items (their tag shows).
     if not shown and mode == nil and not (item and item.verdict) then return end

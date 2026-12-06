@@ -25,7 +25,8 @@
 --
 -- An alt can be handed a bag only once it has logged in with this version (its bag sizes are recorded
 -- then, MailworthyDB.bags); its bank bags count once it has opened its bank. What is already on its way
--- to an alt, and the spare bags it holds, count as the alt's: two spares never go for one slot.
+-- to an alt (any plain bag this account mailed it, until it takes it out of the mail), and the spare bags
+-- it holds, count as the alt's: two spares never go for one slot.
 --
 -- Read in Blizzard's Forever source (Ketho/wow-ui-source-forever, 2026-12-06), not seen in game (README
 -- "Beta unknowns"): `Blizzard_UIPanels_Game/Camelot/BankFrame.lua`: the character bank is tabs
@@ -107,7 +108,8 @@ end
 ---   { keep = "unseen", slots, alt }: no bigger than a carried bag, and the bank hasn't been seen;
 ---   { to = name, slots, beats, where }: handed down to that alt: the highest level that could use it;
 ---   false: nobody could use it (the normal rule).
---- `alt` on a kept one: who the row's switch would hand it to ({ to, beats, where }), or nil.
+--- `alt` on a kept one: who the row's switch would hand it to ({ to, beats, where }), or nil: an alt's
+--- slot that no handed-down bag and no other kept bag's offer has taken.
 --- The biggest spares are placed first.
 function HandDown.Plan(spares, me, alts)
     me = type(me) == "table" and me or {}
@@ -136,18 +138,23 @@ function HandDown.Plan(spares, me, alts)
         if sa ~= sb then return sa > sb end
         return a < b
     end)
-    local out = {}
+    local out, kept = {}, {}
     for _, i in ipairs(order) do
         local slots = tonumber(spares[i].slots) or 0
         local size, where = beats(mine, slots, true)
         if size then
-            out[i] = { keep = HandDown.BIGGER, slots = slots, beats = size, where = where, alt = altFor(slots, false) }
+            out[i] = { keep = HandDown.BIGGER, slots = slots, beats = size, where = where }
+            kept[#kept + 1] = i
         elseif me.bank == nil then
-            out[i] = { keep = HandDown.UNSEEN, slots = slots, alt = altFor(slots, false) }
+            out[i] = { keep = HandDown.UNSEEN, slots = slots }
+            kept[#kept + 1] = i
         else
             out[i] = altFor(slots, true) or false
         end
     end
+    -- The alt a kept one's switch offers: from the slots the hand-downs left, and each offer takes its
+    -- slot too, so the switches of two kept bags never send both for one slot (Codex review, 2026-12-06).
+    for _, i in ipairs(kept) do out[i].alt = altFor(out[i].slots, true) end
     return out
 end
 
@@ -262,7 +269,7 @@ end
 
 --- The bags in this character's bank, readable while the bank is open: { size, ... } for each bag slot it
 --- bought, {} for a bank without bag slots (`C_Bank.ShouldUsePlayerBagsInBank` says no, or the client has
---- no such call: nothing to compare), nil when the client can't say.
+--- no such call: nothing to compare), nil when the client can't say or its tab data hasn't arrived.
 function HandDown.BankBags()
     local bank, enum = rawget(_G, "C_Bank"), rawget(_G, "Enum")
     local kind = type(enum) == "table" and type(enum.BankType) == "table" and enum.BankType.Character or nil
@@ -275,6 +282,14 @@ function HandDown.BankBags()
     if not bags then return {} end
     local okTabs, tabs = pcall(bank.FetchPurchasedBankTabData, kind)
     if not okTabs or type(tabs) ~= "table" then return nil end
+    -- The bank's data may arrive a moment after it opens: a list with no tab at all (the first is the bank's
+    -- own slots, bought for nothing as it opens), or shorter than the count the game gives, is not an answer
+    -- yet. Saved as "seen, no bag slots" it would hand down a bag the bank could use (Codex review, 2026-12-06).
+    if #tabs == 0 then return nil end
+    if type(bank.FetchNumPurchasedBankTabs) == "function" then
+        local okCount, count = pcall(bank.FetchNumPurchasedBankTabs, kind)
+        if okCount and tonumber(count) and tonumber(count) ~= #tabs then return nil end
+    end
     local out = {}
     for i = 2, #tabs do -- the first tab is the bank's own slots
         local n = type(tabs[i]) == "table" and sizeOf(tabs[i].ID) or nil
@@ -287,7 +302,8 @@ end
 -- What is recorded -------------------------------------------------------------------------------------
 -- MailworthyDB.bags[<Characters.Key>] = { carried = { sizes }, bank = { sizes } or nil (not seen yet),
 --   spare = { the slots of each plain bag lying in its bags }, at, bankAt (when each was read),
---   sent = { { slots, at }, ... } (bags other characters mailed it and it hasn't been to a mailbox since) }.
+--   sent = { { slots, at }, ... } (plain bags this account's characters mailed it that it hasn't taken out
+--   of the mail yet; 30 days at most) }.
 -- Account-wide, so each character knows the others' bags; nothing else reads it.
 
 local function store()
@@ -382,27 +398,63 @@ function HandDown.Alts()
     return out
 end
 
---- A mail the game confirmed (Mailer's credit): each bag in it handed down to `mail.to` is on its way,
---- so the next spare isn't sent for the same slot. Returns how many were counted.
+--- A plain bag's slot count by its item ID, once the client has loaded it (Paybacks.Facts: it holds what a
+--- scan read, so a bag that has just left the bags is still known), or nil.
+function HandDown.BagSlots(itemID)
+    local facts = ns.Paybacks and ns.Paybacks.Facts(itemID) or nil
+    if not facts or not HandDown.IsBag(facts.classID, facts.subclassID) then return nil end
+    local slots = tonumber(facts.slots)
+    return slots and slots > 0 and slots or nil
+end
+
+--- A mail the game confirmed (Mailer's credit): each plain bag in it, mailed to one of this account's
+--- characters whose bags are recorded, is on its way to it, so the next spare isn't sent for the same
+--- slot. Whatever sent it (Codex review, 2026-12-06: a bank-pinned bag to the bank alt went uncounted, and
+--- the next one was handed down for the slot it would fill). Returns how many were counted.
 function HandDown.Sent(mail)
-    if type(mail) ~= "table" or not mail.to then return 0 end
+    if type(mail) ~= "table" or not mail.to or type(MailworthyDB) ~= "table" then return 0 end
     local key, n, now = nil, 0, Util.Now()
     for _, c in ipairs(ns.Characters.Mailable()) do
         if Util.NameKey(c.name) == Util.NameKey(mail.to) then key = ns.Characters.Key(c.name, c.realm, c.faction) end
     end
-    if not key or type(MailworthyDB) ~= "table" then return 0 end
+    local rec = key and store()[key] or nil
+    if type(rec) ~= "table" or type(rec.carried) ~= "table" then return 0 end
     for _, stack in ipairs(mail.attached or {}) do
         local r = type(stack.item) == "table" and stack.item.result or nil
         local hand = type(r) == "table" and r.handDown or nil
-        if hand and tonumber(hand.slots) then
-            local rec = Util.Store(MailworthyDB, "bags", key)
+        local slots = HandDown.BagSlots(stack.itemID) or (hand and tonumber(hand.slots)) or nil
+        if slots then
             rec.sent = HandDown.KeepComing(rec.sent, now)
-            rec.sent[#rec.sent + 1] = { slots = tonumber(hand.slots), at = now }
+            rec.sent[#rec.sent + 1] = { slots = slots, at = now }
             n = n + 1
         end
     end
     if n > 0 and ns.Bags then ns.Bags.InputsChanged("bag sent", true) end
     return n
+end
+
+--- This character took an item out of a mail (LedgerHooks' confirmed take): a plain bag that was on its way
+--- to it has arrived, and is one of the spare bags it holds from here on (HandDown.Record). The oldest one
+--- of that size; a bag nobody recorded as sent changes nothing. Returns true when one was struck off.
+function HandDown.Took(itemID)
+    local key = myKey()
+    local rec = key and store()[key] or nil
+    local slots = HandDown.BagSlots(itemID)
+    if not slots or type(rec) ~= "table" or type(rec.sent) ~= "table" then return false end
+    for i, e in ipairs(rec.sent) do
+        if type(e) == "table" and tonumber(e.slots) == slots then
+            table.remove(rec.sent, i)
+            if #rec.sent == 0 then rec.sent = nil end
+            return true
+        end
+    end
+    return false
+end
+
+--- Are the mail take hooks in (LedgerHooks: for the mail ledger or the auction history)? Without them a
+--- take is never seen, so a mailbox visit has to stand for it.
+function HandDown.SeesTakes()
+    return (ns.Ledger ~= nil and ns.Ledger.On()) or (ns.Auctions ~= nil and ns.Auctions.On()) or false
 end
 
 --- Pure: `sent` without the entries too old to count (HandDown.SENT_DAYS).
@@ -440,8 +492,12 @@ ns.On("BANKFRAME_CLOSED", function()
     if bankOpen then record() end
     bankOpen = false
 end)
--- This character has been to a mailbox: what was on its way is in its bags now (a spare there, or put on).
+-- A bag on its way is struck off when it is taken out of its mail (HandDown.Took), not when the mailbox
+-- closes: a visit that left it in the inbox, or came before it arrived, had it forgotten and the next spare
+-- sent for the same slot (Codex review, 2026-12-06). Only where no take is ever seen (the mail ledger and
+-- the auction history both switched off: no take hooks) does a mailbox visit stand for it.
 ns.On("MAIL_CLOSED", function()
+    if HandDown.SeesTakes() then return end
     local key = myKey()
     local rec = key and store()[key] or nil
     if type(rec) == "table" and rec.sent ~= nil then

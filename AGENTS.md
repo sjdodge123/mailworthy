@@ -119,12 +119,13 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   mailed to **one of this account's other characters** on this realm and faction that could use it, the
   highest level first (pick "Highest level first"), whatever its price (pick "To the alt, any price"),
   only when its bags are recorded (it logged in with this version; its bank's bags once it opened its
-  bank), and one spare per slot of the alt's that it beats: the spare bags the alt holds and the bags
-  already mailed to it count as the alt's. One no alt could use follows the normal rule. Until this
+  bank), and one spare per slot of the alt's that it beats: the spare bags the alt holds and every plain
+  bag this account mailed it, until it takes it out of the mail, count as the alt's. One no alt could use follows the normal rule. Until this
   character's bank has been opened once, a spare no bigger than a carried bag stays ("open your bank once
   so Mailworthy knows its bags"; pick "It stays until seen"), and so does a bag whose size the client
   hasn't loaded. The alt is shown in the preview like any recipient; the row's switch names it, and Me puts
-  the bag back on its own rule for the visit (on a spare that stays, the alt's segment sends it). Never
+  the bag back on its own rule for the visit (on a spare that stays, the alt's segment sends it, offered
+  only for a slot of the alt's that nothing else took); each row of a split group has its own switch. Never
   past a hard keep, a pin or a failed price call, and Return to sender still wins (a bag it has a claim on
   this visit follows its own rule). Each character has its switch (Settings, "Hand down bags": on, the
   bank alt too; `/mw feature handDown`); off, or on a client that can't say a bag's size, a bag follows the

@@ -891,7 +891,12 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   the first, `C_Bank.ShouldUsePlayerBagsInBank`, `FetchPurchasedBankTabData`, `GetContainerNumSlots(tab.ID)`)
   are read in Blizzard's source, not seen in game. `HandDown.lua`, docs/ALGORITHM-RESEARCH.md section 12.
   The critical path's payback bag (an 8-slot bag, the test character has two empty bag slots) now stays
-  until picked instead of going to the bank alt; its assertions stand unchanged.
+  until picked instead of going to the bank alt; its assertions stand unchanged. Codex review (six
+  findings): each share of a split group has its own pick (`Routes.PickKey`); a kept bag's offered alt
+  takes its slot; a bag on its way is struck off at its take (`HandDown.Took` from `LedgerHooks`), not at
+  `MAIL_CLOSED`; any plain bag mailed to an own character counts as on its way; bank tab data that hasn't
+  arrived is no answer; the bag tooltip speaks for the slot hovered. Kept on purpose: a client without the
+  bank calls counts as a bank with no bag slots.
 
 ## 7. State right now
 

@@ -149,6 +149,22 @@ describe("hand down bags", function()
             assert.same({ { to = BOB, slots = 10, beats = 8, where = "bags" } }, Plan({ { slots = 10 } }, me, alts))
         end)
 
+        it("two bags that stay are never both offered one slot of an alt's (Codex review)", function()
+            -- It carries 14/14/6/6: the spare 10 and the spare 8 both stay. Bob has one slot under 10.
+            local me = { carried = { 14, 14, 6, 6 }, bank = {} }
+            local alts = { { name = BOB, level = 40, carried = { 14, 14, 14, 6 } } }
+            local plan = Plan({ { slots = 10 }, { slots = 8 } }, me, alts)
+            assert.equal("bigger", plan[1].keep)
+            assert.equal("bigger", plan[2].keep)
+            assert.same({ to = BOB, slots = 10, beats = 6, where = "bags" }, plan[1].alt)
+            assert.is_nil(plan[2].alt, "Bob's one slot is the 10's: the 8 would improve nothing after it")
+            -- and never a slot a handed-down bag already took
+            plan = Plan({ { slots = 10 }, { slots = 10 } }, { carried = { 14, 14, 14, 8 }, bank = {} }, alts)
+            assert.equal("bigger", plan[1].keep)
+            assert.equal(BOB, plan[2].to)
+            assert.is_nil(plan[1].alt, "the 10 handed down took Bob's slot")
+        end)
+
         it("the next alt by level takes what the first can't use; the name breaks a tie", function()
             local me = { carried = { 16, 16, 16, 16 }, bank = {} }
             local alts = { { name = CID, level = 30, carried = { 6, 6, 6, 6 } },
@@ -233,6 +249,28 @@ describe("hand down bags", function()
             _G.C_Bank.ShouldUsePlayerBagsInBank = function() error("boom") end
             _G.C_Bank.FetchPurchasedBankTabData = function() return {} end
             assert.is_nil(ns.HandDown.BankBags(), "a call that fails: not known")
+        end)
+
+        it("bank data that hasn't arrived is no answer: never saved as a bank without bag slots (Codex review)", function()
+            local key = ns.Characters.Key(ns.Characters.Current())
+            WowStub.state.bankBags = { 6 }
+            local real = _G.C_Bank.FetchPurchasedBankTabData
+            _G.C_Bank.FetchPurchasedBankTabData = function() return {} end -- still loading: not even the first tab
+            ns.Fire("BANKFRAME_OPENED")
+            assert.is_nil(MailworthyDB.bags[key].bank, "an empty list while loading: not seen yet")
+            -- the first tab alone, while the game says two are bought: not all of it yet
+            _G.C_Bank.FetchPurchasedBankTabData = function() return { { ID = WowStub.BANK_TAB } } end
+            _G.C_Bank.FetchNumPurchasedBankTabs = function() return 2 end
+            ns.Fire("PLAYERBANKSLOTS_CHANGED")
+            assert.is_nil(MailworthyDB.bags[key].bank)
+            alt(BOB, 40, { 0, 0, 0, 0 }, {})
+            bag(1, WOOLEN)
+            assert.equal("open your bank once so Mailworthy knows its bags", row(WOOLEN).reason, "the 8 isn't mailed away")
+            _G.C_Bank.FetchPurchasedBankTabData = real -- the data arrives
+            ns.Fire("BANK_TABS_CHANGED")
+            assert.same({ 6 }, MailworthyDB.bags[key].bank)
+            ns.Fire("BANKFRAME_CLOSED")
+            assert.equal("bigger than a 6-slot bag in your bank", row(WOOLEN).reason)
         end)
 
         it("the alts a bag could go to: same realm and faction, their bags recorded", function()
@@ -422,13 +460,13 @@ describe("hand down bags", function()
         end)
 
         it("Me puts a handed-down bag back on its own rule for the visit", function()
-            local it = bag(1, WOOLEN, { price = 9000 })
+            bag(1, WOOLEN, { price = 9000 })
             local r = row(WOOLEN)
             assert.equal(1, #r.item.choices)
             assert.equal("handdown|bob alt", r.item.pickState)
             assert.same({ "mine", "handdown|bob alt" }, ns.Routes.PickStates(r.item.choices, r.item.alt))
             assert.equal("Bob", ns.Routes.PickLabel("handdown|bob alt", r.item.choices))
-            ns.Routes.Pick(it.hyperlink, ns.Routes.MINE)
+            ns.Routes.Choose(r.item, ns.Routes.MINE)
             r = row(WOOLEN)
             assert.equal(BANK_ALT, r.to)
             assert.equal("ah", r.item.result.route)
@@ -439,15 +477,50 @@ describe("hand down bags", function()
 
         it("a bag that stays can be sent to the alt that could use it", function()
             carry(14, 14, 12, 6)
-            local it = bag(1, WOOLEN)
+            bag(1, WOOLEN)
             local r = row(WOOLEN)
             assert.equal("keep", r.where)
             assert.equal("mine", r.item.pickState)
             assert.equal(1, #r.item.choices)
-            ns.Routes.Pick(it.hyperlink, "handdown|bob alt")
+            ns.Routes.Choose(r.item, "handdown|bob alt")
             r = row(WOOLEN)
             assert.equal(BOB, r.to)
             assert.is_true(r.item.result.picked)
+        end)
+
+        it("two of one bag for two alts: each row has its own switch (Codex review)", function()
+            carry(14, 14, 14, 14)
+            MailworthyDB.bags[ns.Characters.Key(BOB, REALM, FACTION)].carried = { 14, 14, 14, 6 }
+            alt(CID, 30, { 14, 14, 14, 6 }, {})
+            bag(1, SILK, { price = 9000 })
+            bag(2, SILK, { price = 9000 })
+            local function byTo()
+                local out = {}
+                for _, r in ipairs(rows(SILK)) do out[r.to] = r end
+                return out
+            end
+            local to = byTo()
+            assert.truthy(to[BOB] and to[CID], "one each: Bob (40) first, then Cid (30)")
+            assert.are_not.equal(ns.Routes.PickKey(to[BOB].item), ns.Routes.PickKey(to[CID].item))
+            ns.Routes.Choose(to[BOB].item, ns.Routes.MINE) -- Me on Bob's row
+            to = byTo()
+            assert.is_nil(to[BOB], "Bob's bag is back on its own rule")
+            assert.equal(1, to[BANK_ALT].count)
+            assert.equal("ah", to[BANK_ALT].item.result.route)
+            assert.truthy(to[CID], "Cid's row is untouched")
+            assert.equal(1, to[CID].count)
+            assert.equal("handdown|cid alt", to[CID].item.pickState)
+        end)
+
+        it("two bags that stay: sending both to the alt is offered for one only (Codex review)", function()
+            carry(14, 14, 6, 6)
+            MailworthyDB.bags[ns.Characters.Key(BOB, REALM, FACTION)].carried = { 14, 14, 14, 6 }
+            bag(1, SILK)
+            bag(2, WOOLEN)
+            assert.equal("keep", row(SILK).where)
+            assert.equal("keep", row(WOOLEN).where)
+            assert.equal(1, #row(SILK).item.choices, "the 10 can go to Bob's one slot under 10")
+            assert.equal(0, #row(WOOLEN).item.choices, "the 8 can't: nothing of Bob's would be left for it")
         end)
 
         it("its tooltip names the alt and why", function()
@@ -458,27 +531,109 @@ describe("hand down bags", function()
     end)
 
     describe("what was sent counts", function()
-        it("a bag mailed to an alt is its own until it has been to a mailbox", function()
+        it("a bag mailed to an alt is the alt's own until it takes it out of the mail", function()
             bank({})
             local rec = alt(BOB, 40, { 10, 10, 10, 6 }, {})
             bag(1, SILK)
             local r = row(SILK)
             assert.equal(BOB, r.to)
-            assert.equal(1, ns.HandDown.Sent({ to = BOB, attached = { { item = r.item } } }))
+            assert.equal(1, ns.HandDown.Sent({ to = BOB, attached = { { itemID = SILK, item = r.item } } }))
             assert.equal(10, rec.sent[1].slots)
             assert.equal(BANK_ALT, row(SILK).to, "Bob's one slot under 10 is taken: the normal rule (no price: the bank alt)")
             assert.equal(0, #row(SILK).item.choices)
-            -- a mail that carried no handed-down bag counts nothing
-            assert.equal(0, ns.HandDown.Sent({ to = BOB, attached = { { item = { result = { to = BOB } } } } }))
-            assert.equal(0, ns.HandDown.Sent({ to = "Nobody Known", attached = { { item = r.item } } }))
+            -- a mail that carried no plain bag counts nothing, nor one to a player whose bags aren't known
+            assert.equal(0, ns.HandDown.Sent({ to = BOB, attached = { { itemID = 2770, item = { result = { to = BOB } } } } }))
+            assert.equal(0, ns.HandDown.Sent({ to = "Nobody Known", attached = { { itemID = SILK, item = r.item } } }))
         end)
 
-        it("this character's own are forgotten once it has been to a mailbox", function()
+        it("a plain bag mailed to one of this account's characters by any route counts (Codex review)", function()
+            -- A bank-pinned 10-slot bag mailed to the bank alt, who has one slot under 10: the next spare 10
+            -- isn't handed down for the slot the first will fill.
+            bank({})
+            ns.Config.SetBankAlt(BOB)
+            local rec = alt(BOB, 40, { 14, 14, 14, 6 }, {})
+            local it = bag(1, SILK)
+            ns.Pins.Set(SILK, it.hyperlink, "bank", "spec")
+            local r = row(SILK)
+            assert.is_true(r.item.result.pinned)
+            assert.is_nil(r.item.result.handDown, "the pin's mail, not a hand-down")
+            assert.equal(1, ns.HandDown.Sent({ to = BOB, attached = { { itemID = SILK, item = r.item } } }))
+            assert.equal(10, rec.sent[1].slots)
+            ns.Pins.Set(SILK, it.hyperlink, nil, "spec")
+            r = row(SILK)
+            assert.is_nil(r.item.result.handDown, "not handed down for the same slot")
+            assert.is_nil(r.item.result.to)
+        end)
+
+        it("it is struck off when the bag is taken out of the mail, not when a mailbox closes (Codex review)", function()
             local key = ns.Characters.Key(ns.Characters.Current())
             ns.Fire("BAG_UPDATE_DELAYED")
-            MailworthyDB.bags[key].sent = { { slots = 10, at = 1 } }
+            MailworthyDB.bags[key].sent = { { slots = 10, at = WowStub.state.serverTime }, { slots = 8, at = WowStub.state.serverTime } }
+            ns.Fire("MAIL_SHOW")
+            ns.Fire("MAIL_CLOSED") -- a visit that took nothing (the mail hadn't arrived, or was left in the inbox)
+            assert.equal(2, #MailworthyDB.bags[key].sent, "still on their way")
+            -- the 10-slot bag is taken: the game confirms the take
+            bag(1, SILK)
+            row(SILK) -- (the client has its data now)
+            WowStub.state.inbox = { { sender = BOB, subject = "Mailworthy: a bigger bag for you", daysLeft = 29.9,
+                items = { { itemID = SILK, name = "Small Silk Pack", count = 1 } } } }
+            ns.Fire("MAIL_SHOW")
+            TakeInboxItem(1, 1)
+            ns.Fire("MAIL_SUCCESS", SILK)
+            assert.same({ { slots = 8, at = WowStub.state.serverTime } }, MailworthyDB.bags[key].sent, "the 10 has arrived")
+            assert.is_false(ns.HandDown.Took(SILK), "a second one nobody recorded changes nothing")
+            assert.is_false(ns.HandDown.Took(2770), "nor anything that isn't a bag")
+        end)
+
+        it("with no take ever seen (mail ledger and auction history both off), a mailbox visit stands for it", function()
+            local key = ns.Characters.Key(ns.Characters.Current())
+            ns.Fire("BAG_UPDATE_DELAYED")
+            ns.HandleSlash("feature ledger off")
+            ns.HandleSlash("feature auctionHistory off")
+            assert.is_false(ns.HandDown.SeesTakes())
+            MailworthyDB.bags[key].sent = { { slots = 10, at = WowStub.state.serverTime } }
             ns.Fire("MAIL_CLOSED")
             assert.is_nil(MailworthyDB.bags[key].sent)
+        end)
+    end)
+
+    describe("the bag tooltip", function()
+        it("two of one bag, one staying and one for the alt: each slot's tooltip says its own (Codex review)", function()
+            carry(14, 14, 12, 8)
+            bank({})
+            alt(BOB, 40, { 6, 6, 6, 6 }, {})
+            bag(1, SILK)
+            bag(2, SILK)
+            ns.Config.Set("tagsEverywhere", true)
+            local postCall, lines = nil, {}
+            _G.Enum.TooltipDataType = { Item = 0 }
+            _G.TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) postCall = fn end }
+            _G.TooltipUtil = { GetDisplayedItem = function() return "name", WowStub.link(SILK, NAMES[SILK]) end }
+            ns.BankAlt.InstallTooltip()
+            rawset(GameTooltip, "AddLine", function(_, text) table.insert(lines, text) end)
+            local function hover(slot)
+                lines = {}
+                GameTooltip:SetOwner(WowStub.itemButton(0, slot))
+                postCall(GameTooltip, { id = SILK })
+                return table.concat(lines, "\n")
+            end
+            local where = {}
+            for _, r in ipairs(rows(SILK)) do
+                for _, slot in ipairs(r.item.slots) do where[slot.slot] = r.where end
+            end
+            local going = where[1] == "mail" and 1 or 2
+            local staying = going == 1 and 2 or 1
+            assert.equal("keep", where[staying])
+            assert.truthy(hover(going):find("Goes to Bob Alt, your alt", 1, true), hover(going))
+            assert.is_nil(hover(staying):find("Goes to", 1, true), "the one that stays doesn't say it goes: " .. hover(staying))
+            -- and with the Mailworthy window open (it answers from its own list)
+            MailFrame:Show()
+            SendMailFrame:Show()
+            ns.MailWindow.Show("send")
+            assert.truthy(hover(going):find("Goes to Bob Alt, your alt", 1, true), hover(going))
+            assert.is_nil(hover(staying):find("Goes to", 1, true), hover(staying))
+            rawset(GameTooltip, "AddLine", nil)
+            _G.Enum.TooltipDataType, _G.TooltipDataProcessor, _G.TooltipUtil = nil, nil, nil
         end)
     end)
 
