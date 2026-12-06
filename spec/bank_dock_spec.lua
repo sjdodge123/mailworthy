@@ -240,6 +240,16 @@ describe("bank dock", function()
             assert.same({ BAR }, names(ns.BankDock.Listed().here))
         end)
 
+        it("a row press changes nothing while a send runs", function()
+            openBank()
+            local busy = ns.Mailer.Busy
+            ns.Mailer.Busy = function() return true end
+            ns.BankDock.RowFor(LINEN):Click()
+            assert.is_false(ns.Locks.IsItemLocked(LINEN))
+            assert.same({}, names(ns.BankDock.Listed().kept))
+            ns.Mailer.Busy = busy
+        end)
+
         it("a row going to the bank alt: a press on it changes nothing (its switch flips it back)", function()
             openBank()
             ns.BankDock.RowFor(BAR, "alt"):Click()

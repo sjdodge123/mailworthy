@@ -886,7 +886,11 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   tagged V and not listed is named under the list with why (`Vendor.Items().unlisted`, `UnlistedText`), and
   `/mw report` has a line for each. Not picked yet (asked, no answer): whether soulbound V items should be
   listed (apart, one at a time; like any V item; as is; or lose the tag), and one name for the lock
-  ("Locked" in the mail window, "Kept" in the docks): both left as they were. Not seen in game.
+  ("Locked" in the mail window, "Kept" in the docks): both left as they were. Codex review (three
+  findings, all fixed): a vendor row press changes no lock while a send runs (the bank dock's row already
+  had the guard); the two headings stay short (what Sell / Bank does is on the button and in the row's
+  tooltip), never past the window's edge in a wide font; the soulbound line names the pin cycle, not a
+  count of presses (an item with a bank pin is one press from the vendor pin). Not seen in game.
 
 ## 7. State right now
 

@@ -626,8 +626,10 @@ function Dock.Refresh()
     for _, item in ipairs(listed.kept or {}) do all[#all + 1] = { item = item, kind = "kept" } end
     local _, _, first = pager.Clamp(#all, Dock.ROWS)
     local nStacks = stackCount(listed.here)
-    hereHead:SetText(string.format("To bank here  |cffaaaaaapress a row to keep it, Bank to bank just that one; %d stack%s|r",
-        nStacks, nStacks == 1 and "" or "s"))
+    -- Short: a heading is one line, never past the window's edge in a wide font (Codex review, 2026-12-06);
+    -- what Bank does is on the button and in the row's tooltip.
+    hereHead:SetText(string.format("To bank here  |cffaaaaaapress a row to keep it; %d stack%s|r", nStacks,
+        nStacks == 1 and "" or "s"))
     win.at(hereHead, 22, -78)
     local y = -98
     altHead:Hide()

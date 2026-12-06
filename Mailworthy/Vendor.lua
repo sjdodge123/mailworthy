@@ -188,6 +188,7 @@ end
 --- Pure: the line under the lists for what is tagged V and not listed, or nil when there is nothing to say.
 --- `unlisted`: Vendor.Items' ({ item, why }); what another player mailed has its own line (the held one), so
 --- it is left out here. Up to three names, then "+N more"; `pin`: the press that pins (Pins.PressText).
+--- Each press moves an item's pin on: none, bank alt, vendor, none.
 function Vendor.UnlistedText(unlisted, pin)
     local names, more, soulbound = {}, 0, false
     for _, u in ipairs(unlisted or {}) do
@@ -204,8 +205,10 @@ function Vendor.UnlistedText(unlisted, pin)
     if #names == 0 then return nil end
     local text = "Tagged V, not listed: " .. table.concat(names, ", ") .. (more > 0 and string.format(", +%d more", more) or "") .. "."
     if soulbound then
+        -- The cycle, not a count of presses: one that has a bank pin already is one press from the vendor
+        -- pin, and "twice" would have taken it past it (Codex review, 2026-12-06).
         text = text .. " A soulbound item is sold here only once you vendor-pin it: " .. tostring(pin or "pin")
-            .. " on it twice."
+            .. " on it changes its pin (bank alt, then vendor, then none)."
     end
     return text
 end
@@ -396,6 +399,9 @@ end
 -- unlocked and goes back on the list.
 local function choose(item, keep)
     if not item or selling then return false end
+    -- Not while a send runs: what is on its way was previewed, and a lock set now would lie about an item
+    -- already attached (Codex review, 2026-12-06; the bank dock's row has the same guard).
+    if ns.Mailer and ns.Mailer.Busy() then return false end
     local locked = ns.Locks.IsItemLocked(item.itemID)
     if keep == locked then return false end
     ns.lastCommand = "Mailworthy vendor dock row"
@@ -598,8 +604,10 @@ function Vendor.Refresh()
     for _, item in ipairs(listed.kept) do all[#all + 1] = { item = item, kind = "kept" } end
     local _, _, first = pager.Clamp(#all, Vendor.ROWS)
     local nStacks = stackCount(listed.sell)
-    sellHead:SetText(string.format("To sell  |cffaaaaaapress a row to keep it, Sell to sell just that one; %d stack%s|r",
-        nStacks, nStacks == 1 and "" or "s"))
+    -- Short: a heading is one line, never past the window's edge in a wide font (Codex review, 2026-12-06);
+    -- what Sell does is on the button and in the row's tooltip.
+    sellHead:SetText(string.format("To sell  |cffaaaaaapress a row to keep it; %d stack%s|r", nStacks,
+        nStacks == 1 and "" or "s"))
     win.at(sellHead, 22, -78)
     local y = -98
     keptHead:Hide()

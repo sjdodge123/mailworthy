@@ -335,6 +335,34 @@ describe("selling V items at a vendor", function()
         assert.is_nil(ns.Vendor.Text():find("not listed", 1, true))
     end)
 
+    -- Codex review, 2026-12-06: the advice said to press twice; a soulbound item with a bank pin is one
+    -- press from the vendor pin, and a second took the pin off again.
+    it("a soulbound item with a bank pin: one press makes it a vendor pin, and it is listed", function()
+        ns.Pins.Set(6125, WowStub.link(6125, "Brawler's Pants"), ns.Pins.BANK, "spec")
+        merchant()
+        assert.equal(6125, ns.Vendor.Listed().unlisted[1].item.itemID, "a bank pin doesn't list it")
+        assert.is_nil(ns.Vendor.Text():find("twice", 1, true), "no count of presses: it depends on the pin it has")
+        assert.truthy(ns.Vendor.Text():find("changes its pin (bank alt, then vendor, then none)", 1, true), ns.Vendor.Text())
+        WowStub.setBag(0, 5, WowStub.state.bags[0][5])
+        ns.Pins.Toggle(0, 5, "spec") -- the one press the line describes
+        ns.Vendor.Refresh()
+        assert.equal(ns.Pins.VENDOR, ns.Pins.Kind(6125))
+        assert.equal(0, #ns.Vendor.Listed().unlisted)
+    end)
+
+    -- Codex review, 2026-12-06: a row press locked an item while the mailer was sending it.
+    it("a row press changes nothing while a send runs", function()
+        merchant()
+        local busy = ns.Mailer.Busy
+        ns.Mailer.Busy = function() return true end
+        ns.Vendor.RowFor(2589):Click()
+        assert.is_false(ns.Locks.IsItemLocked(2589), "no lock is set during a send")
+        assert.equal(0, #ns.Vendor.Listed().kept)
+        ns.Mailer.Busy = busy
+        ns.Vendor.RowFor(2589):Click()
+        assert.is_true(ns.Locks.IsItemLocked(2589))
+    end)
+
     it("with nothing tagged V at all, the window still says so", function()
         for slot = 3, 5 do WowStub.setBag(0, slot, nil) end
         WowStub.setBag(1, 1, nil)
@@ -348,7 +376,7 @@ describe("selling V items at a vendor", function()
         assert.is_nil(ns.Vendor.UnlistedText({}, "pin"))
         assert.is_nil(ns.Vendor.UnlistedText({ u("Cloth", "owed") }, "pin"))
         assert.equal("Tagged V, not listed: A (soulbound), B (soulbound), C (soulbound), +1 more. A soulbound item is"
-            .. " sold here only once you vendor-pin it: PIN on it twice.",
+            .. " sold here only once you vendor-pin it: PIN on it changes its pin (bank alt, then vendor, then none).",
             ns.Vendor.UnlistedText({ u("A", "soulbound"), u("B", "soulbound"), u("C", "soulbound"), u("D", "soulbound") }, "PIN"))
         assert.equal("Tagged V, not listed: A (not known).", ns.Vendor.UnlistedText({ u("A", "other") }, "PIN"))
     end)
