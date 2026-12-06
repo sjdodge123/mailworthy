@@ -5,8 +5,9 @@
 -- Every recipient is shown in the window. Each mail: clear the send tab, re-check every slot
 -- right before attaching it (same item, same count, not locked by the game or by
 -- Mailworthy, not bound; anything that changed is skipped), attach with
--- UseContainerItem, zero money and COD (as Blizzard's Send button does), then
--- SendMail. The next mail follows MAIL_SEND_SUCCESS without another press
+-- UseContainerItem, check that the tab carries exactly those stacks (Mailer.Mismatch: same
+-- items, counts and variants, nothing else, nothing missing; or nothing is sent), zero money and COD (as Blizzard's
+-- Send button does), then SendMail. The next mail follows MAIL_SEND_SUCCESS without another press
 -- (measured: alpha2 send test). It stops on MAIL_FAILED, a closed mailbox,
 -- combat, the Send Mail tab going away, or no answer within 10 s.
 --
@@ -157,6 +158,9 @@ function Mailer.Blocker(bankAlt, mails)
     if InCombatLockdown() then return "you are in combat" end -- shown as "Can't send: ..." ("not in combat" read as the opposite)
     if not sendTabShown() then return "switch to the Send Mail tab first" end
     if not mails or #mails == 0 then return "nothing to mail" end
+    -- Without the game's own word on which attachment slots are used, a mail can't be checked before
+    -- it goes (attachedNow): nothing is sent on such a client.
+    if type(rawget(_G, "HasSendMailItem")) ~= "function" then return "this game client doesn't say what a mail carries" end
     -- Short on postage: nothing goes until the whole list can be paid for (QoL pass, 2026-11-09),
     -- with Mailer.RESERVE left over (operator, 2026-11-14).
     local items, seen = {}, {}
@@ -190,12 +194,106 @@ function Mailer.StillThere(stack)
     return ns.Bags.StillThere(stack, RECHECK)
 end
 
-local function attachedCount()
-    local n = 0
+-- What the Send Mail tab carries right now, one entry per used slot: { slot, itemID, count, name,
+-- link }; nil when the game doesn't say which slots are used. A slot is used when HasSendMailItem
+-- says so (what Blizzard's own SendMailFrame_Update asks, Forever's MailFrame.lua), and also when
+-- GetSendMailItem gives a name or an item ID for it. Without HasSendMailItem, or when it raises, a
+-- used slot the game describes no other way would go unseen (Codex review, 2026-12-06): then
+-- nothing is known, and nothing goes. The name alone, as before 2026-12-06, missed an item whose
+-- name the game hadn't loaded yet. The link (GetSendMailItemLink: not in Forever's MailFrame.lua,
+-- so it may be missing) is nil when the game gives none.
+local function attachedNow()
+    local has = rawget(_G, "HasSendMailItem")
+    if type(has) ~= "function" then return nil end
+    local linkOf, list = rawget(_G, "GetSendMailItemLink"), {}
     for i = 1, tonumber(ATTACHMENTS_MAX_SEND) or Mailer.PER_MAIL do
-        if call(GetSendMailItem, i) then n = n + 1 end
+        local ok, used = pcall(has, i)
+        if not ok then return nil end
+        local name, itemID, _, count = call(GetSendMailItem, i)
+        if used or name ~= nil or itemID ~= nil then
+            local link = call(linkOf, i)
+            list[#list + 1] = { slot = i, itemID = tonumber(itemID), count = tonumber(count), name = name,
+                link = type(link) == "string" and link or nil }
+        end
     end
-    return n
+    return list
+end
+
+-- An item that doesn't stack is one of it, whether the game says 1 or 0 for its slot.
+local function units(count) return math.max(1, count) end
+
+--- Pure: which item a link is, as "id:enchant:gem:gem:gem:gem:suffix" (the first seven fields of its
+--- item string; an empty field is 0), or nil without one. Two greens "of the Bear" and "of the Eagle"
+--- share an item ID and differ here. The fields after those (the unique ID, the linking player's
+--- level...) say nothing about what the item is, and two of the game's calls may fill them differently.
+function Mailer.Variant(link)
+    local fields = type(link) == "string" and link:match("item:([%-%d:]+)")
+    if not fields then return nil end
+    local out = {}
+    for field in (fields .. ":"):gmatch("([^:]*):") do
+        out[#out + 1] = tonumber(field) or 0
+        if #out == 7 then break end
+    end
+    if out[1] == 0 then return nil end
+    for i = #out + 1, 7 do out[i] = 0 end
+    return table.concat(out, ":")
+end
+
+--- Pure: why the Send Mail tab doesn't carry exactly the stacks this mail attached, or nil when it
+--- does (operator, 2026-12-06: "Yes, tighten it"; before, only their number was compared, so a stack
+--- another addon's button or a click put there in the half second before SendMail, in place of one
+--- that didn't attach, would have gone unpreviewed). `planned`: the mail's attached stacks
+--- ({ itemID, count, link }); `now`: the tab's used slots ({ slot, itemID, count, name, link }), nil
+--- when the game doesn't say which are used. Every slot must be one of the planned stacks, each
+--- planned stack once: the same item ID, the same count and, where the game gives the slot's link,
+--- the same variant (Mailer.Variant: a random-suffix green shares its item ID with the one the list
+--- kept; Codex review, 2026-12-06). Without a link for the slot the item ID and the count decide. A
+--- slot the game gives no item ID or count for can't be checked: nothing goes on it.
+function Mailer.Mismatch(planned, now)
+    if not now then return "Mailworthy can't read the Send Mail tab" end
+    if #now ~= #planned then return string.format("%d attached, expected %d", #now, #planned) end
+    local free = {} -- the planned stacks no slot has been matched to yet
+    for i, stack in ipairs(planned) do
+        free[i] = { itemID = tonumber(stack.itemID), count = units(tonumber(stack.count) or 1),
+            variant = Mailer.Variant(stack.link) }
+    end
+    -- A planned stack this slot can be: the same item ID and count, and `fits(plannedVariant)`.
+    local function take(slot, fits)
+        for i, stack in ipairs(free) do
+            if stack.itemID == slot.itemID and stack.count == units(slot.count) and fits(stack.variant) then
+                table.remove(free, i)
+                return true
+            end
+        end
+        return false
+    end
+    local function wrong(slot)
+        return string.format("%s x%d is attached and isn't one of this mail's stacks",
+            tostring(slot.name or Util.LinkName(slot.link) or ("item " .. slot.itemID)), units(slot.count))
+    end
+    -- Three passes, the pickiest slots first, so no slot takes the only stack another one can be
+    -- (Codex review, 2026-12-06): a slot with a link takes the planned stack of its own variant;
+    -- one left over takes a planned stack whose variant isn't known; then the slots without a link
+    -- take what is left.
+    local known, unknown = {}, {}
+    for _, slot in ipairs(now) do
+        if not slot.itemID or not slot.count then
+            return string.format("Mailworthy can't read what is attached in slot %d", slot.slot or 0)
+        end
+        local variant = Mailer.Variant(slot.link)
+        if not variant then
+            unknown[#unknown + 1] = slot
+        elseif not take(slot, function(theirs) return theirs == variant end) then
+            known[#known + 1] = slot
+        end
+    end
+    for _, slot in ipairs(known) do
+        if not take(slot, function(theirs) return theirs == nil end) then return wrong(slot) end
+    end
+    for _, slot in ipairs(unknown) do
+        if not take(slot, function() return true end) then return wrong(slot) end
+    end
+    return nil
 end
 
 local function record(mail)
@@ -367,15 +465,19 @@ end
 local function sendMail(index)
     local mail = state.mails[index]
     if not sendTabShown() then return Mailer.Stop("the Send Mail tab closed") end
-    local n = attachedCount()
-    if n == 0 then
-        -- Everything in this mail changed since the preview: skip it.
+    local now = attachedNow()
+    local n = now and #now or 0
+    if now and n == 0 and #mail.attached == 0 then
+        -- Everything in this mail changed since the preview: skip it. (Stacks that were attached and
+        -- are gone now are a mismatch like any other, below: Codex review, 2026-12-06.)
         ns.Log.Add("mailer", "mail %d: nothing attached, skipped", index)
         return sendNext(index + 1)
     end
-    if n ~= #mail.attached then
+    -- What is attached is exactly what this mail attached: same items, same counts (Mailer.Mismatch).
+    local wrong = Mailer.Mismatch(mail.attached, now)
+    if wrong then
         pcall(ClearSendMail)
-        return Mailer.Stop(string.format("mail %d: %d attached, expected %d; nothing sent", index, n, #mail.attached))
+        return Mailer.Stop(string.format("mail %d: %s; nothing sent", index, wrong))
     end
     -- A bow, crossbow or gun equipped while the stacks sat attached (Mailer.DELAY; Codex review,
     -- 2026-11-14): its ammo stays. Give everything back and send nothing more.
