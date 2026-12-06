@@ -16,7 +16,10 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   character's group, until either leaves it) or **This visit** (one of this account's characters, or a player this
   character owes in the mail ledger, paying back in kind: operator, 2026-11-22, "build the rest of the table";
   until the mailbox closes), made only when the player presses it, never saved, under the same rules as any binding (a
-  run already sending when its player leaves the group finishes as previewed; it ends after). A
+  run already sending when its player leaves the group finishes as previewed; it ends after). A saved binding
+  is made only on the player's press too: Mailworthy suggests one for this account's other characters'
+  professions at login (`Suggest.lua`, `SuggestUI.lua`; operator, 2026-12-06: "For every alt i have when i log
+  in, i want to suggest mailworthy bindings next login", pick "Suggested, I press"), and never makes it itself. A
   guild template rule
   (`Guild.lua`) is a binding only once the player turned the guild rules on, only when its
   author is a guild master or officer in their own roster (any member may pass a copy on), and
@@ -309,7 +312,7 @@ potions (every stack of the best one stays, the lower ones and one it can't use 
 whose player gets the lower ones; the row's switch sends one, by mouse and by controller; a lock still wins;
 switched off in Settings, as before; Return to sender still wins), with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
-left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
+left alone, locked), with paying back in kind (This visit to a player owed), with a binding made in the Suggested bindings window that opens at login (Bind by mouse and by controller; left alone or answered Not for, nothing goes to the alt), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
 leaves it for the next), with a hunter's
 ammo, with a guild
 template (on and off), with Return to sender (on a main and on the bank alt), with the 5s

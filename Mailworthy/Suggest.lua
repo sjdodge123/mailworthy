@@ -9,6 +9,7 @@
 --     and is listed first.
 --   - Not now: hidden for this mailbox visit (cleared at MAIL_CLOSED).
 --   - Off: Settings > "Suggestions: off" (Config flag hideSuggestions) or /mw feature crafterOffer off.
+--   - At login: your other characters' professions, whatever the bags hold (below: "Your alts' professions").
 --   - Away from the mailbox, one chat line per player and profession a session when a crafter in the
 --     group could use something in the bags ("Dorn Ashby is in your group: their Engineering could use
 --     your Copper Bar x10 and Rough Stone x20 at your next mailbox."). Never in combat; nothing is
@@ -138,9 +139,127 @@ local function schedule()
     Util.After(Suggest.DELAY, Suggest.JoinCheck)
 end
 
+-- Your alts' professions, at login --------------------------------------------------------------
+-- Operator, 2026-12-06: "For every alt i have when i log in, i want to suggest mailworthy bindings next
+-- login. so that my mail can automatically go to the right alt based on their profession"
+-- (media/alt-bindings-prototype.html; picks 1A window and chat line, 2A with a controller it waits for the
+-- mailbox, 3A suggested: nothing is bound without a press, 4A all eight professions, 5A once per alt and
+-- profession, 6A "Suggested bindings").
+-- Every character is saved with its professions when it logs in (Characters.Record). A few seconds after
+-- the next login on another character here, when Routes.AltCrafters has a pair the player hasn't been
+-- shown (Suggest.Seen: the store the mailbox block uses, so a suggestion looked at there doesn't open a
+-- window here), one chat line names them and the Suggested bindings window opens (SuggestUI.lua). In
+-- combat it waits for the end of it. With the controller UI on a window of ours takes the D-pad, so it
+-- waits for the Mailworthy window to open at a mailbox (Suggest.MailboxOpened). Showing the window marks
+-- its rows seen: Not now, and they open nothing again; they stay under Mail routing > Suggested (N)....
+-- Nothing here binds or mails. Off: Settings > Suggestions, /mw feature crafterOffer or altBindings off.
+
+Suggest.LOGIN_DELAY = 5 -- seconds after PLAYER_LOGIN before the check
+Suggest.NAMES_SHOWN = 3 -- characters named in the chat line before "and N more"
+
+local loginSaid, waitLogin, atNextMailbox = false, false, false
+
+--- The alt suggestions show at all.
+function Suggest.AltsOn()
+    return Suggest.On() and ns.Features.On("altBindings")
+end
+
+--- This account's other crafters here (Routes.AltCrafters), bound ones included; {} when off or on an error.
+function Suggest.Alts()
+    if not Suggest.AltsOn() then return {} end
+    local ok, list = pcall(ns.Routes.AltCrafters, ns.Config.BankAlt())
+    if not ok then
+        ns.Log.Add("suggest", "alt crafters error: %s", tostring(list))
+        return {}
+    end
+    return list
+end
+
+--- Pure: the rows of `list` not bound yet (the ones still suggested).
+function Suggest.Open(list)
+    local open = {}
+    for _, s in ipairs(list or {}) do
+        if not s.bound then open[#open + 1] = s end
+    end
+    return open
+end
+
+--- The rows of `list` not bound and not looked at yet: what opens the window at a login.
+function Suggest.Fresh(list)
+    local fresh = {}
+    for _, s in ipairs(Suggest.Open(list)) do
+        if not Suggest.Seen(s) then fresh[#fresh + 1] = s end
+    end
+    return fresh
+end
+
+--- Pure: the chat line at login: "Sadie Ember (Enchanting, Tailoring) and Brann Holt (Blacksmithing) could
+--- take your materials. ..."; `pad`: the controller UI is on (the window waits for the mailbox).
+function Suggest.LoginText(fresh, pad)
+    local order, byName = {}, {}
+    for _, s in ipairs(fresh or {}) do
+        if not byName[s.name] then
+            byName[s.name] = {}
+            order[#order + 1] = s.name
+        end
+        table.insert(byName[s.name], tostring(ns.Routes.ProfessionName(s.profession)))
+    end
+    local parts = {}
+    for i, name in ipairs(order) do
+        if i > Suggest.NAMES_SHOWN then
+            parts[#parts + 1] = string.format("%d more", #order - Suggest.NAMES_SHOWN)
+            break
+        end
+        parts[#parts + 1] = name .. " (" .. table.concat(byName[name], ", ") .. ")"
+    end
+    return Util.ListText(parts, "Nobody") .. " could take your materials. "
+        .. (pad and "The Suggested bindings window opens at your next mailbox, or open it under Settings > Mail routing... > Suggested."
+            or "Bind them in the Suggested bindings window, or later under Mail routing... > Suggested.")
+end
+
+--- A few seconds after login (and after combat, when it waited): say it once a session and show the window.
+function Suggest.LoginCheck()
+    waitLogin = false
+    local fresh = Suggest.Fresh(Suggest.Alts())
+    if #fresh == 0 then return false end
+    local pad = ns.MailButton.GamepadUI()
+    if not loginSaid then
+        loginSaid = true
+        ns.Log.Add("suggest", "login: %d new alt binding%s to suggest%s", #fresh, #fresh == 1 and "" or "s",
+            pad and " (controller: the window waits for the mailbox)" or "")
+        ns.Print(Suggest.LoginText(fresh, pad))
+    end
+    if pad then
+        atNextMailbox = true
+        return false
+    end
+    if inCombat() then
+        waitLogin = true -- PLAYER_REGEN_ENABLED checks again
+        return false
+    end
+    ns.SuggestUI.Show(nil, "login")
+    return true
+end
+
+--- The Mailworthy window opened (MailWindow.Show): with a controller, the window that waited at login
+--- opens beside it, once, while there is still a pair not looked at. Never mid-send, and never in combat
+--- (Codex review, 2026-12-06: it opened in a fight, where the controller can't drive it, and its rows
+--- counted as looked at): it waits for the next time the Mailworthy window opens.
+function Suggest.MailboxOpened(opener)
+    if not atNextMailbox or ns.Mailer.Busy() or inCombat() then return false end
+    atNextMailbox = false
+    if #Suggest.Fresh(Suggest.Alts()) == 0 then return false end
+    ns.SuggestUI.Show(opener, "mailbox")
+    return true
+end
+
+--- For specs: is the window waiting for the mailbox (controller) or for combat to end?
+function Suggest.Waiting() return atNextMailbox and "mailbox" or (waitLogin and "combat" or nil) end
+
 --- For specs: forget what was said this session.
 function Suggest.Reset()
     announced, pending, waitCombat, notNow = {}, false, false, false
+    loginSaid, waitLogin, atNextMailbox = false, false, false
 end
 
 -- At the mailbox, the suggestions follow the group (Codex review, 2026-11-22: a new party member's
@@ -172,6 +291,11 @@ ns.On("PLAYER_REGEN_ENABLED", function()
         waitCombat = false
         schedule()
     end
+    if waitLogin then Suggest.LoginCheck() end
+end)
+ns.On("PLAYER_LOGIN", function()
+    loginSaid, waitLogin, atNextMailbox = false, false, false
+    Util.After(Suggest.LOGIN_DELAY, Suggest.LoginCheck)
 end)
 ns.On("MAIL_SHOW", function() atMailbox = true end)
 ns.On("MAIL_CLOSED", function()

@@ -324,6 +324,8 @@ function UI.Show(tab, keep, auto)
     end
     frame:Show()
     ns.Log.Add("ui", "mail window shown (%s tab): %d to mail, %d staying", tostring(tab), #S.result.mail, #S.result.keep)
+    -- With a controller, the Suggested bindings window that waited at login opens beside this one (Suggest.lua).
+    ns.Suggest.MailboxOpened(frame)
 end
 
 function UI.Toggle(tab)

@@ -54,6 +54,9 @@ ns.Features = { DEFAULTS = {
     tsmSignals = true, -- Prices.TSMSignals: TSM's market value and sale rate in every auction verdict
     paybacks = true, -- Paybacks.lua: the needs note, payback ideas and the payback pick
     firstMailNote = true, -- FirstMail.lua: Mailworthy's note in the first mail to a player (not an own character)
+    -- Suggest.lua + SuggestUI.lua: the alts' professions suggested at login (the chat line, the window opening
+    -- by itself) and Mail routing's Suggested (N)... button
+    altBindings = true,
     -- Auctions.lua: this account's sold and expired auctions, counted as their mail is taken (LedgerHooks'
     -- take hooks), and their part in every auction verdict (Valuation.Own)
     auctionHistory = true,
