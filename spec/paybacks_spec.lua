@@ -406,7 +406,9 @@ describe("payback ideas", function()
             local row = findRow(BAG)
             assert.equal("payback|bob surname", row.choices[#row.choices].key)
             assert.are_not.equal(BOB, row.result.to, "off until picked")
-            ns.Routes.Pick(row.link, "payback|bob surname")
+            -- As the row's switch sets it (Routes.Choose): a spare bag's row keeps its pick by its own key
+            -- (Routes.PickKey, HandDown.lua), not by the item's link.
+            ns.Routes.Choose(row, "payback|bob surname")
             row = findRow(BAG)
             assert.equal(BOB, row.result.to)
             assert.equal("payback", row.result.route)

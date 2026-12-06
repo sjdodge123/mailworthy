@@ -180,6 +180,11 @@ local function commit(take)
         local ok, err = pcall(ns.Auctions.Took, h, take)
         if not ok then ns.Log.Add("auctions", "take error: %s", tostring(err)) end
     end
+    -- A plain bag taken out of a mail: no longer on its way to this character (HandDown.lua).
+    if ns.HandDown and take.item then
+        local ok, err = pcall(ns.HandDown.Took, take.item.itemID)
+        if not ok then ns.Log.Add("handdown", "take error: %s", tostring(err)) end
+    end
     if not Ledger.On() then return end -- the hooks are in for the auction history alone
     local items = {}
     if take.item then

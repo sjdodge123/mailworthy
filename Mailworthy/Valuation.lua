@@ -65,6 +65,9 @@ Valuation.DEFAULTS = {
     -- The best bandage, healing potion and mana potion this character can use stay (BestKeep.lua; operator,
     -- 2026-12-06). Per character; Config.Values turns it off on the bank alt until it is set there.
     keepBest = true,
+    -- Hand down bags (HandDown.lua; operator, 2026-12-06): a spare bag bigger than one this character uses
+    -- stays, one that isn't goes to an alt that could use it. Per character.
+    handDownBags = true,
     -- What Send takes of the bank alt's share, by verdict (Valuation.SEND; applied by Bags.ApplySendSwitches):
     sendAuction = true,    -- items for the auction house (the AH tag)
     sendDisenchant = true, -- items to disenchant (DE)
@@ -711,6 +714,7 @@ Valuation.KINDS = {
     uncommon = { text = "uncommon or better (no price data)", priceKeep = true }, -- no price source
     profession = { text = "your %s needs it" },
     best = { text = "the best %s" }, -- "... bandage you can use (First Aid 225)" (BestKeep.Text)
+    spareBag = { text = "%s" }, -- "bigger than your 10-slot bag" / "open your bank once ..." (HandDown.KeepText)
     deHere = { text = "disenchant it here: your Enchanting levels on it" },
     notWorth = { text = "not worth it" },
     forMe = { text = "%s are for this character" }, -- a binding naming this character (Routes.Force)
@@ -854,7 +858,8 @@ end
 --- item: { link, itemID, count, stacks, quality, classID, vendor (copper per unit; nil = not
 ---   loaded yet), bound, quest, conjured (Conjured.Is), ownSkill / classSkill (this character's class
 ---   skill that levels on it: ClassSkills), best ({ kind, text }: the best bandage or potion this character
----   can use, BestKeep.InBags), auctions ({ sold, expired }: this account's own finished
+---   can use, BestKeep.InBags), handDown ({ keep, beats, where } or { to, ... }: a spare bag's place,
+---   HandDown.Plan), auctions ({ sold, expired }: this account's own finished
 ---   auctions of it, Auctions.For), questFor (the title of an active quest
 ---   that needs it), inUse (locked by the game), locked (Mailworthy lock), pin ("bank" / "here" / "vendor": Pins.Effective) }
 --- price: nil when there's no price source at all (no Auctionator); else
@@ -976,6 +981,16 @@ function Valuation.Evaluate(item, price, settings)
         -- Item data first, as for a class skill's item: no pick takes one whose data hasn't loaded.
         if item.vendor == nil then return keep(K.notLoaded) end
         return keep(K.best, { best = item.best.kind }, item.best.text)
+    end
+    -- A spare bag this character could put on (item.handDown, set by Bags from HandDown.lua; operator,
+    -- 2026-12-06, picks "It stays" and "It stays until seen"): bigger than a bag it carries or has in its
+    -- bank, one spare per slot it beats, or no bigger than a carried one while the bank hasn't been seen.
+    -- It stays in the bags, with no tag (it is put on from there), before any binding (Routes.Divert);
+    -- the row's switch, a pin and Return to sender still move it. Past every hard keep and pin above. A
+    -- bag whose size the client hasn't loaded is item data not loaded: a hard keep until it is.
+    if type(item.handDown) == "table" and item.handDown.keep then
+        if item.vendor == nil or item.handDown.keep == ns.HandDown.UNKNOWN then return keep(K.notLoaded) end
+        return keep(K.spareBag, { spareBag = item.handDown.keep }, ns.HandDown.KeepText(item.handDown))
     end
     local r = evaluate(item, price, settings)
     -- Level my professions (operator, 2026-11-14: "when i see something with low sale price like that and

@@ -35,7 +35,10 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   that player, only once the player picks it on the row for the visit, shown in the preview like any
   recipient (a "To:" line and the "PB back to <name>" chip), never past a hard keep, a pin, a failed price
   call or what this character's own professions keep; Return to sender still wins. Its value counts off the
-  debt (with no auction price: its materials, never more than what's owed). The **needs note** this
+  debt (with no auction price: its materials, never more than what's owed). A **hand-down** (`HandDown.lua`;
+  operator, 2026-12-06, the Hand down bags bullet below): one of this account's other characters on this realm
+  and faction, for a spare bag it could use, shown in the preview like any recipient (a "To:" line and the
+  "to <name>" chip). The **needs note** this
   character whispers with a counted mail's values tells only that player's character its level, class, bag
   sizes and the ammo its ranged weapon fires, and its **gear note** (2026-11-22) what its main hand and ranged
   weapon are, its quiver's size and which gear slots are empty; nothing else (Settings > Tell crafters, on by
@@ -107,6 +110,26 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   character still makes the potion this character's (no pick moves it). Each character has its switch
   (Settings, "Keep my best bandage and potions": on, and off on the bank alt until it is set there, pick
   "Settings toggle"; `/mw feature keepBest`); off, a bandage or a potion follows the rules it had.
+- **Hand down bags** (`HandDown.lua`; operator, 2026-12-06: "lets add a feature to automatically route bags
+  to alts when they're no longer bigger than any used locally. include bank bags"): a spare plain bag in the
+  bags (never a quiver or a profession bag) that is bigger than a bag this character uses stays, with no
+  tag, one spare per slot it beats, before any binding (pick "It stays": "bigger than your 10-slot bag").
+  "Uses": the four bag slots it carries and the bag slots it bought in its bank, an empty one counting as 0;
+  a quiver or a profession bag in a slot is never compared. A spare that is no bigger than any of them is
+  mailed to **one of this account's other characters** on this realm and faction that could use it, the
+  highest level first (pick "Highest level first"), whatever its price (pick "To the alt, any price"),
+  only when its bags are recorded (it logged in with this version; its bank's bags once it opened its
+  bank), and one spare per slot of the alt's that it beats: the spare bags the alt holds and every plain
+  bag this account mailed it, until it takes it out of the mail, count as the alt's. One no alt could use follows the normal rule. Until this
+  character's bank has been opened once, a spare no bigger than a carried bag stays ("open your bank once
+  so Mailworthy knows its bags"; pick "It stays until seen"), and so does a bag whose size the client
+  hasn't loaded. The alt is shown in the preview like any recipient; the row's switch names it, and Me puts
+  the bag back on its own rule for the visit (on a spare that stays, the alt's segment sends it, offered
+  only for a slot of the alt's that nothing else took); each row of a split group has its own switch. Never
+  past a hard keep, a pin or a failed price call, and Return to sender still wins (a bag it has a claim on
+  this visit follows its own rule). Each character has its switch (Settings, "Hand down bags": on, the
+  bank alt too; `/mw feature handDown`); off, or on a client that can't say a bag's size, a bag follows the
+  rules it had.
 - Re-check each slot right before attaching it; skip anything that changed. Right before each mail goes,
   the Send Mail tab must carry exactly the stacks that mail attached, nothing else and nothing missing
   (`Mailer.Mismatch`; operator, 2026-12-06: "Yes, tighten it"; before, only their number was compared,
@@ -318,7 +341,11 @@ their player; healing potions to one player and mana potions to another, both sh
 character, they stay; a warrior gets no mana potions; Return to sender still wins), with the best bandage and
 potions (every stack of the best one stays, the lower ones and one it can't use yet go; before a potions binding,
 whose player gets the lower ones; the row's switch sends one, by mouse and by controller; a lock still wins;
-switched off in Settings, as before; Return to sender still wins), with a suggested binding
+switched off in Settings, as before; Return to sender still wins), with a spare bag (Hand down bags: the one
+bigger than a bag it uses stays, the one that isn't is previewed to the alt that could use it and sent as
+previewed, by mouse; the row's switch puts it back on its own rule, by controller; until the bank has been
+seen it stays; a lock still wins; switched off in Settings, as before; Return to sender still wins; a
+character of the other faction or with no bags recorded is never named), with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
 left alone, locked), with paying back in kind (This visit to a player owed), with a binding made in the Suggested bindings window that opens at login (Bind by mouse and by controller; left alone or answered Not for, nothing goes to the alt), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a stack something else attaches mid-run in place of one that didn't attach (nothing sent; Send again mails as previewed), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
 leaves it for the next), with a hunter's
