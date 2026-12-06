@@ -353,6 +353,10 @@ local function tagText(verdict, item, settings)
     elseif verdict == "craft" then
         return "Bank it here: " .. ns.MailWindow.WhyKept(r) .. ". It waits in your bank, not your bags, until you craft."
             .. " (Settings > Mailing > Profession materials: Here, Alt or Off for each, per character.)"
+    elseif verdict == "friend" and r.handDown then
+        -- A spare bag handed down to an alt (HandDown.lua) shares the F tag: no binding sends it.
+        return string.format("Goes to %s, your alt, at the mailbox: %s (Settings > Hand down bags).", tostring(r.to),
+            ns.HandDown.ToText({ to = r.to, beats = r.handDown.beats, where = r.handDown.where }))
     elseif verdict == "friend" then
         return string.format("Goes to %s at the mailbox: %s.", tostring(r.to),
             r.what and (tostring(r.what) .. " binding") or "a binding")

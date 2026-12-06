@@ -100,6 +100,15 @@ function WowStub.reset()
     _G.C_Bank = {
         CanUseBank = function() return WowStub.state.bankUsable ~= false end,
         FetchPurchasedBankTabIDs = function() return { WowStub.BANK_TAB } end,
+        -- Forever's bank bags (Camelot/BankFrame.lua): the tabs after the first hold a player's bag each.
+        -- state.bankBags = { 10, 0 }: two bag slots bought, a 10-slot bag in the first (nil: a bank
+        -- without bag slots); state.bankFamily[i] for a profession bag there.
+        ShouldUsePlayerBagsInBank = function() return WowStub.state.bankBags ~= nil end,
+        FetchPurchasedBankTabData = function()
+            local tabs = { { ID = WowStub.BANK_TAB } }
+            for i in ipairs(WowStub.state.bankBags or {}) do tabs[#tabs + 1] = { ID = WowStub.BANK_TAB + i } end
+            return tabs
+        end,
     }
     -- Blizzard's Send Mail tab: Mailworthy's code must never click it (specs check tabClicks stays 0).
     _G.MailFrameTab2 = WowStub.newWidget("Button", "MailFrameTab2")
@@ -529,10 +538,14 @@ local function attachItem(item)
     table.insert(s().attached, item)
 end
 _G.C_Container = {
-    GetContainerNumSlots = function(bag) return s().numSlots[bag] or 0 end,
+    GetContainerNumSlots = function(bag)
+        if bag > WowStub.BANK_TAB and s().bankBags then return s().bankBags[bag - WowStub.BANK_TAB] or 0 end
+        return s().numSlots[bag] or 0
+    end,
     -- numFreeSlots, bagFamily (0 = any item; state.bagFamily[bag] for a profession bag)
     GetContainerNumFreeSlots = function(bag)
         if bag == WowStub.BANK_TAB then return s().bankFree or 20, 0 end
+        if bag > WowStub.BANK_TAB and s().bankBags then return 0, (s().bankFamily or {})[bag - WowStub.BANK_TAB] or 0 end
         local used = 0
         for _ in pairs(s().bags[bag] or {}) do used = used + 1 end
         return math.max(0, (s().numSlots[bag] or 0) - used), (s().bagFamily or {})[bag] or 0

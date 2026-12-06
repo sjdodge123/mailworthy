@@ -442,6 +442,15 @@ local function decide(item, ctx)
     local base = ns.Routes.BankBase(own)
     if base == ns.Routes.ALT and item.where == ns.Routes.HERE then own = ns.Routes.ToBankHere(item, settings, price) end
     local diverted, capped, past, beaten = ns.Routes.Divert(item, own, price, settings, routes)
+    -- A spare bag an alt could use (HandDown.lua; operator, 2026-12-06): handed down to it when no binding
+    -- took it, whatever its price (pick "To the alt, any price"). `item.handDown` is the plan's place for
+    -- these stacks (planBags): { to, ... } goes to that alt; a kept one's `alt` is who the row's switch
+    -- would hand it to. Never past what a binding may not take either (Routes.Divertible), nor what this
+    -- character's own professions keep (me first).
+    local hand = type(item.handDown) == "table" and item.handDown or nil
+    local handTo = hand and ns.Routes.Divertible(own, price) and not own.neededBy
+        and ns.HandDown.Choice(hand.to and hand or hand.alt) or nil
+    if not diverted and handTo and hand.to then diverted = ns.HandDown.Result(item, handTo, settings) end
     local result = diverted
     if not diverted then
         result = copy(own)
@@ -454,6 +463,7 @@ local function decide(item, ctx)
     -- The row's button (Routes.Pick, this mailbox visit): where the player sent it instead. A bank-here
     -- row's own rule is "Here", and Alt mails it to the bank alt (Routes.AltOffered).
     local choices = ns.Routes.Choices(item, own, price, settings, routes)
+    if handTo then choices[#choices + 1] = handTo end -- the alt's segment on the row's switch, after the bindings
     -- A payback (Paybacks.lua): something this character made that a player it owes could use, offered after
     -- the bindings; off until picked (operator, 2026-11-22). The targets are read once a scan.
     if ns.Paybacks and ns.Paybacks.On() then
@@ -491,6 +501,8 @@ local function decide(item, ctx)
             if r.key == pick then
                 if r.payback then
                     result = ns.Paybacks.Result(item, r, settings)
+                elseif r.handDown then
+                    result = ns.HandDown.Result(item, r, settings)
                 else
                     result = ns.Routes.Force(item, r, (ns.Routes.Units(item, price, settings)), settings)
                 end
@@ -542,6 +554,58 @@ local function splitReturns(item, owed, settings)
         parts[i].bankRow, parts[i].bankFor = nil, nil
     end
     return parts, rest
+end
+
+--- Hand down bags (HandDown.lua; operator, 2026-12-06): where each spare bag in `ctx.groups` goes, read
+--- once per scan over every bag in the bags (one spare stays per slot it beats, and an alt is handed one
+--- per slot it could use). Returns group -> its shares, { { slots, hand }, ... }: the bag slots of the
+--- group that share a place (`hand`: HandDown.Plan's { keep, ... } or { to, ... }; nil: the normal rule),
+--- for the groups it splits or places; nil while it is off or the client can't say what this character
+--- carries. Outside it, on their own rule as before: a bag under a hard keep, a pin or a failed price call
+--- (Routes.Divertible), one that can't be mailed, and one Return to sender has a claim on this visit.
+local function planBags(ctx)
+    local settings = ctx.settings
+    if not ns.HandDown.On(settings) then return nil end
+    local spares, shares = {}, {}
+    for _, item in ipairs(ctx.groups) do
+        local size = ns.HandDown.Slots(item)
+        if size ~= nil then
+            gatherFacts(item, ctx)
+            local own = ns.Valuation.Evaluate(item, item.price, settings)
+            if ns.Routes.Divertible(own, item.price) and not ns.Valuation.Unmailable(own) and not item.bound
+                and not own.neededBy and not (settings.returns and settings.returns[item.itemID]) then
+                if size == false then -- its size isn't loaded yet: it stays until it is (Valuation: notLoaded)
+                    shares[item] = { { slots = item.slots, hand = { keep = ns.HandDown.UNKNOWN } } }
+                else
+                    for _, slot in ipairs(item.slots) do
+                        spares[#spares + 1] = { slots = size, item = item, slot = slot }
+                    end
+                end
+            end
+        end
+    end
+    if #spares == 0 then return shares end
+    local me = ns.HandDown.Me()
+    if not me.carried then return shares end
+    local plan = ns.HandDown.Plan(spares, me, ns.HandDown.Alts())
+    for i, spare in ipairs(spares) do
+        local hand = plan[i] or nil
+        -- The stacks of a group with the same place share a row: the same keep, the same alt, or the rest.
+        local key = not hand and "" or hand.keep and ("keep|" .. ns.HandDown.KeepText(hand)) or ("to|" .. tostring(hand.to)
+            .. "|" .. ns.HandDown.ToText(hand))
+        local list = shares[spare.item] or {}
+        shares[spare.item] = list
+        local share
+        for _, each in ipairs(list) do
+            if each.key == key then share = each end
+        end
+        if not share then
+            share = { key = key, slots = {}, hand = hand }
+            list[#list + 1] = share
+        end
+        share.slots[#share.slots + 1] = spare.slot
+    end
+    return shares
 end
 
 --- What is owed back, per item ID: a copy of `returns`' list (Returns.Owed) made once per scan, which
@@ -670,17 +734,30 @@ function Bags.Evaluate(settings)
     local owedFor = owedReader(settings.returns)
     ctx.groups = Bags.Group(Bags.Slots()) -- gatherFacts counts a kind of lockbox over all of them
     ctx.best = ns.BestKeep.InBags(ctx.groups, settings) -- the best bandage and potions in them (or nil: off)
+    local bagShares = planBags(ctx) -- the spare bags' places (HandDown.lua), or nil: off
     for _, item in ipairs(ctx.groups) do
-        value(item, ctx)
-        local parts, rest = splitReturns(item, owedFor(item.itemID), settings)
-        if not parts then
-            tally(result, item, stacksTo)
+        local shares = bagShares and bagShares[item] or nil
+        if shares then
+            -- A spare bag: each share of its stacks is a row of its own (one stays, one goes to an alt).
+            -- Return to sender has no claim on it this visit (planBags), so nothing is split off first.
+            for _, share in ipairs(shares) do
+                local part = Bags.Part(item, share.slots)
+                part.handDown = share.hand
+                value(part, ctx)
+                tally(result, part, stacksTo)
+            end
         else
-            for _, back in ipairs(parts) do tally(result, back, stacksTo) end
-            if #rest > 0 then -- what wasn't mailed to this character (or won't split): the usual rule
-                local left = Bags.Part(item, rest)
-                value(left, ctx)
-                tally(result, left, stacksTo)
+            value(item, ctx)
+            local parts, rest = splitReturns(item, owedFor(item.itemID), settings)
+            if not parts then
+                tally(result, item, stacksTo)
+            else
+                for _, back in ipairs(parts) do tally(result, back, stacksTo) end
+                if #rest > 0 then -- what wasn't mailed to this character (or won't split): the usual rule
+                    local left = Bags.Part(item, rest)
+                    value(left, ctx)
+                    tally(result, left, stacksTo)
+                end
             end
         end
     end
@@ -910,6 +987,7 @@ function Bags.SettingsLine(s, opts)
     for _, e in ipairs(opts.extra or {}) do parts[#parts + 1] = e end
     parts[#parts + 1] = "profession materials " .. Bags.ProfessionMatsText(s)
     parts[#parts + 1] = "best bandage and potions " .. (ns.BestKeep.On(s) and "kept" or "not kept")
+    parts[#parts + 1] = "hand down bags " .. (ns.HandDown.On(s) and "on" or "off")
     return "settings: " .. table.concat(parts, ", ")
 end
 

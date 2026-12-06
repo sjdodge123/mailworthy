@@ -178,6 +178,7 @@ end
 --- "Mage items" for a class binding.
 function Routes.What(route)
     if route.payback then return "Made for them" end -- a payback pick (Paybacks.lua)
+    if route.handDown then return "A bigger bag for them" end -- a spare bag to an alt (HandDown.lua)
     local potions = Routes.PotionsKind(route)
     if potions then return ns.Potions.NAMES[potions] end
     if route.class then return (ns.Classes.Name(route.class) or tostring(route.class)) .. " items" end
@@ -284,6 +285,7 @@ function Routes.Crafter(route, peer)
     if route.class then return route.to, false end -- the player named: they're the class
     if Routes.IsPotions(route) then return route.to, false end -- the player named: they drink them
     if route.payback then return route.to, false end -- a payback (Paybacks.lua): the character who mailed us
+    if route.handDown then return route.to, false end -- a spare bag (HandDown.lua): the alt that could use it
     if not peer or has(peer.professions, route.profession) then return route.to, false end
     for _, c in ipairs(peer.characters or {}) do
         if has(c.professions, route.profession) then return c.name, true end
@@ -406,6 +408,9 @@ function Routes.Divert(item, verdict, price, settings, routes)
     -- use (Valuation's profession keep, its "on my bank alt" mail, an enchanter's disenchant-here) stays
     -- with it, whatever binding takes the material. The row's button (Routes.Pick) sends it anyway.
     if verdict and verdict.neededBy then return nil end
+    -- A spare bag this character could put on (Valuation's `spareBag` keep, HandDown.lua; operator,
+    -- 2026-12-06, pick "It stays": before any binding). The row's button still sends it.
+    if verdict and verdict.spareBag then return nil end
     local unit, capUnit = Routes.Units(item, price, settings)
     -- A recipe this character already knows (item.known, Recipes.lua; operator, 2026-11-14: "already
     -- known crafting recipes should continue down regular routing rules"): a binding naming this
@@ -682,13 +687,15 @@ function Routes.ClearPicks() picks = {} end
 
 --- Pure: a row's state as its button names it: "Me" for the item's own verdict ("Here" on a bank-here
 --- row, `here`: Routes.BankHere), "Alt" for the bank alt (Routes.ALT), "Friend" for the player's own
---- binding (this character's or all of them), "Guild" for a guild template rule.
+--- binding (this character's or all of them), "Guild" for a guild template rule, the first name of the
+--- player a payback goes back to or of the alt a spare bag is handed down to (HandDown.lua).
 function Routes.PickLabel(state, choices, here)
     if state == Routes.ALT then return "Alt" end
     if state == nil or state == Routes.MINE then return here and "Here" or "Me" end
     for _, r in ipairs(choices or {}) do
         if r.key == state then
             if r.payback then return r.label or "Back" end -- the player paid back's first name (Paybacks.lua)
+            if r.handDown then return r.label or "Alt" end -- the alt's first name (HandDown.lua)
             return r.scope == "guild" and "Guild" or "Friend"
         end
     end

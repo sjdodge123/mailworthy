@@ -630,6 +630,9 @@ local function credit(mail)
     elseif added then
         ns.Log.Add("mailer", "first mail to %s: on the list now", tostring(mail.to))
     end
+    -- A spare bag handed down to an alt (HandDown.lua): on its way, so the next isn't sent for the same slot.
+    local okHand, errHand = pcall(ns.HandDown.Sent, mail)
+    if not okHand then ns.Log.Add("mailer", "hand down error: %s", tostring(errHand)) end
     -- A guild template rule's mail (Contributions.lua): its rule, revision and stack units, or nil.
     local okTag, guild = pcall(ns.Contributions.Tag, mail)
     if not okTag then

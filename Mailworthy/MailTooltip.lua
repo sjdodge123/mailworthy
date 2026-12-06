@@ -63,6 +63,11 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
         where = where .. string.format(" Your %s uses it, but the pin wins (Settings > Pinned items: Bank here keeps it).",
             tostring(r.pinConflict))
     end
+    -- A spare bag handed down to an alt (HandDown.lua): why that alt.
+    if r.handDown and r.to then
+        where = where .. " Hand down bags: " .. ns.HandDown.ToText({ to = r.to, beats = r.handDown.beats,
+            where = r.handDown.where }) .. "."
+    end
     -- A long shot (Valuation.LongShot): both prices, and what it costs if it doesn't sell.
     if r.longShot and not r.to then
         local shot = r.longShot
@@ -201,6 +206,9 @@ function UI.PickLines(item, pad, busy)
         if r.payback then -- Paybacks.lua: something this character made for a player it owes
             line(r.key, string.format("%s: back to %s, a payback (made for them; it counts off what you owe)",
                 ns.Routes.PickLabel(r.key, choices), S.firstName(r.to)))
+        elseif r.handDown then -- HandDown.lua: a spare bag an alt could use
+            line(r.key, string.format("%s: to %s, your alt (%s)", ns.Routes.PickLabel(r.key, choices), S.firstName(r.to),
+                ns.HandDown.ToText(r)))
         else
             line(r.key, string.format("%s: to %s (%s)", ns.Routes.PickLabel(r.key, choices), S.firstName(ns.Routes.Recipient(r)),
                 ns.Routes.Describe(r)))
