@@ -69,7 +69,7 @@ describe("window views", function()
         -- Two views since the UX review (U2): Mailing, then Bags and more.
         assert.equal("mailing", ns.SettingsUI.Tab())
         for _, name in ipairs({ "TabMailing", "TabMore", "Routing", "Change", "AmountUp", "AmountDown", "PercentUp", "PercentDown",
-            "Duration1", "Duration3", "Disenchant", "Prof1Here", "Prof1Alt", "Prof1Off", "Gather", "SendAuction",
+            "Duration1", "Duration3", "Disenchant", "Prof1Here", "Prof1Alt", "Prof1Off", "Gather", "Best", "SendAuction",
             "SendDisenchant", "SendBank", "SendVendor", "Done" }) do
             assert.truthy(r["MailworthySettings" .. name], "Mailing reaches " .. name)
         end

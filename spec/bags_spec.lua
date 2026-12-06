@@ -233,12 +233,13 @@ describe("bag scan", function()
 
     it("with TSM too, the workings say when TSM's price beat Auctionator's (2026-11-17)", function()
         finally(function() _G.TSM_API = nil end)
-        WowStub.setBag(2, 2, WowStub.item(858, "Lesser Healing Potion", { count = 5, sell = 5, class = 0 }))
+        -- (a potion this level 8 character can't drink yet: its best one stays, spec/best_keep_spec.lua)
+        WowStub.setBag(2, 2, WowStub.item(929, "Healing Potion", { count = 5, sell = 5, class = 0 }))
         _G.TSM_API = {
             ToItemString = function(l) return "i:" .. l:match("item:(%d+)") end,
             IsCustomPriceValid = function() return true end,
             GetCustomPriceValue = function(source, itemString)
-                if source == "DBMinBuyout" and itemString == "i:858" then return 900 end
+                if source == "DBMinBuyout" and itemString == "i:929" then return 900 end
             end,
         }
         ns.Prices.ResetTSM()
@@ -249,7 +250,8 @@ describe("bag scan", function()
 
     it("no auction price yet: to the bank alt (operator, 2026-11-08), a staple trade good as a common item", function()
         -- "going to the bank alt on no data is better than holding on the main"
-        WowStub.setBag(2, 2, WowStub.item(858, "Lesser Healing Potion", { count = 5, sell = 5, class = 0 }))
+        -- (a potion this level 8 character can't drink yet: its best one stays, spec/best_keep_spec.lua)
+        WowStub.setBag(2, 2, WowStub.item(929, "Healing Potion", { count = 5, sell = 5, class = 0 }))
         WowStub.setBag(2, 3, WowStub.item(7975, "Plans: Iridescent Hammer", { quality = 2, sell = 450, class = 9, subclass = 4 }))
         WowStub.setBag(2, 4, WowStub.item(1000, "Grey Junk", { quality = 0, sell = 3, class = 15 }))
         for _, day in ipairs({ 3, 20, 90 }) do -- no launch-days window any more
@@ -258,7 +260,7 @@ describe("bag scan", function()
             local stone = byName(result.mail, "Rough Stone")
             assert.equal("common", stone.result.route)
             assert.equal("staple trade good (no price yet)", stone.result.reason)
-            for _, name in ipairs({ "Lesser Healing Potion", "Plans: Iridescent Hammer" }) do
+            for _, name in ipairs({ "Healing Potion", "Plans: Iridescent Hammer" }) do
                 local it = byName(result.mail, name)
                 assert.equal("noprice", it.result.route, name .. " on day " .. day)
                 assert.equal("no auction price yet", it.result.reason)
@@ -271,9 +273,9 @@ describe("bag scan", function()
         end
         local report = ns.Bags.Report(ns.Bags.Evaluate())
         assert.truthy(report:find("prices: Auctionator (no auction price yet: to the bank alt)", 1, true), report)
-        assert.truthy(report:find("MAIL NO PRICE [Lesser Healing Potion] x5: no auction price yet - vendor 5c each", 1, true), report)
+        assert.truthy(report:find("MAIL NO PRICE [Healing Potion] x5: no auction price yet - vendor 5c each", 1, true), report)
         MailworthyDB.bankAlts = {}
-        local held = byName(ns.Bags.Evaluate().keep, "Lesser Healing Potion")
+        local held = byName(ns.Bags.Evaluate().keep, "Healing Potion")
         assert.equal("no bank alt", held.result.held, "without a bank alt it stays, as the rest of its share")
         assert.equal("No price: no bank alt", ns.MailWindow.StayReason(held.result))
     end)
@@ -388,10 +390,12 @@ describe("bag scan", function()
     it("one settings line: the scan's has the mailing numbers, the report's its own switches", function()
         local s = ns.Bags.Evaluate().settings
         assert.equal("settings: 24h listing (deposit x12), AH cut 5%, postage 30c per stack, min gain 5s and 25%, "
-            .. "disenchant off, max price age 7 days, launch day 20, profession materials kept (no crafting profession here)",
+            .. "disenchant off, max price age 7 days, launch day 20, profession materials kept (no crafting profession here), "
+            .. "best bandage and potions kept",
             ns.Bags.SettingsLine(s, { mailing = true }))
         assert.equal("settings: 24h listing, min gain 5s and 25%, disenchant off, max price age 7 days, a, b, "
-            .. "profession materials kept (no crafting profession here)", ns.Bags.SettingsLine(s, { extra = { "a", "b" } }))
+            .. "profession materials kept (no crafting profession here), best bandage and potions kept",
+            ns.Bags.SettingsLine(s, { extra = { "a", "b" } }))
     end)
 
     it("prepares a scan's settings in one step, filling only what is missing", function()

@@ -222,6 +222,76 @@ describe("settings window", function()
         assert.truthy(tip("Gather"):find("Sell what I gather: on (Mining)", 1, true))
     end)
 
+    -- operator, 2026-12-06 (pick "Settings toggle"): Keep my best bandage and potions, each character's own.
+    it("Keep my best bandage and potions: a lit toggle on a row of its own, saved for this character", function()
+        ns.Config.SetBankAlt("Roknua Themicrulah")
+        ns.SettingsUI.Refresh()
+        local best = _G.MailworthySettingsBest
+        local tip = function(name) return ns.Widgets.TipText(_G["MailworthySettings" .. name]) end
+        assert.is_true(best:IsVisible())
+        assert.equal("Keep my best bandage and potions: on", best:GetText())
+        assert.is_true(ns.Widgets.IsToggled(best), "on: lit")
+        assert.truthy(tip("Best"):find("the best bandage, healing potion and mana potion", 1, true))
+        assert.is_nil(tip("Best"):find("bank alt", 1, true))
+        best:Click()
+        assert.is_false(ns.Config.Get("keepBest"))
+        assert.is_false(MailworthyCharDB.settings.keepBest)
+        assert.equal("Keep my best bandage and potions: off", best:GetText())
+        assert.is_false(ns.Widgets.IsToggled(best))
+        best:Click()
+        assert.is_true(ns.Config.Get("keepBest"))
+        -- under the Disenchant / Gather row, above Send by tag, overlapping neither
+        WowStub.state.layout = true -- sizes and positions, as the D-pad specs read them
+        ns.SettingsUI.Refresh()
+        local l, bottom, r, top = WowStub.rect(best)
+        local gl, gatherBottom, gr = WowStub.rect(_G.MailworthySettingsGather)
+        local dl = WowStub.rect(_G.MailworthySettingsDisenchant)
+        local _, _, _, sendTop = WowStub.rect(_G.MailworthySettingsSendAuction)
+        assert.is_true(top <= gatherBottom, "under Sell what I gather")
+        assert.is_true(bottom >= sendTop, "above the Send switches")
+        assert.is_true(l <= dl and r >= gr and gl > l, "across both columns: its label is never cut")
+        WowStub.state.layout = nil
+        assert.equal(420, ns.SettingsUI.WidthFor(372), "the default font: the window's own width")
+        -- on the bank alt it starts off, and says why
+        MailworthyCharDB.settings.keepBest = nil
+        ns.Config.SetBankAltHere()
+        ns.SettingsUI.Refresh()
+        assert.equal("Keep my best bandage and potions: off", best:GetText())
+        assert.truthy(tip("Best"):find("It starts off on your bank alt", 1, true))
+    end)
+
+    -- Codex review, 2026-12-06: at a fixed 372 px a wide font cut the label. AGENTS "Windows and labels":
+    -- the button takes the width its text needs and the window gets wider with it.
+    it("Keep my best bandage and potions in a wide font: the button grows, the window with it, nothing is cut", function()
+        local W = ns.Widgets
+        local best = _G.MailworthySettingsBest
+        local frame = ns.SettingsUI.Frame()
+        local widths = { GameFontNormal = 12, GameFontNormalSmall = 11 } -- pixels per character: a wide font
+        local font, width, cut = "GameFontNormal", 372, nil
+        _G.GameFontNormal, _G.GameFontNormalSmall = { name = "GameFontNormal" }, { name = "GameFontNormalSmall" }
+        finally(function() _G.GameFontNormal, _G.GameFontNormalSmall = nil, nil end)
+        local fs = {
+            GetUnboundedStringWidth = function() return #(best:GetText() or "") * widths[font] end,
+            SetWidth = function(_, w) cut = w > 0 and w or nil end,
+        }
+        rawset(best, "GetFontString", function() return fs end)
+        rawset(best, "GetWidth", function() return width end)
+        rawset(best, "SetWidth", function(_, w) width = w end)
+        rawset(best, "SetNormalFontObject", function(_, f) font = f.name end)
+        ns.SettingsUI.Refresh()
+        local text = "Keep my best bandage and potions: on"
+        assert.equal(text, best:GetText())
+        assert.equal(#text * 11 + W.PAD, width, "as wide as its label in the small font, with the art's edges")
+        assert.is_nil(cut, "never cut")
+        assert.equal(24 + width + 24, rawget(frame, "w"), "the window: that row and its two margins")
+        assert.is_true(rawget(frame, "w") > 420)
+        -- a font it fits in: its least again, and the window's own width
+        widths = { GameFontNormal = 7, GameFontNormalSmall = 6 }
+        ns.SettingsUI.Refresh()
+        assert.equal(372, width)
+        assert.equal(420, rawget(frame, "w"))
+    end)
+
     describe("Bags and more (UX review U1, U3)", function()
         before_each(function() _G.MailworthySettingsTabMore:Click() end)
 
