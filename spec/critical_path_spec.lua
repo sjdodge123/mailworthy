@@ -2566,6 +2566,241 @@ describe("critical path: mailing", function()
         assert.same({ 1, 20 }, { mailed(3530) }, "one stack went back, no more")
     end)
 
+    -- Hand down bags (HandDown.lua; operator, 2026-12-06: "lets add a feature to automatically route bags to
+    -- alts when they're no longer bigger than any used locally. include bank bags"; picks: the highest-level
+    -- alt that could use it, whatever its price; a spare bigger than one used here stays; until the bank has
+    -- been seen a spare no bigger than a carried bag stays; a Settings toggle). A new recipient kind, so: only
+    -- one of this account's other characters on this realm and faction whose bags Mailworthy recorded, only
+    -- for a plain bag it could use, shown in the preview like any recipient, never past a lock or Return to
+    -- sender. Rule changed on purpose: before, a bag followed the price rule like any item.
+    local HEIR = "Sadie Alterson"
+    local MAGEWEAVE_BAG, WOOLEN_BAG, LINEN_BAG = 10050, 4240, 4238
+    local function heirKey() return ns.Characters.Key(HEIR, "Classic Beta PvP", "Alliance") end
+    local function seeBank(sizes)
+        WowStub.state.bankBags = sizes
+        ns.Fire("BANKFRAME_OPENED")
+        ns.Fire("BANKFRAME_CLOSED")
+    end
+    --- This character carries 14/14/12/10 and has a 10-slot bag in its bank (`bankSeen` false: never
+    --- opened); Sadie, level 30, carries 6/6/6 and an empty slot. In the bags: a 12-slot bag (bigger than
+    --- the carried 10), an 8-slot one worth 8g on the auction house (no bigger than any here: Sadie's empty
+    --- slot) and a 6-slot one (no bigger than Sadie's once the 8 is hers: the price rule).
+    local function spareBags(bankSeen)
+        local S = WowStub.state
+        S.numSlots[1], S.numSlots[2], S.numSlots[3], S.numSlots[4] = 14, 14, 12, 10
+        if bankSeen ~= false then seeBank({ 10 }) end
+        MailworthyDB.characters[heirKey()] = { name = HEIR, realm = "Classic Beta PvP", faction = "Alliance",
+            class = "MAGE", level = 30 }
+        MailworthyDB.bags = MailworthyDB.bags or {}
+        MailworthyDB.bags[heirKey()] = { carried = { 6, 6, 6, 0 }, bank = {}, at = 1 }
+        -- Never a recipient: a higher-level character of the other faction, and one whose bags aren't known.
+        local horde = ns.Characters.Key("Grom Other", "Classic Beta PvP", "Horde")
+        MailworthyDB.characters[horde] = { name = "Grom Other", realm = "Classic Beta PvP", faction = "Horde", level = 60 }
+        MailworthyDB.bags[horde] = { carried = { 0, 0, 0, 0 }, bank = {}, at = 1 }
+        MailworthyDB.characters[ns.Characters.Key("Newly Made", "Classic Beta PvP", "Alliance")] = { name = "Newly Made",
+            realm = "Classic Beta PvP", faction = "Alliance", level = 60 }
+        local function put(slot, id, name, slots, price)
+            local it = WowStub.item(id, name, { class = 1, subclass = 0, sell = 50 })
+            WowStub.setBag(0, slot, it)
+            S.tooltipLines[id] = { slots .. " Slot Bag" }
+            prices[it.hyperlink] = price
+        end
+        put(13, MAGEWEAVE_BAG, "Mageweave Bag", 12, 15000)
+        put(14, WOOLEN_BAG, "Woolen Bag", 8, 80000)
+        put(16, LINEN_BAG, "Linen Bag", 6, 9000)
+    end
+    local function mailsTo(name)
+        local list = {}
+        for _, mail in ipairs(WowStub.state.sent) do
+            if mail.name == name then list[#list + 1] = mail end
+        end
+        return list
+    end
+    local function pageToRow(itemID) -- the bag's row may be on a later page of its list
+        for _ = 1, 5 do
+            if ns.MailWindow.RowFor(itemID) then return end
+            _G.MailworthyMailPage:Click()
+        end
+    end
+
+    it("hand down bags (mouse): the bigger one stays, the alt's is previewed to the alt, exactly that is sent", function()
+        spareBags()
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.is_nil(preview[MAGEWEAVE_BAG], "bigger than a bag it carries: it stays")
+        assert.equal("spareBag", staying(MAGEWEAVE_BAG).result.kind, "kept as a bag it can use (not a hard keep)")
+        assert.equal(HEIR, preview[WOOLEN_BAG], "no bigger than any here: to the alt that could use it, 8g or not")
+        assert.truthy(table.concat(ns.MailWindow.Texts().to, "\n"):find(HEIR, 1, true), "named on a To: line")
+        assert.equal(BANK_ALT, preview[LINEN_BAG], "no alt could use it: the price rule, as before")
+        local named = {}
+        for _, to in pairs(preview) do named[to] = true end
+        assert.same({ [BANK_ALT] = true, [HEIR] = true }, named, "nobody else is ever named")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [HEIR] = true })
+        assert.equal(0, (mailed(MAGEWEAVE_BAG)), "the bag it can use left the bags")
+        local mails = mailsTo(HEIR)
+        assert.equal(1, #mails)
+        assert.equal("Mailworthy: a bigger bag for you", mails[1].subject)
+        assert.equal(1, mails[1].count, "the one bag, nothing else")
+        -- On its way: the alt's slot is taken, so the next spare isn't sent for it.
+        assert.equal(8, MailworthyDB.bags[heirKey()].sent[1].slots)
+    end)
+
+    it("hand down bags: three of one bag, one stays for the slot it beats and two go to the alt, exactly those stacks", function()
+        spareBags()
+        local S = WowStub.state
+        S.numSlots[4] = 6 -- it carries 14/14/12/6 now: one 8-slot bag is an upgrade here
+        for _, slot in ipairs({ 13, 16, 17 }) do -- three Woolen Bags (with the one in slot 14: four)
+            WowStub.setBag(0, slot, WowStub.item(WOOLEN_BAG, "Woolen Bag", { class = 1, subclass = 0, sell = 50 }))
+        end
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local going, kept = 0, 0
+        for _, it in ipairs(ns.MailWindow.Result().mail) do
+            if it.itemID == WOOLEN_BAG then
+                assert.equal(HEIR, it.result.to)
+                going = going + it.stacks
+            end
+        end
+        for _, it in ipairs(ns.MailWindow.Result().keep) do
+            if it.itemID == WOOLEN_BAG then kept = kept + it.stacks end
+        end
+        -- Sadie carries 6/6/6 and an empty slot: the first 8 fills the empty one, the next three beat her 6s;
+        -- one of the four stays here for the carried 6.
+        assert.equal(1, kept, "one stays: bigger than the 6-slot bag it carries")
+        assert.equal(3, going, "the rest: one per slot of the alt's they beat")
+        local preview = previewed(ns)
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [HEIR] = true })
+        assert.same({ 3, 3 }, { mailed(WOOLEN_BAG) }, "exactly the three previewed stacks left")
+        assert.equal(3, #MailworthyDB.bags[heirKey()].sent)
+        local left = 0
+        for slot = 1, 20 do
+            local it = WowStub.state.bags[0][slot]
+            if it and it.itemID == WOOLEN_BAG then left = left + 1 end
+        end
+        assert.equal(1, left, "the one that stays is still in the bags")
+    end)
+
+    it("hand down bags (controller): Square on the row puts it back on its own rule, Cross sends as previewed", function()
+        spareBags()
+        WowStub.state.gamepadUI = true
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+        local watcher = _G.MailworthyPadWatcher
+        local function tick() watcher.scripts.OnUpdate(watcher, 0.2) end
+        local function press(name)
+            WowStub.state.now = WowStub.state.now + 1
+            _G[name]:Click()
+            tick()
+        end
+        WowStub.state.activeFrame = MailFrame
+        tick()
+        press("MailworthyPadTriangle")
+        assert.equal(HEIR, previewed(ns)[WOOLEN_BAG], "handed down, shown before anything is sent")
+        pageToRow(WOOLEN_BAG)
+        local row = assert(ns.MailWindow.RowFor(WOOLEN_BAG), "the bag's row isn't shown")
+        local reachable = false
+        for _, c in ipairs(ns.Nav.Candidates()) do reachable = reachable or c.button == row end
+        assert.is_true(reachable, "the bag's row isn't a controller target")
+        local pickKey
+        for _, it in ipairs(ns.MailWindow.Result().mail) do
+            if it.itemID == WOOLEN_BAG then pickKey = ns.Routes.PickKey(it) end
+        end
+        assert.truthy(pickKey)
+        ns.Nav.Select(row)
+        press("MailworthyPadSquare")
+        local preview = previewed(ns)
+        assert.equal(ns.Routes.MINE, ns.Routes.Picked(pickKey))
+        assert.equal(BANK_ALT, preview[WOOLEN_BAG], "Square on the row: Me, its own rule (the auction house)")
+        assert.is_nil(preview[MAGEWEAVE_BAG])
+        ns.Nav.Select(_G.MailworthyMailSend)
+        press("MailworthyPadCross")
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        assert.equal(0, #mailsTo(HEIR), "nothing went to the alt")
+        ns.Fire("MAIL_CLOSED")
+        assert.is_nil(ns.Routes.Picked(pickKey), "the press lasts one mailbox visit")
+    end)
+
+    it("hand down bags: until the bank has been seen a bag stays; once seen, it goes to the alt", function()
+        spareBags(false)
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.is_nil(preview[WOOLEN_BAG], "the bank might use it: it stays")
+        assert.equal("spareBag", staying(WOOLEN_BAG).result.kind)
+        assert.is_nil(preview[LINEN_BAG])
+        assert.is_nil(preview[MAGEWEAVE_BAG], "bigger than a carried bag: it stays, bank or no bank")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        assert.equal(0, #mailsTo(HEIR))
+        ns.Fire("MAIL_CLOSED")
+        SendMailFrame:Hide()
+        MailFrame:Hide()
+        seeBank({ 10 })
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+        ns.MailWindow.Show("send")
+        preview = previewed(ns)
+        assert.equal(HEIR, preview[WOOLEN_BAG], "the bank has been seen: no bag there is smaller")
+        WowStub.state.sent, WowStub.state.sentItems = {}, {}
+        ns.Ledger.Store().log = {}
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [HEIR] = true })
+    end)
+
+    it("hand down bags: a lock still wins; switched off in Settings, a bag follows the price rule as before", function()
+        spareBags()
+        ns.Locks.ToggleItem(WOOLEN_BAG, WowStub.link(WOOLEN_BAG, "Woolen Bag"), "spec")
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assert.is_nil(previewed(ns)[WOOLEN_BAG], "locked: it stays, alt or no alt")
+        assert.is_nil(previewed(ns)[MAGEWEAVE_BAG])
+        ns.SettingsUI.Show()
+        assert.equal("Hand down bags: on", _G.MailworthySettingsHandDown:GetText())
+        _G.MailworthySettingsHandDown:Click()
+        assert.equal("Hand down bags: off", _G.MailworthySettingsHandDown:GetText())
+        local preview = previewed(ns)
+        assert.equal(BANK_ALT, preview[MAGEWEAVE_BAG], "off: the 12-slot bag goes to the auction house, as before")
+        assert.equal(BANK_ALT, preview[LINEN_BAG])
+        assert.is_nil(preview[WOOLEN_BAG], "locked: it stays, on or off")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        assert.equal(0, #mailsTo(HEIR))
+        assert.equal(1, (mailed(MAGEWEAVE_BAG)))
+    end)
+
+    it("Return to sender and hand down bags: Return to sender wins, the bag goes back to who mailed it", function()
+        taken()
+        WowStub.state.inbox = { { sender = MAIN, subject = "for you", daysLeft = 29.9,
+            items = { { itemID = WOOLEN_BAG, name = "Woolen Bag", count = 1 } } } }
+        TakeInboxItem(1, 1)
+        ns.Fire("MAIL_SUCCESS", WOOLEN_BAG)
+        WowStub.state.inbox = {}
+        WowStub.runTimers(2)
+        spareBags()
+        WowStub.setBag(0, 16, nil) -- without the 6-slot bag: it would be the alt's once the 8 goes back
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assert.equal(HEIR, previewed(ns)[WOOLEN_BAG], "off: handed down to the alt")
+        _G.MailworthyMailReturn:Click()
+        local preview = previewed(ns)
+        assert.equal(MAIN, preview[WOOLEN_BAG], "on: it goes back to who mailed it, not to the alt")
+        assert.is_nil(preview[MAGEWEAVE_BAG], "a bag nobody mailed still stays")
+        assertReturnsShown()
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })
+        assert.equal(0, #mailsTo(HEIR))
+    end)
+
     it("Return to sender and a bank pin: Return to sender wins, the pinned item goes back to who mailed it", function()
         -- operator, 2026-11-13: "return to sender should win" (Codex review asked which wins).
         taken()

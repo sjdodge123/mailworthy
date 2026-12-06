@@ -391,10 +391,10 @@ describe("bag scan", function()
         local s = ns.Bags.Evaluate().settings
         assert.equal("settings: 24h listing (deposit x12), AH cut 5%, postage 30c per stack, min gain 5s and 25%, "
             .. "disenchant off, max price age 7 days, launch day 20, profession materials kept (no crafting profession here), "
-            .. "best bandage and potions kept",
+            .. "best bandage and potions kept, hand down bags on",
             ns.Bags.SettingsLine(s, { mailing = true }))
         assert.equal("settings: 24h listing, min gain 5s and 25%, disenchant off, max price age 7 days, a, b, "
-            .. "profession materials kept (no crafting profession here), best bandage and potions kept",
+            .. "profession materials kept (no crafting profession here), best bandage and potions kept, hand down bags on",
             ns.Bags.SettingsLine(s, { extra = { "a", "b" } }))
     end)
 

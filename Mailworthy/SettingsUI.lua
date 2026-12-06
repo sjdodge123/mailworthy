@@ -44,7 +44,8 @@ local choiceRows = {}
 local sendButtons = {} -- verdict tag ("ah", "de", "b", "v") -> its Send switch
 local amountLabel, pctLabel, disenchantButton, minimapButton, tagsButton, glowButton, hereButton
 local professionRows, professionNone = {}, nil -- a row per profession: { label, buttons = { here, alt, off } }
-local gatherButton, bestButton, locksButton, pinButton, tooltipButton, pinWarningButton, pinnedButton, suggestButton, needsButton
+local gatherButton, bestButton, handButton, locksButton, pinButton, tooltipButton, pinWarningButton, pinnedButton
+local suggestButton, needsButton
 local summaryButton, reportButton, routingButton, setupButton
 local tabButtons = {}
 local durationButtons = {}
@@ -299,6 +300,13 @@ local function createMailing()
         if ns.BankAlt then ns.BankAlt.Redraw() end
     end, function() return UI.BestTip(ns.Config.Get("keepBest"), ns.Config.IsBankAltHere()) end), FULL)
     row("mailing", ROW + 4, { { bestButton, LEFT, 0 } })
+    -- Hand down bags (HandDown.lua; operator, 2026-12-06, pick "Hand down bags"): this character's own, on
+    -- by default. It grows with its label too, and the window with the wider of the two.
+    handButton = W.AutoGrow(toggle("mailing", HALF, "HandDown", function()
+        ns.Config.Set(ns.HandDown.SETTING, not ns.Config.Get(ns.HandDown.SETTING))
+        if ns.BankAlt then ns.BankAlt.Redraw() end
+    end, function() return UI.HandDownTip(ns.Config.Get(ns.HandDown.SETTING)) end), HALF)
+    row("mailing", ROW + 4, { { handButton, LEFT, 0 } })
     -- What Send takes of the bank alt's share, by verdict (Bags.ApplySendSwitches): one switch per tag.
     local send = views.Add("mailing", W.Label(frame, "GameFontHighlight"))
     send:SetText("Send by tag")
@@ -613,6 +621,8 @@ local function fillMain(bankAlt, here, choices)
     W.SetToggled(gatherButton, v.sellGathered == true)
     bestButton:SetText(UI.BestText(v.keepBest))
     W.SetToggled(bestButton, v.keepBest == true)
+    handButton:SetText(UI.HandDownText(v[ns.HandDown.SETTING]))
+    W.SetToggled(handButton, v[ns.HandDown.SETTING] == true)
     for tag, b in pairs(sendButtons) do
         local on = v[ns.Valuation.SEND[tag]] == true
         b:SetText(ns.Valuation.SEND_TAG[tag] .. ": " .. (on and "on" or "off")) -- the bag tag's own letters
@@ -665,6 +675,20 @@ function UI.BestTip(on, bankAlt)
         .. "that it can use (its First Aid skill, its level; no mana potion for a warrior or a rogue) stay, every "
         .. "stack; the lower ones are valued like any item. A row's switch, a pin and Return to sender still move "
         .. "one." .. (bankAlt and " It starts off on your bank alt, which holds them to sell." or "")
+end
+
+--- Pure: the Hand down bags button (HandDown.lua).
+function UI.HandDownText(on)
+    return "Hand down bags: " .. (on and "on" or "off")
+end
+
+--- Pure: its explanation.
+function UI.HandDownTip(on)
+    return UI.HandDownText(on) .. ". On: a spare bag that is bigger than one this character uses (the four it "
+        .. "carries and the bags in its bank; an empty slot counts) stays, to be put on. One that isn't is mailed to "
+        .. "the highest-level alt that could use it, whatever its price; one no alt could use is valued like any "
+        .. "item. Until this character has opened its bank once, such a bag stays. An alt counts once it has logged "
+        .. "in with this version. A row's switch, a pin and Return to sender still move one."
 end
 
 --- Pure: the Item tooltips button, for Config.Tooltips' `size` (U8: short; UI.TooltipsTip says more).
@@ -739,7 +763,8 @@ function UI.Refresh()
             bottom = vy - (VERSION_ROW - 26)
         end
     end
-    frame:SetWidth(UI.WidthFor(W.WidthOf(bestButton, FULL))) -- wider with its longest row, never narrower
+    -- Wider with its longest row, never narrower (the Hand down bags button starts in the same column).
+    frame:SetWidth(UI.WidthFor(math.max(W.WidthOf(bestButton, FULL), W.WidthOf(handButton, HALF))))
     win.Finish(bottom, (view == "pick" and markedPick) or (view ~= "pick" and markedMain))
 end
 

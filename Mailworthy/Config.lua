@@ -35,7 +35,8 @@ local realmKey = Util.RealmKey
 -- the materials instead of saving them").
 -- keepBest (BestKeep.lua; operator, 2026-12-06): a character's own too, and off on the bank alt until it
 -- is set there (Config.Values): the bank alt holds bandages and potions to sell.
-Config.CHARACTER = { keepProfessionMats = true, matsToBankAlt = true, keepBest = true }
+-- handDownBags (HandDown.lua; operator, 2026-12-06): a character's own, on everywhere.
+Config.CHARACTER = { keepProfessionMats = true, matsToBankAlt = true, keepBest = true, handDownBags = true }
 
 local function charSettings()
     if type(MailworthyCharDB) ~= "table" then return {} end

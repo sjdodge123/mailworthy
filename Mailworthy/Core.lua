@@ -61,6 +61,8 @@ ns.Features = { DEFAULTS = {
     -- take hooks), and their part in every auction verdict (Valuation.Own)
     auctionHistory = true,
     keepBest = true, -- BestKeep.lua: the best bandage, healing potion and mana potion this character can use stay
+    -- HandDown.lua: a spare bag bigger than one this character uses stays; one that isn't goes to an alt that could use it
+    handDown = true,
 } }
 
 function ns.Features.Describe()
