@@ -869,7 +869,9 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   number is the character's own skill or level; a locked best one is still the best (the next one down
   isn't kept in its place); the standard critical-path bag's unpriced potion is now one the level 8 test
   character can't drink (Superior Healing Potion), so its old assertions stand unchanged, and five new
-  cases cover the keep. `BestKeep.lua`, docs/ALGORITHM-RESEARCH.md section 11. Not seen in game.
+  cases cover the keep. Codex review: a level or a skill gained makes the bag tags read the scan again
+  (`PLAYER_LEVEL_UP`, `SKILL_LINES_CHANGED`), and the Settings toggle grows with its label, the window
+  with it. `BestKeep.lua`, docs/ALGORITHM-RESEARCH.md section 11. Not seen in game.
 
 ## 7. State right now
 

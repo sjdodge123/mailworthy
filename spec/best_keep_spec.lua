@@ -333,6 +333,44 @@ describe("keep my best bandage and potions", function()
         end)
     end)
 
+    -- Codex review, 2026-12-06: what can be used changes with a level or a skill gained, and nothing in the
+    -- bags changes with it: the bag tags' cached scan kept saying V.
+    describe("a level or a skill gained", function()
+        before_each(function() ns.Config.Set("tagsEverywhere", true) end)
+
+        it("a level: the cached scan is read again, and the potion it can now drink is the best one", function()
+            be("PALADIN", 2, nil)
+            put(1, LESSER_HEALING, "Lesser Healing Potion", 5, 25, 28)
+            assert.equal("v", ns.BankAlt.ItemFor(LESSER_HEALING).advice, "level 2: it can't drink it yet")
+            WowStub.state.level = 3
+            assert.equal("v", ns.BankAlt.ItemFor(LESSER_HEALING).advice, "nothing said so yet: still the cached scan")
+            ns.Fire("PLAYER_LEVEL_UP", 3)
+            local potion = ns.BankAlt.ItemFor(LESSER_HEALING)
+            assert.is_nil(potion.advice, "no V any more")
+            assert.equal("best", potion.result.kind)
+        end)
+
+        it("the event's own level counts while the game still gives the old one", function()
+            be("PALADIN", 2, nil)
+            put(1, LESSER_HEALING, "Lesser Healing Potion", 5, 25, 28)
+            assert.equal(2, ns.BestKeep.Me().level)
+            ns.Fire("PLAYER_LEVEL_UP", 3) -- UnitLevel still says 2
+            assert.equal(3, ns.BestKeep.Me().level)
+            assert.equal("best", ns.BankAlt.ItemFor(LESSER_HEALING).result.kind)
+            WowStub.state.level = 4
+            assert.equal(4, ns.BestKeep.Me().level, "the game's answer once it is the higher one")
+        end)
+
+        it("First Aid's skill: the cached scan is read again at its next use", function()
+            be("PALADIN", 30, 40)
+            put(1, 3530, "Wool Bandage", 20, 28, 30)
+            assert.equal("v", ns.BankAlt.ItemFor(3530).advice, "First Aid 40: a Wool Bandage needs 50")
+            WowStub.state.professions[1].rank = 50
+            ns.Fire("SKILL_LINES_CHANGED")
+            assert.equal("best", ns.BankAlt.ItemFor(3530).result.kind)
+        end)
+    end)
+
     describe("the switch (pick \"Settings toggle\")", function()
         it("each character's own, on by default; off: as before; the settings line says which", function()
             bandages()

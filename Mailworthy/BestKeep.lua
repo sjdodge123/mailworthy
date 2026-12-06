@@ -108,6 +108,9 @@ function BestKeep.Text(kind, me)
     return string.format("%s you can use (%s)", tostring(BestKeep.NAMES[kind] or kind), by)
 end
 
+-- The level PLAYER_LEVEL_UP last gave: the game's own answer may still be the old one while that event runs.
+local leveled
+
 --- This character, for BestKeep.Usable: its level, its class and its First Aid skill (`professions`:
 --- Characters.Professions' list, a scan's `settings.professions`; nil without the profession).
 function BestKeep.Me(professions)
@@ -115,8 +118,24 @@ function BestKeep.Me(professions)
     for _, p in ipairs(type(professions) == "table" and professions or {}) do
         if type(p) == "table" and tonumber(p.skillLine) == BestKeep.FIRST_AID then firstAid = tonumber(p.rank) end
     end
-    return { level = tonumber((call(rawget(_G, "UnitLevel"), "player"))), class = ns.Classes.Mine(), firstAid = firstAid }
+    local level = tonumber((call(rawget(_G, "UnitLevel"), "player")))
+    if leveled and (not level or leveled > level) then level = leveled end
+    return { level = level, class = ns.Classes.Mine(), firstAid = firstAid }
 end
+
+-- A level or a skill gained changes what this character can use, with nothing in the bags changing: a
+-- scan's inputs changed (Codex review, 2026-12-06: the bag tags' cached scan still said V for a Lesser
+-- Healing Potion after the level that made it the best one). A level redraws the tags now; a skill, which
+-- changes more often, lazily: the cached scan is read again at its next use. SKILL_LINES_CHANGED (First
+-- Aid's skill) isn't seen on Forever: Core registers events under pcall, and a bandage made changes the
+-- bags anyway (README "Beta unknowns").
+ns.On("PLAYER_LEVEL_UP", function(level)
+    leveled = tonumber(level) or leveled
+    if ns.Bags then ns.Bags.InputsChanged("level") end
+end)
+ns.On("SKILL_LINES_CHANGED", function()
+    if ns.Bags then ns.Bags.InputsChanged("skill", true) end
+end)
 
 --- Is the keep on for a scan with these settings? The feature switch, and the character's own setting
 --- (Settings: "Keep my best bandage and potions"; Config.Values turns it off on the bank alt until it

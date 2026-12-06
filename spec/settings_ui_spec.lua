@@ -251,12 +251,45 @@ describe("settings window", function()
         assert.is_true(bottom >= sendTop, "above the Send switches")
         assert.is_true(l <= dl and r >= gr and gl > l, "across both columns: its label is never cut")
         WowStub.state.layout = nil
+        assert.equal(420, ns.SettingsUI.WidthFor(372), "the default font: the window's own width")
         -- on the bank alt it starts off, and says why
         MailworthyCharDB.settings.keepBest = nil
         ns.Config.SetBankAltHere()
         ns.SettingsUI.Refresh()
         assert.equal("Keep my best bandage and potions: off", best:GetText())
         assert.truthy(tip("Best"):find("It starts off on your bank alt", 1, true))
+    end)
+
+    -- Codex review, 2026-12-06: at a fixed 372 px a wide font cut the label. AGENTS "Windows and labels":
+    -- the button takes the width its text needs and the window gets wider with it.
+    it("Keep my best bandage and potions in a wide font: the button grows, the window with it, nothing is cut", function()
+        local W = ns.Widgets
+        local best = _G.MailworthySettingsBest
+        local frame = ns.SettingsUI.Frame()
+        local widths = { GameFontNormal = 12, GameFontNormalSmall = 11 } -- pixels per character: a wide font
+        local font, width, cut = "GameFontNormal", 372, nil
+        _G.GameFontNormal, _G.GameFontNormalSmall = { name = "GameFontNormal" }, { name = "GameFontNormalSmall" }
+        finally(function() _G.GameFontNormal, _G.GameFontNormalSmall = nil, nil end)
+        local fs = {
+            GetUnboundedStringWidth = function() return #(best:GetText() or "") * widths[font] end,
+            SetWidth = function(_, w) cut = w > 0 and w or nil end,
+        }
+        rawset(best, "GetFontString", function() return fs end)
+        rawset(best, "GetWidth", function() return width end)
+        rawset(best, "SetWidth", function(_, w) width = w end)
+        rawset(best, "SetNormalFontObject", function(_, f) font = f.name end)
+        ns.SettingsUI.Refresh()
+        local text = "Keep my best bandage and potions: on"
+        assert.equal(text, best:GetText())
+        assert.equal(#text * 11 + W.PAD, width, "as wide as its label in the small font, with the art's edges")
+        assert.is_nil(cut, "never cut")
+        assert.equal(24 + width + 24, rawget(frame, "w"), "the window: that row and its two margins")
+        assert.is_true(rawget(frame, "w") > 420)
+        -- a font it fits in: its least again, and the window's own width
+        widths = { GameFontNormal = 7, GameFontNormalSmall = 6 }
+        ns.SettingsUI.Refresh()
+        assert.equal(372, width)
+        assert.equal(420, rawget(frame, "w"))
     end)
 
     describe("Bags and more (UX review U1, U3)", function()

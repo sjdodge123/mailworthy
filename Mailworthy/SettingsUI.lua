@@ -292,10 +292,12 @@ local function createMailing()
     row("mailing", ROW, { { disenchantButton, LEFT, 0 }, { gatherButton, RIGHT, 0 } })
     -- Keep my best bandage and potions (BestKeep.lua; operator, 2026-12-06, pick "Settings toggle"): this
     -- character's own, a row to itself (its label is long: never cut).
-    bestButton = toggle("mailing", FULL, "Best", function()
+    -- It grows with its label (Widgets.AutoGrow) and the window with it (UI.WidthFor; AGENTS: wider before a
+    -- label is cut; Codex review, 2026-12-06: at a fixed 372 px a wide font cut it).
+    bestButton = W.AutoGrow(toggle("mailing", FULL, "Best", function()
         ns.Config.Set("keepBest", not ns.Config.Get("keepBest"))
         if ns.BankAlt then ns.BankAlt.Redraw() end
-    end, function() return UI.BestTip(ns.Config.Get("keepBest"), ns.Config.IsBankAltHere()) end)
+    end, function() return UI.BestTip(ns.Config.Get("keepBest"), ns.Config.IsBankAltHere()) end), FULL)
     row("mailing", ROW + 4, { { bestButton, LEFT, 0 } })
     -- What Send takes of the bank alt's share, by verdict (Bags.ApplySendSwitches): one switch per tag.
     local send = views.Add("mailing", W.Label(frame, "GameFontHighlight"))
@@ -646,6 +648,12 @@ local function fillMain(bankAlt, here, choices)
     return marked
 end
 
+--- Pure: the window's width for a Keep my best bandage and potions button `best` px wide: its own, or
+--- what that row needs (the button from the left column to the same margin on the right).
+function UI.WidthFor(best)
+    return math.max(WIDTH, LEFT + (tonumber(best) or FULL) + LEFT)
+end
+
 --- Pure: the Keep my best bandage and potions button (BestKeep.lua).
 function UI.BestText(on)
     return "Keep my best bandage and potions: " .. (on and "on" or "off")
@@ -731,6 +739,7 @@ function UI.Refresh()
             bottom = vy - (VERSION_ROW - 26)
         end
     end
+    frame:SetWidth(UI.WidthFor(W.WidthOf(bestButton, FULL))) -- wider with its longest row, never narrower
     win.Finish(bottom, (view == "pick" and markedPick) or (view ~= "pick" and markedMain))
 end
 
