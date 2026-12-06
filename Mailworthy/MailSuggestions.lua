@@ -120,6 +120,8 @@ local function decline(row)
     ns.Log.Add("ui", "suggestion declined: %s for %s", tostring(s.profession), tostring(s.name))
     light(nil)
     UI.Refresh(true)
+    -- The Suggested bindings window lists the same pair: its row goes too (Codex review, 2026-12-06).
+    if ns.SuggestUI then ns.SuggestUI.RefreshIfShown() end
 end
 
 --- Bind on the first suggestion (the offer's Bind, as it was).

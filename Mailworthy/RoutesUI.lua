@@ -6,7 +6,9 @@
 --     Gear switch on a third line ("Gear: all green and blue" / "Gear: only when disenchanting pays
 --     more"; media/disenchant-binding-prototype.png), where the mail goes (the friend, or the
 --     character of theirs that has the profession, as their own Mailworthy reported) and Remove;
---     then "Add a binding..."; the guild's rules (whose template, its rules, "Guild rules: on / off"
+--     then "Add a binding..." and, while one of this account's other crafters isn't bound yet,
+--     "Suggested (N)..." (the Suggested bindings window, SuggestUI.lua);
+--     the guild's rules (whose template, its rules, "Guild rules: on / off"
 --     in one press, Guild...); the bank alt (who gets the rest, Change... / Choose...: the settings'
 --     picker); Mail ledger... on the bottom row;
 --   add, step 1: pick a player (party, guild, own characters, Mailworthy users;
@@ -47,6 +49,7 @@ local W = ns.Widgets
 
 local win, frame, views, bindHead, stepLabel, chosenLabel, emptyBindings, bindPager, candPager, refreshButton
 local addButton, backButton, doneButton, ledgerButton, guildButton, hint
+local suggestedButton -- the list's Suggested (N)...: this account's other crafters not bound yet (SuggestUI)
 local guildLabel, guildToggle, publishButton
 local guildHead, guildLine, guildListToggle, bankHead, bankLine, changeAltButton -- the list's guild and bank alt lines
 local bindingRows, candidateRows, professionRows = {}, {}, {}
@@ -203,6 +206,12 @@ local function createBindingRows()
         UI.Reload(target == "guild" and "guild rule" or "binding")
         UI.Refresh()
     end, "MailworthyFriendsAdd")
+    -- Beside it on the list (operator, 2026-12-06, media/alt-bindings-prototype.html pick 1A): the Suggested
+    -- bindings window, while one of this account's other characters has a crafting profession not bound yet.
+    -- It carries a count: it grows with it, never cut.
+    suggestedButton = W.AutoGrow(W.Button(frame, ns.SuggestUI.ButtonText(0), 130, function() ns.SuggestUI.Show(frame) end,
+        "MailworthyFriendsSuggested"), 130)
+    W.Tip(suggestedButton, nil, "Your other characters here with a crafting profession: bind its materials to them in one press.")
 end
 
 -- Places a binding's row; returns the height its first line took past one line (0 where the client can't
@@ -332,7 +341,7 @@ function UI.Create()
         "MailworthyFriendsChangeAlt")
     W.Tip(changeAltButton, nil, "Pick the character that receives the mail, or say this character is the bank alt.")
     local pooled = { emptyBindings, bindPager.next, candPager.next, refreshButton, guildToggle, publishButton,
-        addButton, backButton, guildListToggle }
+        addButton, backButton, guildListToggle, suggestedButton }
     for _, row in ipairs(bindingRows) do
         for _, w in ipairs(row.widgets) do pooled[#pooled + 1] = w end
     end
@@ -643,6 +652,12 @@ function UI.Refresh()
         addButton:SetText("Add a binding...")
         addButton:Show()
         at(addButton, 24, y)
+        local open = #ns.Suggest.Open(ns.Suggest.Alts())
+        if open > 0 then
+            suggestedButton:SetText(ns.SuggestUI.ButtonText(open))
+            at(suggestedButton, 24 + W.WidthOf(addButton, 140) + 8, y)
+            suggestedButton:Show()
+        end
         y = fillListLines(y - 34)
         y = hintLine(y)
         at(ledgerButton, 24, y)

@@ -11,7 +11,9 @@
 -- change nothing mailed), without a bank alt or with it skipped for the visit, with
 -- Return to sender (on a main and on the bank alt itself), with a hunter's ammo (the type the equipped
 -- bow fires stays, pinned or mailed by someone else), with a friend's first mail (Mailworthy's note, once; never
--- to the bank alt), with this account's own auction history (an item that keeps expiring stays), and on SavedVariables an older build
+-- to the bank alt), with this account's own auction history (an item that keeps expiring stays), with a binding
+-- made in the Suggested bindings window that opens at login (pressed by mouse and by controller; left alone,
+-- nothing goes to the alt), and on SavedVariables an older build
 -- left behind (an early alpha's, v0.30.0's guild template with a full mail log, and v0.52.0's one Potions
 -- binding for both kinds, split in two at login). CI runs this
 -- file on its own before the rest, and a tag can't publish unless it passes.
@@ -2788,6 +2790,94 @@ describe("critical path: mailing", function()
         deliver(ns)
         assert.equal(0, sentTo(SADIE))
         assert.equal(0, ns.Routes.Count())
+    end)
+
+    -- Bindings for your alts' professions, suggested at login (operator, 2026-12-06: "For every alt i have
+    -- when i log in, i want to suggest mailworthy bindings next login"; media/alt-bindings-prototype.html):
+    -- the Suggested bindings window opens by itself, with the mouse a few seconds after login, with a
+    -- controller beside the Mailworthy window at the next mailbox. A new way a recipient gets added, so: only
+    -- once Bind is pressed there, only as previewed after that, never past a hard keep, and never when the
+    -- window was left alone or answered "Not for".
+    local function loggedIn() WowStub.runTimers(ns.Suggest.LOGIN_DELAY) end
+
+    it("an alt's binding suggested at login (mouse): nothing goes to it until Bind; then exactly what was previewed", function()
+        ownEnchanter()
+        loggedIn()
+        assert.is_true(ns.SuggestUI.Frame():IsShown(), "the window opened by itself")
+        assert.equal(0, ns.Routes.Count(), "suggested, never bound without a press")
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        for _, to in pairs(previewed(ns)) do assert.are_not.equal(SADIE, to, "suggested, not bound: nothing goes there yet") end
+        _G.MailworthySuggestBind1:Click()
+        local preview = previewed(ns)
+        assert.equal(SADIE, preview[6515], "the list shows the robes going to her before anything is sent")
+        assert.truthy(table.concat(ns.MailWindow.Texts().to, "\n"):find(SADIE, 1, true), "named on a To: line")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [SADIE] = true })
+        assert.is_true(sentTo(SADIE) >= 1)
+    end)
+
+    it("an alt's binding suggested at login (controller): the window waits for the mailbox; Cross on Bind, then Send", function()
+        ownEnchanter()
+        WowStub.state.gamepadUI = true
+        loggedIn()
+        assert.is_false(ns.SuggestUI.Frame():IsShown(), "not in the open world: it would take the D-pad")
+        WowStub.state.activeFrame = MailFrame
+        mailbox()
+        local watcher = _G.MailworthyPadWatcher
+        watcher.scripts.OnUpdate(watcher, 0.2)
+        _G.MailworthyPadTriangle:Click()
+        watcher.scripts.OnUpdate(watcher, 0.2)
+        assert.is_true(ns.SuggestUI.Frame():IsShown(), "it opened with the Mailworthy window")
+        assert.equal(0, ns.Routes.Count())
+        ns.Nav.Select(_G.MailworthySuggestBind1)
+        WowStub.state.now = WowStub.state.now + 1
+        _G.MailworthyPadCross:Click()
+        assert.truthy(ns.Routes.Get(ns.Routes.Key(ENCHANTING, SADIE)), "Cross on Bind")
+        WowStub.state.now = WowStub.state.now + 1
+        _G.MailworthyPadCircle:Click()
+        watcher.scripts.OnUpdate(watcher, 0.2)
+        assert.is_false(ns.SuggestUI.Frame():IsShown(), "Circle closes it: back in the Mailworthy window")
+        local preview = previewed(ns)
+        assert.equal(SADIE, preview[6515])
+        assert.truthy(table.concat(ns.MailWindow.Texts().to, "\n"):find(SADIE, 1, true), "named on a To: line")
+        ns.Nav.Select(_G.MailworthyMailSend)
+        WowStub.state.now = WowStub.state.now + 1
+        _G.MailworthyPadCross:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [SADIE] = true })
+        assert.is_true(sentTo(SADIE) >= 1)
+    end)
+
+    it("an alt's binding suggested at login, left alone or answered Not for: nothing ever goes to that character", function()
+        ownEnchanter()
+        loggedIn()
+        assert.is_true(ns.SuggestUI.Frame():IsShown())
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        _G.MailworthyMailSend:Click() -- the window is open beside the list and nothing in it was pressed
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        assert.equal(0, sentTo(SADIE))
+        assert.equal(0, ns.Routes.Count(), "no binding was made")
+        -- Not for: gone for that character and profession, at the mailbox too, and still nothing goes there.
+        _G.MailworthySuggestNot1:Click()
+        _G.MailworthySuggestDone:Click()
+        assert.is_false(ns.SuggestUI.Frame():IsShown())
+        WowStub.setBag(0, 8, WowStub.item(6515, "Spellbinder Robes", { quality = 2, sell = 300, class = 4, level = 20 }))
+        ns.Fire("BAG_UPDATE_DELAYED")
+        assert.is_nil(ns.MailWindow.Offer(), "declined in the window: the mailbox doesn't offer it either")
+        preview = previewed(ns)
+        assert.equal(BANK_ALT, preview[6515])
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assert.equal(0, sentTo(SADIE))
+        assert.equal(0, ns.Routes.Count())
+        ns.Fire("PLAYER_LOGIN")
+        loggedIn()
+        assert.is_false(ns.SuggestUI.Frame():IsShown(), "and the next login opens nothing")
     end)
 
     -- Suggested bindings (operator, 2026-11-22; docs/RECOMMENDATIONS.md): a crafter in the group is offered

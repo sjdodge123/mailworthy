@@ -679,6 +679,12 @@ function Widgets.TipText(b)
     return text
 end
 
+--- The title of a button's explanation (specs), or nil: its label unless Widgets.Tip was given one.
+function Widgets.TipTitle(b)
+    if not tips[b] then return nil end
+    return (tipLines(b))
+end
+
 local function onNavSelect(button)
     if Widgets.DisarmAll then Widgets.DisarmAll(button) end
     local tip = rawget(_G, "GameTooltip")

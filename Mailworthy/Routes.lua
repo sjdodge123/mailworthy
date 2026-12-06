@@ -340,10 +340,12 @@ local function ownSkill(name, profession)
         end
         return nil
     end
+    -- A saved record is data: a professions list that isn't one, or an entry of it that isn't a table, is
+    -- skipped (Codex review, 2026-12-06: one damaged entry errored here and took every alt suggestion with it).
     for _, entry in ipairs(ns.Characters.Mailable()) do
         if tostring(entry.name):lower() == name:lower() then
-            for _, p in ipairs(entry.professions or {}) do
-                if tonumber(p.skillLine) == profession then return tonumber(p.rank) end
+            for _, p in ipairs(type(entry.professions) == "table" and entry.professions or {}) do
+                if type(p) == "table" and tonumber(p.skillLine) == profession then return tonumber(p.rank) end
             end
         end
     end
@@ -1157,7 +1159,9 @@ end
 local function altCandidates(list, byName)
     for _, entry in ipairs(ns.Characters.Mailable()) do
         local ids = {}
-        for _, p in ipairs(entry.professions or {}) do ids[#ids + 1] = p.skillLine end
+        for _, p in ipairs(type(entry.professions) == "table" and entry.professions or {}) do
+            if type(p) == "table" then ids[#ids + 1] = p.skillLine end
+        end
         addCandidate(list, byName, { name = entry.name, source = "alt", class = entry.class, level = entry.level,
             professions = ids })
     end
@@ -1241,6 +1245,8 @@ local function offerKey(name, profession) return tostring(name):lower() .. "|" .
 --- "Not for <name>": never offer this character this profession's materials again.
 function Routes.DismissOffer(name, profession) dismissals()[offerKey(name, profession)] = true end
 function Routes.OfferDismissed(name, profession) return dismissals()[offerKey(name, profession)] == true end
+--- Take a "Not for <name>" back (the Suggested bindings window: a second press on the lit button).
+function Routes.RestoreOffer(name, profession) dismissals()[offerKey(name, profession)] = nil end
 
 --- Suggested bindings for a scan (Bags.Evaluate's result; docs/RECOMMENDATIONS.md, operator 2026-11-22:
 --- "Party and alts only"): crafters in the player's group (their profession from their Mailworthy's hello
@@ -1363,6 +1369,76 @@ end
 --- The first suggestion (Routes.Suggestions), or nil.
 function Routes.Offer(scan, bankAlt)
     return Routes.Suggestions(scan, bankAlt)[1]
+end
+
+--- This account's other characters here and the crafting professions a saved binding could name for them,
+--- whatever the bags hold (operator, 2026-12-06: "For every alt i have when i log in, i want to suggest
+--- mailworthy bindings next login"; media/alt-bindings-prototype.html, picks 3A "Suggested, I press" and
+--- 4A "All eight"): the Suggested bindings window's rows (SuggestUI.lua) and Quick setup's step 3. By name,
+--- then by profession: { name, profession, professionName, skill, key, bound, class }.
+--- `bound`: the player already has that very binding (the row shows Bound). Otherwise never the bank alt
+--- (`bankAlt`), this character, a profession this character has itself (me first), a profession one of the
+--- player's own bindings already names (two alts with one profession: both are listed until one is bound),
+--- a pair the player said "Not for" to (Routes.DismissOffer), or a binding whose mail would be redirected
+--- to another character (Routes.Recipient); as Routes.Suggestions leaves them out. A guild rule for the
+--- profession doesn't hide the row: the player's own bindings come before the guild's.
+--- It makes no binding and mails nothing: a row becomes a binding only on a press (Routes.Add).
+function Routes.AltCrafters(bankAlt)
+    local mine, taken, bound = {}, {}, {}
+    for _, p in ipairs(ns.Characters.Professions() or {}) do mine[tonumber(p.skillLine) or -1] = true end
+    for _, r in ipairs(Routes.Personal()) do
+        if r.profession then
+            taken[tonumber(r.profession) or -1] = true
+            bound[r.key] = true
+        end
+    end
+    local alt = Util.NameKey(bankAlt) or ""
+    local out, cache = {}, {}
+    for _, entry in ipairs(ns.Characters.Mailable()) do
+        local name = Routes.Clean(entry.name)
+        local lower = name and name:lower()
+        if name and not Routes.IsMe(name) then
+            local listed = {}
+            for _, p in ipairs(type(entry.professions) == "table" and entry.professions or {}) do
+                local id = type(p) == "table" and tonumber(p.skillLine) or nil
+                if id and Routes.ProfessionName(id) and not listed[id] then
+                    listed[id] = true
+                    local key = Routes.Key(id, name)
+                    local route = { to = name, profession = id }
+                    local open = lower ~= alt and not mine[id] and not taken[id] and not Routes.OfferDismissed(name, id)
+                        and tostring(Routes.Recipient(route)):lower() == lower
+                    if bound[key] or open then
+                        out[#out + 1] = { name = name, profession = id, professionName = Routes.ProfessionName(id),
+                            skill = Routes.Skill(route, cache) or tonumber(p.rank), key = key, bound = bound[key] == true,
+                            class = entry.class }
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.name ~= b.name then return a.name < b.name end
+        return a.professionName < b.professionName
+    end)
+    return out
+end
+
+--- Pure: of the rows not bound yet (Routes.AltCrafters), the one to bind for each profession: the alt with
+--- the highest skill in it (a known skill before an unknown one), else the first by name. In the list's order.
+function Routes.BestCrafters(list)
+    local best = {}
+    for _, s in ipairs(list or {}) do
+        if not s.bound then
+            local b = best[s.profession]
+            local skill, held = tonumber(s.skill), b and tonumber(b.skill)
+            if not b or (skill and (not held or skill > held)) then best[s.profession] = s end
+        end
+    end
+    local out = {}
+    for _, s in ipairs(list or {}) do
+        if best[s.profession] == s then out[#out + 1] = s end
+    end
+    return out
 end
 
 
