@@ -94,7 +94,8 @@ describe("bank dock", function()
             local row = ns.BankDock.RowFor(BAR)
             local tip = ns.Widgets.TipText(row)
             assert.truthy(tip:find("your Blacksmithing needs it", 1, true), tip)
-            assert.truthy(tip:find("Press: bank just this item.", 1, true), tip)
+            assert.truthy(tip:find("Press: keep it in your bags", 1, true), tip)
+            assert.truthy(tip:find("Bank, at its right, banks just this item.", 1, true), tip)
             local item = ns.BankDock.Listed().here[1]
             assert.equal(ns.BankDock.WhyText(item, "alt", "Roknua Themicrulah") .. "\nFlip it to Here to bank it on this character.",
                 ns.BankDock.RowTip(item, "alt", "Roknua Themicrulah"))
@@ -187,13 +188,76 @@ describe("bank dock", function()
             assert.equal("Nothing to bank", _G.MailworthyBankDeposit:GetText())
         end)
 
-        it("a press on a row banks just that item", function()
+        it("the Bank button at a row's right banks just that item", function()
             openBank()
-            ns.BankDock.RowFor(LINEN):Click()
+            ns.BankDock.RowFor(LINEN, "bank"):Click()
             run()
             assert.equal(1, #WowStub.state.banked)
             assert.equal(LINEN, WowStub.state.banked[1].itemID)
             assert.same({ BAR }, names(ns.BankDock.Listed().here))
+        end)
+
+        -- Operator, 2026-12-06: "Unify the UX on the bank, vendor and mail windows"; pick "Press keeps, Sell
+        -- button" ("Bank dock the same: press keeps it in the bags, a small Bank button deposits one, Here | Alt
+        -- stays"). Changed on purpose: before, a press on a row banked the item.
+        it("a press on a row keeps its item in the bags: locked, off the list, never banked; a press under Kept puts it back", function()
+            openBank()
+            ns.BankDock.RowFor(LINEN):Click()
+            run()
+            assert.same({}, WowStub.state.banked or {}, "a press on a row banks nothing")
+            assert.is_true(ns.Locks.IsItemLocked(LINEN), "keeping is a Mailworthy lock")
+            assert.same({ LINEN }, names(ns.BankDock.Listed().kept))
+            assert.same({ BAR }, names(ns.BankDock.Listed().here))
+            assert.is_nil(ns.BankDock.RowFor(LINEN, "bank"), "a kept row has no Bank button")
+            assert.is_nil(ns.BankDock.RowFor(LINEN, "alt"), "nor a switch")
+            local tip = ns.Widgets.TipText(ns.BankDock.RowFor(LINEN))
+            assert.truthy(tip:find("Press: unlock it and put it back on the list.", 1, true), tip)
+            _G.MailworthyBankDeposit:Click()
+            run()
+            for _, stack in ipairs(WowStub.state.banked) do
+                assert.are_not.equal(LINEN, stack.itemID, "Deposit all never moves a kept item")
+            end
+            assert.truthy(WowStub.state.bags[0][4], "the linen is still in the bags")
+            ns.BankDock.RowFor(LINEN):Click()
+            assert.is_false(ns.Locks.IsItemLocked(LINEN))
+            assert.same({}, names(ns.BankDock.Listed().kept))
+            assert.same({ LINEN }, names(ns.BankDock.Listed().here))
+            assert.truthy(ns.BankDock.RowFor(LINEN, "bank"), "back on the list, with its Bank button")
+        end)
+
+        it("a lock kept from the dock outlives the visit, the Kept list doesn't; unlocked elsewhere, it is back on the list", function()
+            openBank()
+            ns.BankDock.RowFor(LINEN):Click()
+            assert.same({ LINEN }, names(ns.BankDock.Listed().kept))
+            ns.Locks.ToggleItem(LINEN, WowStub.link(LINEN, "Linen Cloth"), "spec") -- Alt+click in the bags
+            assert.same({}, names(ns.BankDock.Listed().kept))
+            assert.same({ BAR, LINEN }, names(ns.BankDock.Listed().here))
+            ns.BankDock.RowFor(LINEN):Click()
+            closeBank()
+            openBank()
+            assert.is_true(ns.Locks.IsItemLocked(LINEN))
+            assert.same({}, names(ns.BankDock.Listed().kept), "a new visit: locked elsewhere as far as the dock knows")
+            assert.same({ BAR }, names(ns.BankDock.Listed().here))
+        end)
+
+        it("a row press changes nothing while a send runs", function()
+            openBank()
+            local busy = ns.Mailer.Busy
+            ns.Mailer.Busy = function() return true end
+            ns.BankDock.RowFor(LINEN):Click()
+            assert.is_false(ns.Locks.IsItemLocked(LINEN))
+            assert.same({}, names(ns.BankDock.Listed().kept))
+            ns.Mailer.Busy = busy
+        end)
+
+        it("a row going to the bank alt: a press on it changes nothing (its switch flips it back)", function()
+            openBank()
+            ns.BankDock.RowFor(BAR, "alt"):Click()
+            assert.same({ BAR }, names(ns.BankDock.Listed().alt))
+            ns.BankDock.RowFor(BAR):Click()
+            assert.is_false(ns.Locks.IsItemLocked(BAR))
+            assert.same({ BAR }, names(ns.BankDock.Listed().alt))
+            assert.is_nil(ns.BankDock.RowFor(BAR, "bank"), "nothing to bank on it")
         end)
 
         it("the bank closing mid-run stops it: the next stack is never used", function()

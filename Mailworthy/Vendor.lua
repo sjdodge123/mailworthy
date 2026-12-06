@@ -3,8 +3,12 @@
 -- bank alt view tags what a vendor pays more for with V (Valuation.Verdict: "not worth it" items and grey
 -- junk, priced or not), and a main gets the same tags after a Send, "so the trip to the vendor is easy". This
 -- is the last step of that trip: a window of Mailworthy's own beside the merchant listing the V items in the
--- bags, each with what the vendor pays and why it is V, a Sell | Keep switch on each row, and Vendor all. A
--- press on a row sells just that item.
+-- bags, each with what the vendor pays and why it is V, and Vendor all. A press on a row keeps the item, as a
+-- press on a mail row does, and the Sell button at its right sells just that one (operator, 2026-12-06: "Unify
+-- the UX on the bank, vendor and mail windows. On the mail window he can click a row to keep it. On the vendor
+-- window there is a Sell/Keep toggle instead"; pick "Press keeps, Sell button": it replaces the Sell | Keep
+-- switch of pick 3A and "a press on a row sells just that item"; nothing was removed: keep, put back, sell one
+-- and Vendor all are all still there).
 --
 -- Safety, in the order a player would worry about it:
 --   * nothing is sold without a press, and only what the dock lists;
@@ -15,9 +19,12 @@
 --   * an item another player mailed this character (the mail ledger, Returns.Current) is never sold,
 --     whatever its tag: it may go back to them (Return to sender), and the dock says how many stayed for
 --     that reason (2026-11-13);
---   * Keep (pick 3A) is a Mailworthy lock, the same as Alt+click / L3: saved, the item stays in the bags and
---     is never mailed or sold until it is unlocked; the dock lists what was kept this visit under Kept, so it
---     can be flipped back;
+--   * keeping (a press on a row) is a Mailworthy lock, the same as Alt+click / L3: saved, the item stays in
+--     the bags and is never mailed or sold until it is unlocked; the dock lists what was kept this visit under
+--     Kept, where a press on its row puts it back;
+--   * an item tagged V that the dock doesn't list is named with the reason (Vendor.Unlisted; operator,
+--     2026-12-06: "Why are items showing as V (vendor) in his bags but not showing in the vendor window's
+--     list?"): a soulbound item is tagged V when a vendor buys it, and is sold here only once vendor-pinned;
 --   * the merchant's Buyback tab holds the last BUYBACK (12) stacks. Vendor all sells every listed stack in
 --     one run; when the run would push a stack out of the Buyback tab (what it holds now, GetNumBuybackItems,
 --     plus the run's stacks, past 12) it asks once first (pick 2A: a Widgets.ConfirmButton armed only then),
@@ -33,8 +40,8 @@
 -- vendorDock); the "Mailworthy: sell V (n)" button under the merchant window (created at login on UIParent,
 -- then parented, like the mail and bank buttons; switch vendorButton), Triangle with a controller while the
 -- merchant window has focus (PadKey "merchant" set, switch padVendor), and /mw vendor. The window is one of
--- Mailworthy's own (Nav + PadKey "settings" set): every control is a button, and a row's two segments are
--- D-pad stops beside it.
+-- Mailworthy's own (Nav + PadKey "settings" set): every control is a button, and a row's Sell button is a
+-- D-pad stop beside it.
 local _, ns = ...
 
 local Vendor = {}
@@ -50,22 +57,23 @@ local W = ns.Widgets
 local P = ns.Palette
 -- As wide as the bank dock: a row's two lines each stay on one line, its switch as wide as its labels need.
 local WIDTH, ROW = 580, 30
-local SEG_MIN = { 44, 44 } -- Sell, Keep: the least each takes, and its width where the client can't measure
-local SEG_GAP = 6          -- between a row and its switch
+local SELL_MIN = 44        -- a row's Sell button: the least it takes, and its width where the client can't measure
+local SEG_GAP = 6          -- between a row and its Sell button
 local PRICE_LEAST = 90     -- the price column: the least it takes (it grows with the widest price shown)
 local NAME_LEAST = 220     -- the item's name and reason: the least they keep; past it the dock gets wider
-local rowWidth             -- a row's width at WIDTH (the switch's room taken off)
+local rowWidth             -- a row's width at WIDTH (the Sell button's room taken off)
 local button, win, frame, pager
 local docker            -- Widgets.Docker: keeps the dock beside the merchant window
 local wanted = false    -- the merchant opened with something to list and its window isn't up yet: the dock
                         -- opens once it is (or after SETTLE without it)
 local visits = 0        -- counts merchant openings: a timer from an earlier one does nothing
 local rows = {}
-local sellHead, keptHead, emptyLabel, heldLabel, totalLabel, statusLabel, sellButton, doneButton
+local sellHead, keptHead, emptyLabel, heldLabel, unlistedLabel, totalLabel, statusLabel, sellButton, doneButton
 local open = false      -- a merchant window is open (MERCHANT_SHOW .. MERCHANT_CLOSED)
 local selling = false
 local runs = 0          -- counts runs and merchant closings: a step of an older run never sells anything
-local listed = { sell = {}, kept = {} } -- the items the dock lists: what Vendor all sells, and what was kept
+-- the items the dock lists: what Vendor all sells, what was kept, and what is tagged V but not listed
+local listed = { sell = {}, kept = {}, unlisted = {} }
 local kept = {}         -- itemID -> true: kept (locked) from this dock since the merchant opened
 local status            -- { text, warn }: the line after a run
 local heldForReturn = 0 -- V stacks left off the list: another player mailed them here
@@ -84,7 +92,7 @@ function Vendor.StatusText() return status and status.text or nil end
 --- after a run), for specs.
 function Vendor.Text()
     local lines = {}
-    for _, label in ipairs({ sellHead, emptyLabel, keptHead, heldLabel, totalLabel, statusLabel }) do
+    for _, label in ipairs({ sellHead, emptyLabel, keptHead, heldLabel, unlistedLabel, totalLabel, statusLabel }) do
         if label and label:IsShown() and label:GetText() then lines[#lines + 1] = label:GetText() end
     end
     return table.concat(lines, "\n")
@@ -129,31 +137,80 @@ local function byName(a, b)
     return tostring(a.itemID) < tostring(b.itemID)
 end
 
+-- Why an item tagged V isn't on the list (Vendor.Unlisted), in words.
+Vendor.SOULBOUND, Vendor.OWED, Vendor.NO_PRICE, Vendor.OTHER = "soulbound", "owed", "noPrice", "other"
+Vendor.UNLISTED_WORDS = { soulbound = "soulbound", owed = "another player mailed it to you",
+    noPrice = "no vendor buys it", other = "not known" }
+
 --- What the bags hold for the dock, valued as the bag tags are (BankAlt.Settings): { sell = {items with a V
---- verdict a vendor pays for}, kept = {items kept from the dock this visit, locked} }, each list by name.
---- Never an item another player mailed this character (owedBack): those may go back to them.
+--- verdict a vendor pays for}, kept = {items kept from the dock this visit, locked}, unlisted = { { item, why } }
+--- (tagged V, not on the list: Vendor.SOULBOUND, OWED, NO_PRICE, OTHER) }, each list by name.
+--- Never an item another player mailed this character (owedBack): those may go back to them. Never a
+--- soulbound item unless it is vendor-pinned (the scan's unmailable list: its V tag says a vendor buys it,
+--- and selling one can't be taken back past the Buyback tab).
 function Vendor.Items()
-    local out = { sell = {}, kept = {} }
+    local out = { sell = {}, kept = {}, unlisted = {} }
     local result = ns.Bags.Evaluate(ns.BankAlt.Settings())
     local owed = owedBack()
+    local banksHere = ns.Config.BanksHere()
     heldForReturn = 0
     for _, list in ipairs({ result.keep, result.mail }) do
         for _, item in ipairs(list) do
-            local isV = ns.Valuation.Verdict(item, ns.Config.BanksHere()) == "v"
+            local isV = ns.Valuation.Verdict(item, banksHere) == "v"
+            local why
             if isV and owed[item.itemID] and #owed[item.itemID] > 0 then
                 heldForReturn = heldForReturn + #item.slots
-                isV = false
+                isV, why = false, Vendor.OWED
             end
             if isV and not item.locked and not item.noValue and (item.vendor or 0) > 0 then
                 out.sell[#out.sell + 1] = item
             elseif item.locked and kept[item.itemID] then
                 out.kept[#out.kept + 1] = item
+            elseif isV or why then
+                -- Tagged V and not listed: said, never silent.
+                why = why or ((item.noValue or (item.vendor or 0) <= 0) and Vendor.NO_PRICE) or Vendor.OTHER
+                out.unlisted[#out.unlisted + 1] = { item = item, why = why }
             end
+        end
+    end
+    for _, item in ipairs(result.unmailable or {}) do
+        if ns.Valuation.Verdict(item, banksHere) == "v" then
+            out.unlisted[#out.unlisted + 1] = { item = item,
+                why = ns.Valuation.Is(item.result, ns.Valuation.K.soulbound) and Vendor.SOULBOUND or Vendor.OTHER }
         end
     end
     table.sort(out.sell, byName)
     table.sort(out.kept, byName)
+    table.sort(out.unlisted, function(a, b) return byName(a.item, b.item) end)
     return out
+end
+
+--- Pure: the line under the lists for what is tagged V and not listed, or nil when there is nothing to say.
+--- `unlisted`: Vendor.Items' ({ item, why }); what another player mailed has its own line (the held one), so
+--- it is left out here. Up to three names, then "+N more"; `pin`: the press that pins (Pins.PressText).
+--- Each press moves an item's pin on: none, bank alt, vendor, none.
+function Vendor.UnlistedText(unlisted, pin)
+    local names, more, soulbound = {}, 0, false
+    for _, u in ipairs(unlisted or {}) do
+        if u.why ~= Vendor.OWED then
+            if #names < 3 then
+                names[#names + 1] = string.format("%s (%s)", ns.Util.LinkName(u.item.link) or tostring(u.item.link),
+                    Vendor.UNLISTED_WORDS[u.why] or Vendor.UNLISTED_WORDS.other)
+            else
+                more = more + 1
+            end
+            soulbound = soulbound or u.why == Vendor.SOULBOUND
+        end
+    end
+    if #names == 0 then return nil end
+    local text = "Tagged V, not listed: " .. table.concat(names, ", ") .. (more > 0 and string.format(", +%d more", more) or "") .. "."
+    if soulbound then
+        -- The cycle, not a count of presses: one that has a bank pin already is one press from the vendor
+        -- pin, and "twice" would have taken it past it (Codex review, 2026-12-06).
+        text = text .. " A soulbound item is sold here only once you vendor-pin it: " .. tostring(pin or "pin")
+            .. " on it changes its pin (bank alt, then vendor, then none)."
+    end
+    return text
 end
 
 --- Pure: the bag stacks of `items`, in bag order: { bag, slot, itemID, link, count, price } (price = what
@@ -292,7 +349,7 @@ end
 
 --- Pure: a row's reason: why the item is V, or that it was kept.
 function Vendor.WhyText(item, kind)
-    if kind == "kept" then return "kept: locked, it stays in your bags. Flip it to Sell to sell it." end
+    if kind == "kept" then return "kept: locked, it stays in your bags. Press it to put it back on the list." end
     local r = item.result or {}
     if r.vendorPin then return "you pinned it for the vendor" end
     return tostring(r.reason or "a vendor pays more for it"):gsub("^bank: ", "")
@@ -301,7 +358,9 @@ end
 --- Pure: a row's tooltip: its reason in full (the row cuts a long one at its edge), then what a press does.
 function Vendor.RowTip(item, kind)
     return Vendor.WhyText(item, kind) .. "\n"
-        .. (kind == "sell" and "Press: sell just this item." or "Flip it to Sell to unlock it and sell it.")
+        .. (kind == "sell" and "Press: keep it (locked: it stays in your bags, never mailed or sold). Sell, at"
+            .. " its right, sells just this item."
+            or "Press: unlock it and put it back on the list.")
 end
 
 --- Pure: Vendor all's text. `stacks`: how many it would sell; `total`: for how much.
@@ -336,13 +395,16 @@ function Vendor.FoldText()
     return Vendor.FoldLine(stackCount(items), Vendor.Total(items))
 end
 
--- A row's Sell | Keep: one of its two segments pressed. Keep locks the item (Locks: saved, never mailed or
--- sold); Sell unlocks one kept here.
+-- A row pressed: a listed item is kept (`keep`: locked; Locks: saved, never mailed or sold), a kept one is
+-- unlocked and goes back on the list.
 local function choose(item, keep)
     if not item or selling then return false end
+    -- Not while a send runs: what is on its way was previewed, and a lock set now would lie about an item
+    -- already attached (Codex review, 2026-12-06; the bank dock's row has the same guard).
+    if ns.Mailer and ns.Mailer.Busy() then return false end
     local locked = ns.Locks.IsItemLocked(item.itemID)
     if keep == locked then return false end
-    ns.lastCommand = "Mailworthy vendor dock switch"
+    ns.lastCommand = "Mailworthy vendor dock row"
     ns.Locks.ToggleItem(item.itemID, item.link, "vendor dock")
     kept[item.itemID] = keep or nil
     status = nil
@@ -351,7 +413,7 @@ local function choose(item, keep)
 end
 
 local function createRow(i)
-    local row = { segs = {} }
+    local row = {}
     local b = CreateFrame("Button", "MailworthyVendorRow" .. i, frame)
     b:SetHeight(ROW - 2)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
@@ -376,29 +438,26 @@ local function createRow(i)
     for _, label in ipairs({ row.name, row.why, row.price }) do
         if label.SetWordWrap then label:SetWordWrap(false) end
     end
+    -- A press keeps the item, as a press on a mail row does (pick "Press keeps, Sell button", 2026-12-06);
+    -- on a kept row it puts it back on the list.
     b:SetScript("OnClick", function()
-        if row.item and row.kind == "sell" and not selling then Vendor.Sell(Vendor.StacksOf({ row.item })) end
+        if row.item and not selling then choose(row.item, row.kind == "sell") end
     end)
     W.Tip(b, function() return row.item and (tostring(row.item.link):match("%[(.-)%]") or "") or "" end, function()
         if not row.item then return "" end
         return Vendor.RowTip(row.item, row.kind)
     end)
-    local placed = {}
-    for j, keep in ipairs({ false, true }) do
-        local label = keep and "Keep" or "Sell"
-        local seg = W.Button(frame, label, SEG_MIN[j], function() choose(row.item, keep) end,
-            "MailworthyVendorRow" .. i .. label)
-        seg:SetHeight(20)
-        placed[j] = { seg, W.Grow(seg, SEG_MIN[j]) }
-        seg:Hide()
-        W.Tip(seg, nil, keep and ("Keep: lock it (the same as Alt+click, or "
-            .. ns.Gamepad.Name(ns.Gamepad.STICK_LEFT_PRESS) .. " on a controller). It stays in your bags and is"
-            .. " never mailed or sold until you unlock it.")
-            or "Sell: on the list, for Vendor all or a press on the row. A kept item is unlocked.")
-        row.segs[j] = seg
-    end
-    -- The row takes what the switch leaves: 16 px each side of the window, the switch at the right edge.
-    local x = W.PlaceSegments(placed, b, "RIGHT", SEG_GAP)
+    -- Sell, at the row's right: just this item, now (what a press on the row did before 2026-12-06).
+    row.sell = W.Button(frame, "Sell", SELL_MIN, function()
+        if row.item and row.kind == "sell" and not selling then Vendor.Sell(Vendor.StacksOf({ row.item })) end
+    end, "MailworthyVendorRow" .. i .. "Sell")
+    row.sell:SetHeight(20)
+    local sellWidth = W.Grow(row.sell, SELL_MIN)
+    row.sell:Hide()
+    W.Tip(row.sell, nil, "Sell: sells just this item now. Vendor all sells every stack listed. To keep an item,"
+        .. " press its row.")
+    -- The row takes what the button leaves: 16 px each side of the window, the button at the right edge.
+    local x = W.PlaceSegments({ { row.sell, sellWidth } }, b, "RIGHT", SEG_GAP)
     rowWidth = WIDTH - 32 - x
     b:SetWidth(rowWidth)
     row.name:SetWidth(rowWidth - 44 - PRICE_LEAST)
@@ -415,7 +474,7 @@ function Vendor.Create()
         log = "vendor dock", summary = Vendor.FoldText, busy = Vendor.Busy, remember = true,
         refresh = function() Vendor.Refresh() end,
         sub = "What your bags hold that is tagged V: a vendor pays more than the auction house or disenchanting"
-            .. " would bring. Flip a row to Keep to lock it." })
+            .. " would bring. Press a row to keep it." })
     frame = win.frame
     docker = W.Docker(frame, Vendor.GAP, Vendor.GAP)
     -- With a controller, Triangle on the merchant window opens a folded dock: no merchant window of the
@@ -425,11 +484,14 @@ function Vendor.Create()
     end })
     sellHead = W.Label(frame, "GameFontNormal")
     keptHead = W.Label(frame, "GameFontNormal")
-    keptHead:SetText("Kept  |cffaaaaaalocked: it stays in your bags; flip it back to sell it|r")
+    keptHead:SetText("Kept  |cffaaaaaalocked: it stays in your bags; press a row to put it back|r")
     emptyLabel = W.Label(frame, "GameFontDisableSmall")
     heldLabel = W.Label(frame, "GameFontDisableSmall")
     heldLabel:SetWidth(WIDTH - 56)
     heldLabel:SetJustifyH("LEFT")
+    unlistedLabel = W.Label(frame, "GameFontDisableSmall")
+    unlistedLabel:SetWidth(WIDTH - 56)
+    unlistedLabel:SetJustifyH("LEFT")
     totalLabel = W.Label(frame, "GameFontHighlight")
     statusLabel = W.Label(frame, "GameFontHighlightSmall")
     statusLabel:SetWidth(WIDTH - 56)
@@ -495,10 +557,11 @@ local function fillRow(row, item, kind)
     row.why:SetText(P.Hex(kind == "kept" and { 0.6, 0.6, 0.6 } or P.V.fg) .. Vendor.WhyText(item, kind) .. "|r")
     row.price:SetText(money((item.vendor or 0) * (item.count or 1)))
     local priceWidth = W.LabelWidth(row.price)
-    for j, seg in ipairs(row.segs) do
-        W.SetToggled(seg, (j == 2) == (kind == "kept"))
-        seg:Show()
-        if selling then seg:Disable() else seg:Enable() end
+    if kind == "sell" then
+        row.sell:Show()
+        if selling then row.sell:Disable() else row.sell:Enable() end
+    else
+        row.sell:Hide() -- a kept row: a press on it puts it back
     end
     row.button:Show()
     return priceWidth
@@ -541,13 +604,17 @@ function Vendor.Refresh()
     for _, item in ipairs(listed.kept) do all[#all + 1] = { item = item, kind = "kept" } end
     local _, _, first = pager.Clamp(#all, Vendor.ROWS)
     local nStacks = stackCount(listed.sell)
-    sellHead:SetText(string.format("To sell  |cffaaaaaapress a row to sell just that one; %d stack%s|r", nStacks,
+    -- Short: a heading is one line, never past the window's edge in a wide font (Codex review, 2026-12-06);
+    -- what Sell does is on the button and in the row's tooltip.
+    sellHead:SetText(string.format("To sell  |cffaaaaaapress a row to keep it; %d stack%s|r", nStacks,
         nStacks == 1 and "" or "s"))
     win.at(sellHead, 22, -78)
     local y = -98
     keptHead:Hide()
     if #listed.sell == 0 and first == 0 then
-        emptyLabel:SetText(Vendor.AtMerchant() and "Nothing in your bags is tagged V." or "Open a merchant window to sell.")
+        -- "Nothing ... is tagged V" only when that is so (operator, 2026-12-06: it said so beside two V tags).
+        emptyLabel:SetText(not Vendor.AtMerchant() and "Open a merchant window to sell."
+            or #(listed.unlisted or {}) > 0 and "Nothing listed to sell." or "Nothing in your bags is tagged V.")
         win.at(emptyLabel, 28, y)
         emptyLabel:Show()
         y = y - 20
@@ -571,7 +638,7 @@ function Vendor.Refresh()
         else
             row.item, row.kind = nil, nil
             row.button:Hide()
-            for _, seg in ipairs(row.segs) do seg:Hide() end
+            row.sell:Hide()
         end
     end
     fitColumns(widest)
@@ -589,6 +656,16 @@ function Vendor.Refresh()
         y = W.Under(heldLabel, y, 16, 4)
     else
         heldLabel:Hide()
+    end
+    -- What is tagged V and not on the list, by name, with why (a soulbound item: vendor-pin it).
+    local unlisted = Vendor.UnlistedText(listed.unlisted, ns.Pins.PressText())
+    if unlisted then
+        unlistedLabel:SetText(unlisted)
+        win.at(unlistedLabel, 28, y)
+        unlistedLabel:Show()
+        y = W.Under(unlistedLabel, y, 16, 4)
+    else
+        unlistedLabel:Hide()
     end
     local total = Vendor.Total(listed.sell)
     if nStacks > 0 then
@@ -619,13 +696,12 @@ function Vendor.Refresh()
     win.Finish(y, false)
 end
 
---- The shown row button holding `itemID`, its segment for "sell" / "keep", or nil (specs).
+--- The shown row button holding `itemID`; with `side` ("sell"), its Sell button; or nil (specs).
 function Vendor.RowFor(itemID, side)
     for _, row in ipairs(rows) do
         if row.button:IsShown() and row.item and row.item.itemID == itemID then
             if not side then return row.button end
-            local seg = row.segs[side == "keep" and 2 or 1]
-            return seg:IsShown() and seg or nil
+            return row.sell:IsShown() and row.sell or nil
         end
     end
     return nil
@@ -663,15 +739,30 @@ function Vendor.Toggle(source)
     show(source)
 end
 
---- /mw report: the merchant window as the dock sees it, and where the dock was last put.
+--- /mw report: the merchant window as the dock sees it, where the dock was last put, and every item the
+--- bags tag V with whether the dock lists it and, when it doesn't, why (what the scan says of it).
 function Vendor.ReportLines()
     local merchant = rawget(_G, "MerchantFrame")
     local isFrame = type(merchant) == "table" and type(merchant.IsShown) == "function"
-    return { string.format("vendor dock: MerchantFrame %s, open %s, last placed %s, button %s, opens by itself %s",
+    local lines = { string.format("vendor dock: MerchantFrame %s, open %s, last placed %s, button %s, opens by itself %s",
         not isFrame and "no" or (Vendor.Host() and "on screen")
             or (merchant:IsShown() == true and "shown, out of sight") or "hidden",
         tostring(open), docker and docker.Side() or "never", button and "yes" or "no",
         ns.Config.Opens("vendor") and "on" or "off (Quick setup)") }
+    local ok, items = pcall(Vendor.Items)
+    if not ok then
+        lines[#lines + 1] = "  vendor dock: scan error: " .. tostring(items)
+        return lines
+    end
+    lines[#lines + 1] = string.format("  tagged V: %d listed to sell, %d not listed", #items.sell, #items.unlisted)
+    for _, u in ipairs(items.unlisted) do
+        local item, r = u.item, u.item.result or {}
+        lines[#lines + 1] = string.format("  not listed: %s x%d: %s (kind %s, bound %s, locked %s, vendor %s each, no value %s)",
+            ns.Util.LinkName(item.link) or tostring(item.link), item.count or 1,
+            Vendor.UNLISTED_WORDS[u.why] or tostring(u.why), tostring(r.kind), tostring(item.bound == true),
+            tostring(item.locked == true), tostring(item.vendor), tostring(item.noValue == true))
+    end
+    return lines
 end
 
 ns.On("PLAYER_LOGIN", function()
@@ -720,7 +811,7 @@ ns.On("MERCHANT_CLOSED", function()
     wanted = false
     runs = runs + 1 -- a run in progress is over, whatever opens next
     kept = {}
-    if not selling then listed = { sell = {}, kept = {} } end
+    if not selling then listed = { sell = {}, kept = {}, unlisted = {} } end
     if frame and not selling then W.Close(frame) end -- the window, or its folded bar
     Vendor.Refresh()
 end)

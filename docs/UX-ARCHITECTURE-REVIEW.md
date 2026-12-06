@@ -261,7 +261,7 @@ game. The rules this review turned into are in AGENTS.md "Windows and labels".
 | D2 | Nothing bounds the mail window's height: a grouped guild player who owes someone reaches about 940 px of a 768 px screen | a height budget: fold the suggestions, then the ideas, then fewer Mailing rows a page |
 | D3 | Staying reasons of 72 characters fit no font on one line | a row 20 or 32 px tall by its text; or no fixed reason column; or drop "bank it: " after "BH" |
 | D4 | `/mw feature` and `/mw help` need typing (about 28 behaviours a controller player can't reach), and Settings shows a setting as on while its switch is off | a "Switches..." list window and "Help..." from Settings > Bags and more |
-| D5 | The same Here / Alt switch is Square at the mailbox and D-pad + Cross at the bank; a row press locks at the mailbox and banks at the bank | Square in the dock too, with its legend |
+| D5 | The same Here / Alt switch is Square at the mailbox and D-pad + Cross at the bank; a row press locks at the mailbox and banks at the bank | Square in the dock too, with its legend  Row press: done 2026-12-06 (a press keeps the item in all three windows; Sell / Bank is a button at the row's right) |
 | D6 | A pin needs Ctrl+Alt+click or R3, and a vendor pin only by passing through a bank pin (its chat line, its warning) | a Bank / Vendor switch on each Pinned items row |
 | D7 | "Not for <name>" is permanent, one press, no undo anywhere | two presses, or an Undo line, or a reset in Settings |
 | D8 | "Guild rules: on" disappears when pressed; the way back is only in chat | stays as "Guild rules: off" for the visit |

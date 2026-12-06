@@ -132,7 +132,7 @@ describe("selling V items at a vendor", function()
         for _, item in ipairs(ns.Vendor.Listed().sell) do names[#names + 1] = item.itemID end
         assert.same({ 2589, 4865 }, names, "by name: Linen Cloth (two stacks), Ruined Pelt")
         assert.truthy(ns.Vendor.RowFor(2589), "a row per item")
-        assert.truthy(ns.Vendor.RowFor(2589, "keep"), "with its Sell | Keep")
+        assert.truthy(ns.Vendor.RowFor(2589, "sell"), "with its Sell button")
         _G.MailworthyVendorButton:Click()
         assert.is_false(ns.Vendor.Frame():IsShown(), "the button closes it")
         _G.MailworthyVendorButton:Click()
@@ -264,30 +264,121 @@ describe("selling V items at a vendor", function()
         _G.GetNumBuybackItems = nil
     end)
 
-    it("Keep locks a row's item: off the list, never sold; Sell flips it back (pick 3A)", function()
+    -- Operator, 2026-12-06: "Unify the UX on the bank, vendor and mail windows. On the mail window he can
+    -- click a row to keep it. On the vendor window there is a Sell/Keep toggle instead"; pick "Press keeps,
+    -- Sell button". Changed on purpose: before, Keep was a segment of a Sell | Keep switch (pick 3A) and a
+    -- press on the row sold the item.
+    it("a press on a row keeps its item: locked, off the list, never sold; a press under Kept puts it back", function()
         merchant()
-        local linen = WowStub.link(2589, "Linen Cloth")
-        ns.Vendor.RowFor(2589, "keep"):Click()
-        assert.is_true(ns.Locks.IsItemLocked(2589), "Keep is a Mailworthy lock")
+        ns.Vendor.RowFor(2589):Click()
+        assert.same({}, soldIDs(), "a press on a row sells nothing")
+        assert.is_true(ns.Locks.IsItemLocked(2589), "keeping is a Mailworthy lock")
         local kept = ns.Vendor.Listed().kept
         assert.equal(1, #kept)
         assert.equal(2589, kept[1].itemID)
         assert.truthy(ns.Vendor.Text():find("Kept", 1, true))
-        assert.is_true(ns.Widgets.IsToggled(ns.Vendor.RowFor(2589, "keep")))
+        assert.is_nil(ns.Vendor.RowFor(2589, "sell"), "a kept row has no Sell button")
+        assert.is_nil(_G.MailworthyVendorRow1Keep, "the Sell | Keep switch is gone")
         _G.MailworthyVendorSell:Click()
         WowStub.runTimers()
         assert.same({ 4865 }, soldIDs(), "the kept cloth stays")
-        ns.Vendor.RowFor(2589, "sell"):Click()
-        assert.is_false(ns.Locks.IsItemLocked(linen and 2589))
+        ns.Vendor.RowFor(2589):Click()
+        assert.is_false(ns.Locks.IsItemLocked(2589))
         assert.equal(0, #ns.Vendor.Listed().kept)
         assert.equal(2589, ns.Vendor.Listed().sell[1].itemID)
+        assert.truthy(ns.Vendor.RowFor(2589, "sell"), "back on the list, with its Sell button")
         -- a lock kept from the dock outlives the visit; the Kept list doesn't
-        ns.Vendor.RowFor(2589, "keep"):Click()
+        ns.Vendor.RowFor(2589):Click()
         MerchantFrame:Hide()
         ns.Fire("MERCHANT_CLOSED")
         merchant()
         assert.is_true(ns.Locks.IsItemLocked(2589))
         assert.equal(0, #ns.Vendor.Listed().kept)
+    end)
+
+    it("the window says what a press does: the row keeps, Sell sells one", function()
+        merchant()
+        local linen
+        for _, item in ipairs(ns.Vendor.Listed().sell) do if item.itemID == 2589 then linen = item end end
+        assert.truthy(ns.Vendor.RowTip(linen, "sell"):find("Press: keep it", 1, true))
+        assert.truthy(ns.Vendor.RowTip(linen, "kept"):find("Press: unlock it and put it back on the list.", 1, true))
+        assert.equal("kept: locked, it stays in your bags. Press it to put it back on the list.",
+            ns.Vendor.WhyText(linen, "kept"))
+    end)
+
+    -- Operator, 2026-12-06: "Why are items showing as V (vendor) in his bags but not showing in the vendor
+    -- window's list?" (the window said "Nothing in your bags is tagged V." beside two V tags).
+    it("an item tagged V that isn't listed is named, with why: a soulbound one is sold once vendor-pinned", function()
+        merchant()
+        local unlisted = ns.Vendor.Listed().unlisted
+        assert.equal(1, #unlisted)
+        assert.equal(6125, unlisted[1].item.itemID)
+        assert.equal("soulbound", unlisted[1].why)
+        local text = ns.Vendor.Text()
+        assert.truthy(text:find("Tagged V, not listed: Brawler's Pants (soulbound).", 1, true), text)
+        assert.truthy(text:find("sold here only once you vendor-pin it: Ctrl+Alt+click", 1, true), text)
+        _G.MailworthyVendorSell:Click()
+        WowStub.runTimers()
+        for _, id in ipairs(soldIDs()) do assert.are_not.equal(6125, id, "Vendor all never sells it") end
+        -- nothing left to sell: the window no longer says nothing is tagged V
+        text = ns.Vendor.Text()
+        assert.truthy(text:find("Nothing listed to sell.", 1, true), text)
+        assert.is_nil(text:find("Nothing in your bags is tagged V.", 1, true), text)
+        -- /mw report names it too
+        local report = table.concat(ns.Vendor.ReportLines(), "\n")
+        assert.truthy(report:find("not listed: Brawler's Pants x1: soulbound (kind soulbound, bound true", 1, true), report)
+        -- vendor-pinned, it is listed like any V item, and the line is gone
+        ns.Pins.Set(6125, WowStub.link(6125, "Brawler's Pants"), ns.Pins.VENDOR, "spec")
+        ns.Vendor.Refresh()
+        assert.equal(6125, ns.Vendor.Listed().sell[1].itemID)
+        assert.equal(0, #ns.Vendor.Listed().unlisted)
+        assert.is_nil(ns.Vendor.Text():find("not listed", 1, true))
+    end)
+
+    -- Codex review, 2026-12-06: the advice said to press twice; a soulbound item with a bank pin is one
+    -- press from the vendor pin, and a second took the pin off again.
+    it("a soulbound item with a bank pin: one press makes it a vendor pin, and it is listed", function()
+        ns.Pins.Set(6125, WowStub.link(6125, "Brawler's Pants"), ns.Pins.BANK, "spec")
+        merchant()
+        assert.equal(6125, ns.Vendor.Listed().unlisted[1].item.itemID, "a bank pin doesn't list it")
+        assert.is_nil(ns.Vendor.Text():find("twice", 1, true), "no count of presses: it depends on the pin it has")
+        assert.truthy(ns.Vendor.Text():find("changes its pin (bank alt, then vendor, then none)", 1, true), ns.Vendor.Text())
+        WowStub.setBag(0, 5, WowStub.state.bags[0][5])
+        ns.Pins.Toggle(0, 5, "spec") -- the one press the line describes
+        ns.Vendor.Refresh()
+        assert.equal(ns.Pins.VENDOR, ns.Pins.Kind(6125))
+        assert.equal(0, #ns.Vendor.Listed().unlisted)
+    end)
+
+    -- Codex review, 2026-12-06: a row press locked an item while the mailer was sending it.
+    it("a row press changes nothing while a send runs", function()
+        merchant()
+        local busy = ns.Mailer.Busy
+        ns.Mailer.Busy = function() return true end
+        ns.Vendor.RowFor(2589):Click()
+        assert.is_false(ns.Locks.IsItemLocked(2589), "no lock is set during a send")
+        assert.equal(0, #ns.Vendor.Listed().kept)
+        ns.Mailer.Busy = busy
+        ns.Vendor.RowFor(2589):Click()
+        assert.is_true(ns.Locks.IsItemLocked(2589))
+    end)
+
+    it("with nothing tagged V at all, the window still says so", function()
+        for slot = 3, 5 do WowStub.setBag(0, slot, nil) end
+        WowStub.setBag(1, 1, nil)
+        merchant()
+        ns.Vendor.Toggle("spec")
+        assert.truthy(ns.Vendor.Text():find("Nothing in your bags is tagged V.", 1, true), ns.Vendor.Text())
+    end)
+
+    it("the unlisted line (pure): up to three names, then how many more; what was mailed here has its own line", function()
+        local function u(name, why) return { item = { link = WowStub.link(1, name) }, why = why } end
+        assert.is_nil(ns.Vendor.UnlistedText({}, "pin"))
+        assert.is_nil(ns.Vendor.UnlistedText({ u("Cloth", "owed") }, "pin"))
+        assert.equal("Tagged V, not listed: A (soulbound), B (soulbound), C (soulbound), +1 more. A soulbound item is"
+            .. " sold here only once you vendor-pin it: PIN on it changes its pin (bank alt, then vendor, then none).",
+            ns.Vendor.UnlistedText({ u("A", "soulbound"), u("B", "soulbound"), u("C", "soulbound"), u("D", "soulbound") }, "PIN"))
+        assert.equal("Tagged V, not listed: A (not known).", ns.Vendor.UnlistedText({ u("A", "other") }, "PIN"))
     end)
 
     it("Vendor all's second press sells what its question named; a list that changed takes the question back (Codex review)", function()
@@ -308,7 +399,7 @@ describe("selling V items at a vendor", function()
 
     it("an item kept here and unlocked elsewhere (Alt+click, L3) goes back on the list (Codex review)", function()
         merchant()
-        ns.Vendor.RowFor(2589, "keep"):Click()
+        ns.Vendor.RowFor(2589):Click()
         assert.equal(1, #ns.Vendor.Listed().kept)
         ns.Locks.ToggleItem(2589, WowStub.link(2589, "Linen Cloth"), "spec")
         assert.equal(0, #ns.Vendor.Listed().kept)
@@ -326,11 +417,12 @@ describe("selling V items at a vendor", function()
         assert.same({ 90, 0 }, { ns.Vendor.Columns(400, nil) }, "not measured: the least")
     end)
 
-    it("a press on a row sells just that item", function()
+    it("the Sell button at a row's right sells just that item", function()
         merchant()
-        ns.Vendor.RowFor(4865):Click()
+        ns.Vendor.RowFor(4865, "sell"):Click()
         WowStub.runTimers()
         assert.same({ 4865 }, soldIDs())
+        assert.is_false(ns.Locks.IsItemLocked(4865))
     end)
 
     it("re-reads each slot right before selling it: a slot that changed is skipped", function()

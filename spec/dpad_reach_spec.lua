@@ -454,9 +454,9 @@ describe("D-pad reach in every view", function()
         assertNavigable("summary", 1)
     end)
 
-    -- The vendor dock (2026-12-02): rows with their Sell | Keep segments, a kept row, Vendor all and Done,
-    -- and two pages.
-    it("the vendor dock: nothing to sell, rows with their switches, a kept row, and two pages", function()
+    -- The vendor dock (2026-12-02): rows with their Sell button (2026-12-06: a press on a row keeps it; the
+    -- Sell | Keep segments are gone), a kept row, Vendor all and Done, and two pages.
+    it("the vendor dock: nothing to sell, rows with their Sell button, a kept row, and two pages", function()
         ns.Config.SetBankAlt("Roknua Themicrulah")
         MerchantFrame:Show()
         ns.Fire("MERCHANT_SHOW")
@@ -467,9 +467,9 @@ describe("D-pad reach in every view", function()
             WowStub.setBag(0, i, WowStub.item(4865 + i, "Junk " .. i, { quality = 0, sell = 12, class = 15 }))
         end
         ns.Vendor.Refresh()
-        assert.truthy(ns.Vendor.RowFor(4866, "keep"))
+        assert.truthy(ns.Vendor.RowFor(4866, "sell"))
         assertNavigable("vendor dock", 2)
-        ns.Vendor.RowFor(4866, "keep"):Click()
+        ns.Vendor.RowFor(4866):Click()
         assert.equal(1, #ns.Vendor.Listed().kept)
         assertNavigable("vendor dock, a kept row", 2)
         WowStub.state.numSlots[1] = 16
@@ -505,6 +505,17 @@ describe("D-pad reach in every view", function()
         assert.is_true(_G.MailworthyBankFlipAll:IsVisible())
         assertNavigable("bank dock, a row flipped to Alt: its line and the bank alt's list", 7)
         _G.MailworthyBankFlipUndo:Click()
+        -- A press on a row keeps the item in the bags (2026-12-06): its row moves under Kept, with no Bank
+        -- button and no switch, and is still a D-pad stop (a press there puts it back).
+        tick()
+        assert.truthy(ns.BankDock.RowFor(2318, "bank"), "a row's Bank button")
+        ns.BankDock.RowFor(2318):Click()
+        tick()
+        assert.equal(1, #ns.BankDock.Listed().kept)
+        assertNavigable("bank dock, a kept row", 3)
+        ns.BankDock.RowFor(2318):Click()
+        tick()
+        assert.equal(0, #ns.BankDock.Listed().kept)
         ns.Pins.SetMode(ns.Pins.HERE, "spec") -- bank-here pins: twelve more rows
         for slot = 1, 12 do -- more than a page of rows: the pager shows
             WowStub.setBag(1, slot, WowStub.item(4000 + slot, "Cloth " .. slot, { count = 1, sell = 5, class = 7, subclass = 5 }))
