@@ -5,7 +5,10 @@
 -- professions' materials, its bank-here pins, and on a bank alt what it holds for later), each row with
 -- the Here | Alt switch the mail window's rows have (Routes.Choose: saved for the character), what was
 -- flipped to Alt under it ("mailed at your next mailbox visit", so it can be flipped back), and
--- Deposit all. A press on a row banks just that item.
+-- Deposit all. A press on a row keeps the item in the bags, as a press on a mail row does, and the Bank
+-- button at its right banks just that one (operator, 2026-12-06: "Unify the UX on the bank, vendor and mail
+-- windows"; pick "Press keeps, Sell button": before, a press on a row banked the item; what was kept this
+-- visit is listed under Kept, where a press puts it back).
 --
 -- Deposit is not mail: nothing here sends anything to anyone. What it must never do is USE an item:
 -- C_Container.UseContainerItem(bag, slot, nil, bankType, false) is what a right-click on a bag item calls
@@ -27,7 +30,8 @@
 -- "Mailworthy: bank (n)" button under the bank window (created at login on UIParent, then parented, like
 -- the mail and vendor buttons; switch bankButton), Triangle with a controller while the bank has focus
 -- (PadKey "bank" set, switch padBank), and /mw bank. The window is one of Mailworthy's own (Nav + PadKey
--- "settings" set): every control is a button, and a row's two segments are D-pad stops beside it.
+-- "settings" set): every control is a button, and a row's Bank button and its two segments are D-pad stops
+-- beside it.
 --
 -- With a bag addon that shows its own bank (operator, 2026-11-29: "is the new bank dock not compatible with
 -- bagonator's bank view?" ... "Yes, build it"; BagAddons.BankView, switch bagAddonBank): the game's
@@ -55,23 +59,27 @@ local P = ns.Palette
 -- two lines each stay on one line, and its switch is as wide as its labels need (W.Grow).
 local WIDTH, ROW = 580, 30
 local SEG_MIN = { 44, 36 } -- Here, Alt: the least each takes, and its width where the client can't measure
-local SEG_GAP = 6          -- between a row and its switch
+local BANK_MIN = 44        -- a row's Bank button: the least it takes
+local SEG_GAP = 6          -- between a row, its Bank button and its switch
 local win, frame, button, pager, flip
 local buttonHost       -- the frame the bank button sits under
 local docker           -- Widgets.Docker: keeps the dock beside the bank window on screen
 local rows = {}
-local hereHead, altHead, emptyLabel, statusLabel, freeLabel, depositButton, doneButton
+local hereHead, altHead, keptHead, emptyLabel, statusLabel, freeLabel, depositButton, doneButton
 local open = false     -- the bank is open (BANKFRAME_OPENED .. BANKFRAME_CLOSED)
 local moving = false
 local runs = 0         -- counts runs and bank closings: a step of an older run never moves anything
-local listed = { here = {}, alt = {} } -- the items the window lists: what Deposit all banks, and what goes to the alt
+-- the items the window lists: what Deposit all banks, what goes to the alt, and what was kept in the bags
+local listed = { here = {}, alt = {}, kept = {} }
+local kept = {}        -- itemID -> true: kept (locked) from this dock since the bank opened
 local status           -- { text, warn }: the line after a run
 local last = "none this session" -- the last run, for /mw report
 
 function Dock.Frame() return frame end
 function Dock.Button() return button end
 function Dock.Busy() return moving end
---- The items the window lists (`here`: to bank; `alt`: flipped to the bank alt), for specs.
+--- The items the window lists (`here`: to bank; `alt`: flipped to the bank alt; `kept`: kept in the bags
+--- from the dock this visit, locked), for specs.
 function Dock.Listed() return listed end
 function Dock.StatusText() return status and status.text or nil end
 
@@ -173,14 +181,18 @@ function Dock.Kind(item, tag)
 end
 
 --- What the bags hold for the dock, valued as the bag tags are (BankAlt.Settings): { here = {items},
---- alt = {items} }, each list by name.
+--- alt = {items}, kept = {items kept in the bags from the dock this visit, locked} }, each list by name.
 function Dock.Items()
-    local out = { here = {}, alt = {} }
+    local out = { here = {}, alt = {}, kept = {} }
     local result = ns.Bags.Evaluate(ns.BankAlt.Settings())
     for _, list in ipairs({ result.keep, result.mail }) do
         for _, item in ipairs(list) do
             local kind = Dock.Kind(item, ns.BankAlt.Tag(ns.BankAlt.Verdict(item)))
-            if kind then out[kind][#out[kind] + 1] = item end
+            if kind then
+                out[kind][#out[kind] + 1] = item
+            elseif item.locked and kept[item.itemID] then
+                out.kept[#out.kept + 1] = item
+            end
         end
     end
     local function name(item) return (tostring(item.link):match("%[(.-)%]") or tostring(item.link)):lower() end
@@ -190,6 +202,7 @@ function Dock.Items()
     end
     table.sort(out.here, byName)
     table.sort(out.alt, byName)
+    table.sort(out.kept, byName)
     return out
 end
 
@@ -323,6 +336,7 @@ end
 --- Pure: a row's reason: why the item is banked here, or where it goes instead.
 function Dock.WhyText(item, kind, bankAlt)
     local r = item.result or {}
+    if kind == "kept" then return "kept: locked, it stays in your bags. Press it to put it back on the list." end
     if kind == "alt" then
         return string.format("to %s (BA), at your next mailbox visit",
             bankAlt and (tostring(bankAlt):match("^(%S+)") or bankAlt) or "your bank alt")
@@ -335,7 +349,10 @@ end
 --- Pure: a row's tooltip: its reason in full (the row cuts a long one at its edge), then what a press does.
 function Dock.RowTip(item, kind, bankAlt)
     return Dock.WhyText(item, kind, bankAlt) .. "\n"
-        .. (kind == "here" and "Press: bank just this item." or "Flip it to Here to bank it on this character.")
+        .. (kind == "here" and "Press: keep it in your bags (locked: never banked, mailed or sold). Bank, at its"
+            .. " right, banks just this item."
+            or kind == "kept" and "Press: unlock it and put it back on the list."
+            or "Flip it to Here to bank it on this character.")
 end
 
 --- Pure: the Deposit button's text. `blocked`: Dock.Blocker's reason, or nil.
@@ -373,6 +390,24 @@ local function choose(item, state)
     return true
 end
 
+-- A row pressed (operator, 2026-12-06: "Unify the UX on the bank, vendor and mail windows"; pick "Press
+-- keeps, Sell button": "Bank dock the same: press keeps it in the bags, a small Bank button deposits one,
+-- Here | Alt stays"): an item to bank here is kept in the bags (`keep`: locked; Locks: saved, never banked,
+-- mailed or sold), one kept here is unlocked and goes back on the list. Not during a run, a send or combat
+-- of the mailer's.
+local function keepItem(item, keep)
+    if not item or moving or (ns.Mailer and ns.Mailer.Busy()) then return false end
+    local locked = ns.Locks.IsItemLocked(item.itemID)
+    if keep == locked then return false end
+    ns.lastCommand = "Mailworthy bank dock row"
+    ns.Locks.ToggleItem(item.itemID, item.link, "bank dock")
+    kept[item.itemID] = keep or nil
+    status = nil
+    if ns.BankAlt then ns.BankAlt.Redraw() end
+    Dock.Refresh()
+    return true
+end
+
 --- Pure: does this row get its Here | Alt? A banked row whose Alt the scan offers (`item.alt`:
 --- Routes.AltOffered, so never after a failed price call or for a binding naming this character; Codex
 --- review, 2026-11-29), and a bank alt that takes mail (`hold`: Bags.HoldReason, nil when one does).
@@ -403,13 +438,25 @@ local function createRow(i)
     for _, label in ipairs({ row.name, row.why }) do
         if label.SetWordWrap then label:SetWordWrap(false) end
     end
+    -- A press keeps the item in the bags, as a press on a mail row does; on a kept row it puts it back. A
+    -- row going to the bank alt has its switch for that.
     b:SetScript("OnClick", function()
-        if row.item and row.kind == "here" and not moving then Dock.Deposit(Dock.Stacks({ row.item })) end
+        if not row.item or moving then return end
+        if row.kind == "here" then keepItem(row.item, true) elseif row.kind == "kept" then keepItem(row.item, false) end
     end)
     W.Tip(b, function() return row.item and (tostring(row.item.link):match("%[(.-)%]") or "") or "" end, function()
         if not row.item then return "" end
         return Dock.RowTip(row.item, row.kind, ns.Config.BankAlt())
     end)
+    -- Bank, at the row's right: just this item, now (what a press on the row did before 2026-12-06).
+    row.bank = W.Button(frame, "Bank", BANK_MIN, function()
+        if row.item and row.kind == "here" and not moving then Dock.Deposit(Dock.Stacks({ row.item })) end
+    end, "MailworthyBankRow" .. i .. "Bank")
+    row.bank:SetHeight(20)
+    local bankWidth = W.Grow(row.bank, BANK_MIN)
+    row.bank:Hide()
+    W.Tip(row.bank, nil, "Bank: moves just this item into your bank now. Deposit all banks every stack listed. To"
+        .. " keep an item in your bags, press its row.")
     local placed = {}
     for j, state in ipairs({ ns.Routes.MINE, ns.Routes.ALT }) do
         local seg = W.Button(frame, j == 1 and "Here" or "Alt", SEG_MIN[j], function() choose(row.item, state) end,
@@ -421,8 +468,10 @@ local function createRow(i)
             or "Alt: mail it to your bank alt (BA) at the mailbox. Remembered until you change it.")
         row.segs[j] = seg
     end
-    -- The row takes what the switch leaves: 16 px each side of the window, the switch at the right edge.
-    local x = W.PlaceSegments(placed, b, "RIGHT", SEG_GAP)
+    -- The row takes what its Bank button and its switch leave: 16 px each side of the window, the button
+    -- beside the row and the switch at the right edge.
+    local x = W.PlaceSegments({ { row.bank, bankWidth } }, b, "RIGHT", SEG_GAP)
+    x = W.PlaceSegments(placed, b, "RIGHT", x + SEG_GAP)
     local width = WIDTH - 32 - x
     b:SetWidth(width)
     row.name:SetWidth(width - 44)
@@ -436,13 +485,16 @@ function Dock.Create()
     -- Folded (Widgets.Fold): "Mailworthy: bank · 5 stacks to bank here". It opens by itself, so a fold is
     -- remembered (pick 3A); no fold while Deposit all is going.
     win = W.Shell({ name = "MailworthyBankDock", width = WIDTH, height = 200, title = "Mailworthy: bank", log = "bank dock",
-        sub = "What your bags hold that is tagged BH: bank it here. Flip a row to Alt to mail it to your bank alt instead.",
+        sub = "What your bags hold that is tagged BH: bank it here. Press a row to keep it in your bags; flip it to"
+            .. " Alt to mail it to your bank alt instead.",
         summary = Dock.FoldText, busy = Dock.Busy, remember = true, refresh = function() Dock.Refresh() end })
     frame = win.frame
     docker = W.Docker(frame, Dock.TAB_GAP, Dock.LEFT_GAP)
     hereHead = W.Label(frame, "GameFontNormal")
     altHead = W.Label(frame, "GameFontNormal")
     altHead:SetText("Going to your bank alt")
+    keptHead = W.Label(frame, "GameFontNormal")
+    keptHead:SetText("Kept  |cffaaaaaalocked: it stays in your bags; press a row to put it back|r")
     emptyLabel = W.Label(frame, "GameFontDisableSmall")
     statusLabel = W.Label(frame, "GameFontHighlightSmall")
     statusLabel:SetWidth(WIDTH - 56)
@@ -538,8 +590,14 @@ local function fillRow(row, item, kind, hold, bankAlt)
     row.icon:SetTexture(item.icon)
     row.name:SetText(ns.MailWindow.ItemText(item.link, item.count, item.stacks))
     local why = Dock.WhyText(item, kind, bankAlt)
-    row.why:SetText(P.Hex(kind == "alt" and P.BA.fg or P.BH.fg) .. why .. "|r")
-    local switch = Dock.CanSwitch(item, hold)
+    row.why:SetText(P.Hex(kind == "kept" and { 0.6, 0.6, 0.6 } or kind == "alt" and P.BA.fg or P.BH.fg) .. why .. "|r")
+    if kind == "here" then
+        row.bank:Show()
+        if moving then row.bank:Disable() else row.bank:Enable() end
+    else
+        row.bank:Hide() -- going to the bank alt, or kept: nothing to bank
+    end
+    local switch = kind ~= "kept" and Dock.CanSwitch(item, hold)
     for j, seg in ipairs(row.segs) do
         if switch then
             W.SetToggled(seg, (j == 2) == (kind == "alt"))
@@ -565,12 +623,15 @@ function Dock.Refresh()
     local all = {}
     for _, item in ipairs(listed.here) do all[#all + 1] = { item = item, kind = "here" } end
     for _, item in ipairs(listed.alt) do all[#all + 1] = { item = item, kind = "alt" } end
+    for _, item in ipairs(listed.kept or {}) do all[#all + 1] = { item = item, kind = "kept" } end
     local _, _, first = pager.Clamp(#all, Dock.ROWS)
     local nStacks = stackCount(listed.here)
-    hereHead:SetText(string.format("To bank here  |cffaaaaaa%d stack%s|r", nStacks, nStacks == 1 and "" or "s"))
+    hereHead:SetText(string.format("To bank here  |cffaaaaaapress a row to keep it, Bank to bank just that one; %d stack%s|r",
+        nStacks, nStacks == 1 and "" or "s"))
     win.at(hereHead, 22, -78)
     local y = -98
     altHead:Hide()
+    keptHead:Hide()
     if #listed.here == 0 and first == 0 then -- its own line, above what goes to the bank alt
         emptyLabel:SetText((Dock.AtBank() or Dock.Blocker() == Dock.NO_WINDOW) and "Nothing in your bags is tagged BH."
             or "Open your bank to deposit.")
@@ -580,7 +641,7 @@ function Dock.Refresh()
     else
         emptyLabel:Hide()
     end
-    local altShown = false
+    local altShown, keptShown = false, false
     for i, row in ipairs(rows) do
         local entry = all[first + i]
         if entry then
@@ -591,12 +652,20 @@ function Dock.Refresh()
                 altHead:Show()
                 y = y - 20
             end
+            if entry.kind == "kept" and not keptShown then
+                keptShown = true
+                y = y - 6
+                win.at(keptHead, 22, y)
+                keptHead:Show()
+                y = y - 20
+            end
             fillRow(row, entry.item, entry.kind, hold, bankAlt)
             win.at(row.button, 16, y)
             y = y - ROW
         else
             row.item, row.kind = nil, nil
             row.button:Hide()
+            row.bank:Hide()
             for _, seg in ipairs(row.segs) do seg:Hide() end
         end
     end
@@ -629,11 +698,13 @@ function Dock.Refresh()
     win.Finish(y, false)
 end
 
---- The shown row button holding `itemID`, its segment for "here" / "alt", or nil (specs).
+--- The shown row button holding `itemID`, its segment for "here" / "alt", its Bank button ("bank"), or nil
+--- (specs).
 function Dock.RowFor(itemID, side)
     for _, row in ipairs(rows) do
         if row.button:IsShown() and row.item and row.item.itemID == itemID then
             if not side then return row.button end
+            if side == "bank" then return row.bank:IsShown() and row.bank or nil end
             local seg = row.segs[side == "alt" and 2 or 1]
             return seg:IsShown() and seg or nil
         end
@@ -688,9 +759,16 @@ ns.On("PLAYER_LOGIN", function()
     ns.BankWhere.OnChanged(function()
         if frame and frame:IsShown() and not moving then Dock.Refresh() end
     end)
+    -- A lock toggled anywhere (Alt+click, L3, the Locks window): an item kept here and unlocked elsewhere
+    -- goes back on the list, one locked elsewhere leaves it (as the vendor dock's).
+    ns.Locks.OnChanged(function(itemID, locked)
+        if not locked and itemID then kept[itemID] = nil end
+        if frame and frame:IsShown() and not moving then Dock.Refresh() end
+    end)
 end)
 ns.On("BANKFRAME_OPENED", function()
     open = true
+    kept = {}
     if not frame then return end
     -- Beside the bank when there is something to list (switch bankDock); the button is always there.
     -- Unless Quick setup switched that off (Config.Opens; operator, 2026-12-03): then only a press opens it.
@@ -708,6 +786,7 @@ ns.On("BANKFRAME_OPENED", function()
 end)
 ns.On("BANKFRAME_CLOSED", function()
     open = false
+    kept = {} -- the lock outlives the visit; the Kept list doesn't
     runs = runs + 1 -- a run in progress is over, whatever opens next
     if frame and not moving then W.Close(frame) end -- the window, or its folded bar
     Dock.Refresh()

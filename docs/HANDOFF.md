@@ -874,6 +874,19 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   cases cover the keep. Codex review: a level or a skill gained makes the bag tags read the scan again
   (`PLAYER_LEVEL_UP`, `SKILL_LINES_CHANGED`), and the Settings toggle grows with its label, the window
   with it. `BestKeep.lua`, docs/ALGORITHM-RESEARCH.md section 11. Not seen in game.
+- **A row press keeps, in all three windows** (2026-12-06; operator, from in-game testing: "Unify the UX on
+  the bank, vendor and mail windows. On the mail window he can click a row to keep it. On the vendor window
+  there is a Sell/Keep toggle instead"; pick "Press keeps, Sell button"). Vendor window: a press on a row
+  keeps the item (the Mailworthy lock; under Kept, where a press puts it back), the Sell | Keep switch is
+  gone, and a **Sell** button at the row's right sells that one (what the row press did). Bank dock: the
+  same, with a **Bank** button, a Kept list of its own, and Here | Alt unchanged. Nothing removed: keep, put
+  back, sell / bank one, Vendor all / Deposit all. The same day: "Why are items showing as V (vendor) in his
+  bags but not showing in the vendor window's list?": a soulbound item a vendor buys is tagged V but listed
+  only when vendor-pinned, and the window said "Nothing in your bags is tagged V." beside it. Now what is
+  tagged V and not listed is named under the list with why (`Vendor.Items().unlisted`, `UnlistedText`), and
+  `/mw report` has a line for each. Not picked yet (asked, no answer): whether soulbound V items should be
+  listed (apart, one at a time; like any V item; as is; or lose the tag), and one name for the lock
+  ("Locked" in the mail window, "Kept" in the docks): both left as they were. Not seen in game.
 
 ## 7. State right now
 
