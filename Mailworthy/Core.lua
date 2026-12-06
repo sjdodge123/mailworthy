@@ -60,6 +60,7 @@ ns.Features = { DEFAULTS = {
     -- Auctions.lua: this account's sold and expired auctions, counted as their mail is taken (LedgerHooks'
     -- take hooks), and their part in every auction verdict (Valuation.Own)
     auctionHistory = true,
+    keepBest = true, -- BestKeep.lua: the best bandage, healing potion and mana potion this character can use stay
 } }
 
 function ns.Features.Describe()

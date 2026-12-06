@@ -417,6 +417,11 @@ function Routes.Divert(item, verdict, price, settings, routes)
         if not route or Routes.Before(r, route) then route = r end
     end
     if not route then return nil, nil, outgrown end
+    -- Me first too for the best bandage or potion this character can use (Valuation's `best` keep,
+    -- BestKeep.lua; operator, 2026-12-06, pick "Me first"): no binding takes it, a Healing potions or Mana
+    -- potions binding neither; the row's button still sends it. A binding naming this character makes it
+    -- this character's all the same (Routes.Force: `forMe`), so no pick moves it, as before.
+    if verdict and verdict.best and not Routes.IsMe((Routes.Recipient(route))) then return nil end
     if route.cap and capUnit and capUnit >= route.cap then return nil, route end
     local beaten = Routes.GearBeaten(route, item, verdict, price, settings)
     if beaten then return nil, nil, outgrown, beaten end

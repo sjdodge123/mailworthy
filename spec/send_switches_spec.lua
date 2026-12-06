@@ -36,7 +36,8 @@ describe("send switches", function()
         put(0, 3, item(4865, "Ruined Pelt", { quality = 0, sell = 12, class = 15 }))                        -- V: grey junk
         put(0, 4, item(6125, "Brawler's Pants", { bound = true, quality = 2, sell = 300, class = 4 }))      -- soulbound
         put(0, 5, item(2775, "Silver Ore", { count = 5, sell = 75, class = 7, subclass = 7 }), 9000)        -- locked below
-        put(0, 6, item(858, "Lesser Healing Potion", { count = 5, sell = 5, class = 0 }))                   -- no price
+        -- no price (a potion this level 8 character can't drink yet: its best one stays, best_keep_spec.lua)
+        put(0, 6, item(929, "Healing Potion", { count = 5, sell = 5, class = 0 }))
         ns.Locks.ToggleItem(2775, WowStub.link(2775, "Silver Ore"), "spec")
         _G.Auctionator = { API = { v1 = {
             GetAuctionPriceByItemLink = function(_, l) return prices[l] end,
@@ -50,7 +51,7 @@ describe("send switches", function()
         assert.equal("mail:ah", got[2770])
         assert.equal("keep:not worth it", got[2589])
         assert.truthy(got[4865]:find("^keep:"))
-        assert.equal("mail:noprice", got[858], "an unpriced item: no verdict, no switch")
+        assert.equal("mail:noprice", got[929], "an unpriced item: no verdict, no switch")
         assert.equal("keep:locked", got[2775])
         assert.equal("unmailable", got[6125])
     end)
@@ -59,7 +60,7 @@ describe("send switches", function()
         ns.Config.Set("sendAuction", false)
         local got, result = scan()
         assert.equal("keep:sending Auction items is off", got[2770])
-        assert.equal("mail:noprice", got[858], "the rest of the share still goes")
+        assert.equal("mail:noprice", got[929], "the rest of the share still goes")
         for _, it in ipairs(result.keep) do
             if it.itemID == 2770 then
                 assert.equal("ah", it.result.route, "what it would have been")

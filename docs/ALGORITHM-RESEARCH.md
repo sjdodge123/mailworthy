@@ -690,3 +690,56 @@ follow the normal rule until the update is back.
 What it rests on: nothing new is measured. The kinds are the two ID tables of section 10 (read in a source);
 that the split mails what was mailed before is covered by specs (`spec/potions_spec.lua`, the critical path's
 older-SavedVariables case), not seen in game.
+
+## 11. Keep my best bandage and potions (2026-12-06)
+
+The case: the operator, on a character's bandages: "can you add a check for the inventory to keep the highest
+level bandage in the inventory, but V the rest. right now mailworthy marks all of them for vendor, but most
+people keep at least 1 stack of the highest level bandage they can use". Then, the same day: "the same logic
+should apply for health and mana potions, if the class of the player can use mana". Before, a bandage or a
+potion was valued like any item: the auction house when it pays, else the vendor (the V tag, which the
+vendor window sells on a press), and pick 3A of section 10 said nothing keeps a potion but the lock.
+
+The rule: of each kind (bandage, healing potion, mana potion), the best one in the bags that the character
+can use stays; every other one is valued as before. "Can use" is the item's own requirement: a bandage's
+First Aid skill (Linen 1, Heavy Linen 20, Wool 50, Heavy Wool 75, Silk 100, Heavy Silk 125, Mageweave 150,
+Heavy Mageweave 175, Runecloth 200, Heavy Runecloth 225; none without First Aid), a potion's level (healing:
+1, 3, 12, 21, 35, 45; mana: 5, 14, 22, 31, 41, 49); a mana potion is nothing to a warrior or a rogue. "Best"
+is the one that needs the most. One the character can't use yet is never the best and is never kept by this
+rule.
+
+Picks (operator, 2026-12-06), each with the numbers for the case:
+
+- **How much: every stack of it.** A bag with 3 stacks of Heavy Runecloth Bandage (60) and one of Runecloth
+  (20) at First Aid 300: all 60 Heavy stay, the 20 Runecloth follow the rule (V). 10 Major Healing Potions:
+  all 10 stay. Not picked: one stack (20 Heavy stay, 40 Heavy and 20 Runecloth follow the rule; 5 of the 10
+  potions go). Cost of the pick: an alchemist's own best potions all stay until moved on the row, pinned to
+  the bank alt, or the keep is switched off.
+- **Bindings: me first.** With "Healing potions to Bob", the best healing potion this character can use
+  stays and Bob gets the lower ones (and the ones it can't drink yet); with every stack kept, none of the
+  best kind reaches Bob unless the row's switch sends it. This replaces pick 3A. Not picked: the binding
+  takes them all, as before, and the keep only where no binding takes that kind.
+- **Switch: a Settings toggle**, "Keep my best bandage and potions", each character's own, on by default
+  and off by default on the bank alt (it holds bandages and potions to sell) until set there; `/mw feature
+  keepBest` for the account. Not picked: the feature switch alone.
+- **Label: "the best bandage you can use (First Aid 225)"** / "the best healing potion you can use (level
+  45)" / "the best mana potion you can use (level 45)". Not picked: "your best bandage", "you use it: your
+  best bandage".
+
+Mine, following the picks: the number in the label is the character's own skill or level (it says why a
+better one in the bags isn't the one kept); the keep sits after the hard keeps, the pins, a profession's keep
+(a Minor Healing Potion in an alchemist's bags is its material first) and the class keeps, and is no hard
+keep, like a class's reagent: the row's pick, a bank pin, a vendor pin and Return to sender still move it,
+and it has no bag tag (it is used from the bags, not banked). The best one is picked over every stack in the
+bags whatever its state: a locked best bandage is still the best, so the next one down is not kept in its
+place. A binding naming this character still makes the potion its own (no pick moves it), as before. With
+no level or no First Aid skill from the game, nothing is usable and nothing is kept: the item follows the
+rule it had.
+
+What it rests on: the 10 bandage IDs with their skills and the 12 potions' levels are read in a source, each
+checked against Wowhead's Forever and Classic tooltip data (2026-12-06: the name and the "Requires First Aid
+(N)" / "Requires Level N" line; Minor Healing Potion has no such line, so level 1). That the game applies
+those requirements on Forever as the tooltip says is not seen in game, nor is the Settings row's layout. That
+"most people keep at least 1 stack" is the operator's judgement; nothing here is measured. A bandage or
+potion Forever adds under a new ID is not in the tables (README "Beta unknowns"), and the battleground
+bandages are left out.

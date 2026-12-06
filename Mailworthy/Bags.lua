@@ -374,7 +374,8 @@ local function scanContext(settings)
 end
 
 --- An item's facts, each from its own module, for Valuation and the bindings: lock, pin, class line
---- (class bindings only), a class skill's item (ClassSkills), an active quest's need, conjured, item class, the equipped weapon's ammo, a
+--- (class bindings only), a class skill's item (ClassSkills), the best bandage or potion (BestKeep), an
+--- active quest's need, conjured, item class, the equipped weapon's ammo, a
 --- recipe this character knows, vendor and auction price, and an unpriced piece's disenchant value (a
 --- Gear switch only).
 local function gatherFacts(item, ctx)
@@ -407,6 +408,9 @@ local function gatherFacts(item, ctx)
     -- One of this character's class's reagents (ClassSkills.REAGENTS, by item ID; operator, 2026-12-02,
     -- pick 5A: "a shaman keeps its Fish Oil"): it stays like a class skill's item (Valuation).
     item.ownReagent = ns.ClassSkills.ReagentSpell(item.itemID, ctx.mine)
+    -- The best bandage, healing potion or mana potion in the bags that this character can use
+    -- (BestKeep.InBags, once per scan over every stack; operator, 2026-12-06): it stays (Valuation).
+    item.best = ctx.best and ctx.best[item.itemID] or nil
     item.questFor = ns.Quests.For(item.link)
     item.conjured = ns.Conjured.Is(item.itemID)
     item.classID, item.subclassID = ns.Prices.ClassID(item.link)
@@ -665,6 +669,7 @@ function Bags.Evaluate(settings)
     local result, stacksTo = newResult(ctx), {}
     local owedFor = owedReader(settings.returns)
     ctx.groups = Bags.Group(Bags.Slots()) -- gatherFacts counts a kind of lockbox over all of them
+    ctx.best = ns.BestKeep.InBags(ctx.groups, settings) -- the best bandage and potions in them (or nil: off)
     for _, item in ipairs(ctx.groups) do
         value(item, ctx)
         local parts, rest = splitReturns(item, owedFor(item.itemID), settings)
@@ -904,6 +909,7 @@ function Bags.SettingsLine(s, opts)
     if opts.mailing then parts[#parts + 1] = "launch day " .. tostring(s.serverDay) end
     for _, e in ipairs(opts.extra or {}) do parts[#parts + 1] = e end
     parts[#parts + 1] = "profession materials " .. Bags.ProfessionMatsText(s)
+    parts[#parts + 1] = "best bandage and potions " .. (ns.BestKeep.On(s) and "kept" or "not kept")
     return "settings: " .. table.concat(parts, ", ")
 end
 

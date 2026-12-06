@@ -62,6 +62,9 @@ Valuation.DEFAULTS = {
     -- bank (the B tag, mailed like the other banked items; the Bank send switch gates them too).
     matsToBankAlt = false,
     sellGathered = false,      -- ... except what its gathering professions gather (operator, 2026-11-06: off by default)
+    -- The best bandage, healing potion and mana potion this character can use stay (BestKeep.lua; operator,
+    -- 2026-12-06). Per character; Config.Values turns it off on the bank alt until it is set there.
+    keepBest = true,
     -- What Send takes of the bank alt's share, by verdict (Valuation.SEND; applied by Bags.ApplySendSwitches):
     sendAuction = true,    -- items for the auction house (the AH tag)
     sendDisenchant = true, -- items to disenchant (DE)
@@ -707,6 +710,7 @@ Valuation.KINDS = {
     trash = { text = "vendor trash", priceKeep = true }, -- grey with a sell price, whatever its auction price
     uncommon = { text = "uncommon or better (no price data)", priceKeep = true }, -- no price source
     profession = { text = "your %s needs it" },
+    best = { text = "the best %s" }, -- "... bandage you can use (First Aid 225)" (BestKeep.Text)
     deHere = { text = "disenchant it here: your Enchanting levels on it" },
     notWorth = { text = "not worth it" },
     forMe = { text = "%s are for this character" }, -- a binding naming this character (Routes.Force)
@@ -849,7 +853,8 @@ end
 
 --- item: { link, itemID, count, stacks, quality, classID, vendor (copper per unit; nil = not
 ---   loaded yet), bound, quest, conjured (Conjured.Is), ownSkill / classSkill (this character's class
----   skill that levels on it: ClassSkills), auctions ({ sold, expired }: this account's own finished
+---   skill that levels on it: ClassSkills), best ({ kind, text }: the best bandage or potion this character
+---   can use, BestKeep.InBags), auctions ({ sold, expired }: this account's own finished
 ---   auctions of it, Auctions.For), questFor (the title of an active quest
 ---   that needs it), inUse (locked by the game), locked (Mailworthy lock), pin ("bank" / "here" / "vendor": Pins.Effective) }
 --- price: nil when there's no price source at all (no Auctionator); else
@@ -959,6 +964,18 @@ function Valuation.Evaluate(item, price, settings)
         -- sender takes it from this keep (Codex review, 2026-11-20).
         if item.vendor == nil then return keep(K.notLoaded) end
         return keep(K.profession, { neededBy = own, ownSkill = true }, own)
+    end
+    -- The best bandage, healing potion or mana potion in the bags that this character can use (item.best,
+    -- set by Bags from BestKeep.lua; operator, 2026-12-06: "keep the highest level bandage in the
+    -- inventory, but V the rest", "the same logic should apply for health and mana potions"): it stays,
+    -- every stack of it, in the bags (no tag: it is used from there). Me first: no binding takes it, a
+    -- Healing potions or Mana potions binding neither (Routes.Divert; pick "Me first"); the row's pick and
+    -- a bank pin still do, and Return to sender. Past every hard keep and pin above, and past a
+    -- profession that uses it as a material (a Minor Healing Potion in an alchemist's bags).
+    if item.best then
+        -- Item data first, as for a class skill's item: no pick takes one whose data hasn't loaded.
+        if item.vendor == nil then return keep(K.notLoaded) end
+        return keep(K.best, { best = item.best.kind }, item.best.text)
     end
     local r = evaluate(item, price, settings)
     -- Level my professions (operator, 2026-11-14: "when i see something with low sale price like that and

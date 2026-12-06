@@ -35,6 +35,7 @@ BankWhere.lua
 Classes.lua
 ClassSkills.lua
 Potions.lua
+BestKeep.lua
 Routes.lua
 Comms.lua
 Guild.lua

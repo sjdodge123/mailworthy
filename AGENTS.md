@@ -94,6 +94,19 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   through those same checks, after the visit's pick, so one that can't be honoured leaves the item where
   its own rule puts it; a saved **Here** keeps one material of a profession whose switch is on Alt. A
   binding picked on the row still lasts one visit.
+- **Keep my best bandage and potions** (`BestKeep.lua`; operator, 2026-12-06: "keep the highest level
+  bandage in the inventory, but V the rest ... most people keep at least 1 stack of the highest level
+  bandage they can use"; "the same logic should apply for health and mana potions, if the class of the
+  player can use mana"): of Classic's bandages (10 item IDs), healing potions and mana potions (the 12 of
+  `Potions.lua`), the best one of each kind in the bags that this character can use (a bandage's First Aid
+  skill, a potion's level; no mana potion on a warrior or a rogue) stays in the bags, every stack of it
+  (pick "Every stack of it"), with no tag, before any binding takes it, a Healing potions or a Mana potions
+  binding too (pick "Me first"); the lower ones, and one it can't use yet, follow the normal rule as
+  before. It is no hard keep: the row's pick, a bank pin, a vendor pin and Return to sender still move it;
+  it never takes an item past a hard keep, a pin or a profession's keep, and a binding naming this
+  character still makes the potion this character's (no pick moves it). Each character has its switch
+  (Settings, "Keep my best bandage and potions": on, and off on the bank alt until it is set there, pick
+  "Settings toggle"; `/mw feature keepBest`); off, a bandage or a potion follows the rules it had.
 - Re-check each slot right before attaching it; skip anything that changed.
 - **Deposit all** at the bank (`BankDock.lua`; operator, 2026-11-29: "a deposit all BH items button") is not
   mail, but its call is the one that uses an item (eats the food, equips the gear) when no bank is open.
@@ -186,7 +199,9 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   materials: whatever their price, under the cap when there is a price. A Healing potions binding never
   takes a mana potion, nor the other way round. A mana potion never goes to a player who was a warrior or a
   rogue when bound: no Mana potions binding is offered or made for one, one saved for one takes nothing,
-  and the potion follows the normal rule. Nothing keeps a potion for this character but the lock (the
+  and the potion follows the normal rule. The best potion of its kind that this character can use stays
+  first (Keep my best bandage and potions, above; operator, 2026-12-06, pick "Me first": it replaces
+  "nothing keeps a potion for this character but the lock"); nothing else keeps one but the lock (the
   row's Me puts one back on its own rule for the visit). Neither is ever a guild template rule nor a
   suggested binding, and neither takes a potion past a hard keep, a pin, a failed price call or Return to
   sender. One naming this character keeps its kind of potions here, and no pick moves them; with another
@@ -292,7 +307,10 @@ window uses what are in `docs/ARCHITECTURE.md` section 3.1.
 bag, by mouse and by controller, with and without Auctionator, with a binding, with a Healing potions and a Mana potions binding (made in
 the friends window by mouse and by controller; their locked, bank-pinned and price-call-failed potions never go to
 their player; healing potions to one player and mana potions to another, both shown before Send; naming this
-character, they stay; a warrior gets no mana potions; Return to sender still wins), with a suggested binding
+character, they stay; a warrior gets no mana potions; Return to sender still wins), with the best bandage and
+potions (every stack of the best one stays, the lower ones and one it can't use yet go; before a potions binding,
+whose player gets the lower ones; the row's switch sends one, by mouse and by controller; a lock still wins;
+switched off in Settings, as before; Return to sender still wins), with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
 left alone, locked), with paying back in kind (This visit to a player owed), with a binding made in the Suggested bindings window that opens at login (Bind by mouse and by controller; left alone or answered Not for, nothing goes to the alt), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
 leaves it for the next), with a hunter's

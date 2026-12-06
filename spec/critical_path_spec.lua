@@ -5,7 +5,8 @@
 -- price yet (to the bank alt), with a binding (a profession's or a class's, recipes to their
 -- profession's, a rogue's lockboxes, a mage's Comprehension scrolls and a class's reagents to their class's;
 -- a shaman keeps its own Fish Oil; healing potions to a Healing potions binding's player and mana potions
--- to a Mana potions binding's, the same player or two), with a
+-- to a Mana potions binding's, the same player or two; the best bandage and potions this character can
+-- use stay first, every stack, and the row's switch sends one), with a
 -- guild template (its mail tagged in the log and counted for the guild
 -- contributions, nobody else's, never mail to the player's own characters; guildmates' shared counts
 -- change nothing mailed), without a bank alt or with it skipped for the visit, with
@@ -66,7 +67,10 @@ local function fillBags()
     put(0, 7, item(4865, "Ruined Pelt", { quality = 0, sell = 12, class = 15 }))
     put(0, 8, item(6515, "Spellbinder Robes", { quality = 2, sell = 300, class = 4, level = 20 }), 5000)
     put(0, 9, item(2318, "Light Leather", { count = 10, sell = 3, class = 7, subclass = 6 })) -- no price yet
-    put(0, 10, item(858, "Lesser Healing Potion", { count = 5, sell = 5, class = 0 }))        -- no price
+    -- No price. A potion this level 8 character can't drink yet (level 35), so it isn't kept as its best
+    -- (BestKeep.lua; operator, 2026-12-06: it was a Lesser Healing Potion, which a level 8 now keeps; the
+    -- "best bandage and potions" cases below have those).
+    put(0, 10, item(3928, "Superior Healing Potion", { count = 5, sell = 5, class = 0 }))
     local inUse = item(4306, "Silk Cloth", { count = 10, sell = 38, class = 7, subclass = 5 })
     inUse.isLocked = true -- picked up / being traded: the game's own lock
     put(0, 11, inUse, 9000)
@@ -396,7 +400,7 @@ describe("critical path: mailing", function()
         mailbox()
         _G.MailworthyMailButton:Click()
         local preview = previewed(ns)
-        assert.equal(BANK_ALT, preview[858], "an unpriced potion goes to the bank alt")
+        assert.equal(BANK_ALT, preview[3928], "an unpriced potion goes to the bank alt")
         assert.equal(BANK_ALT, preview[2318], "an unpriced staple trade good goes, past launch day 13 too")
         assert.is_nil(preview[4865], "unpriced grey junk stays for the vendor")
         assert.is_nil(preview[7976], "a locked unpriced recipe stays")
@@ -405,7 +409,7 @@ describe("critical path: mailing", function()
         WowStub.state.serverTime = launchWeek
         ns.MailWindow.Refresh()
         preview = previewed(ns)
-        assert.equal(BANK_ALT, preview[858], "launch week the same")
+        assert.equal(BANK_ALT, preview[3928], "launch week the same")
         _G.MailworthyMailSend:Click()
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
@@ -441,7 +445,7 @@ describe("critical path: mailing", function()
         mailbox()
         _G.MailworthyMailButton:Click()
         local preview = previewed(ns)
-        assert.is_nil(preview[858], "no bank alt: the unpriced potion stays")
+        assert.is_nil(preview[3928], "no bank alt: the unpriced potion stays")
         assert.is_nil(preview[2318], "no bank alt: the unpriced staple stays")
         _G.MailworthyMailSend:Click()
         deliver(ns)
@@ -538,7 +542,7 @@ describe("critical path: mailing", function()
         local preview = previewed(ns)
         assert.truthy(preview[6515], "a priced BoE green goes")
         -- operator, 2026-11-08 (rule changed on purpose; was: an unpriced potion stays)
-        assert.equal(BANK_ALT, preview[858], "an unpriced potion goes to the bank alt")
+        assert.equal(BANK_ALT, preview[3928], "an unpriced potion goes to the bank alt")
         assert.truthy(preview[2318], "an unpriced staple trade good goes")
         assert.is_nil(preview[4865], "junk without a price stays")
         _G.MailworthyMailSend:Click()
@@ -571,16 +575,16 @@ describe("critical path: mailing", function()
     it("Auctionator and TradeSkillMaster both installed: each item priced by the fresher of the two", function()
         local tsmPrices = {}
         for l in pairs(prices) do tsmPrices[l] = 1 end -- TSM would call everything worthless
-        local potion = WowStub.link(858, "Lesser Healing Potion")
+        local potion = WowStub.link(3928, "Superior Healing Potion")
         tsmPrices[potion] = 90000 -- and the potion, which Auctionator has no price for, a fortune
         local calls = useTSM(tsmPrices)
         mailbox()
         _G.MailworthyMailButton:Click()
         local preview = previewed(ns)
         assert.truthy(preview[6515], "Auctionator's price for the green, scanned today")
-        assert.equal(BANK_ALT, preview[858], "TSM's price for what Auctionator has none for")
+        assert.equal(BANK_ALT, preview[3928], "TSM's price for what Auctionator has none for")
         for _, it in ipairs(ns.MailWindow.Result().mail) do
-            if it.itemID == 858 then assert.equal("ah", it.result.route, "priced by TSM") end
+            if it.itemID == 3928 then assert.equal("ah", it.result.route, "priced by TSM") end
         end
         local pricedToday = {}
         for l in pairs(prices) do pricedToday[l:match("item:(%d+)")] = true end
@@ -1087,7 +1091,7 @@ describe("critical path: mailing", function()
         row:Click()
         ns.MailWindow.Refresh()
         preview = previewed(ns)
-        assert.equal(BOB, preview[858], "Healing potions bound: the healing potion goes to the player")
+        assert.equal(BOB, preview[3928], "Healing potions bound: the healing potion goes to the player")
         assert.equal(BANK_ALT, preview[6149], "and the mana potions don't: the normal rule")
         assert.equal(BANK_ALT, preview[3827])
         _G.MailworthyFriendsAdd:Click()
@@ -1100,7 +1104,7 @@ describe("critical path: mailing", function()
         preview = previewed(ns)
         assert.equal(BOB, preview[6149], "Greater Mana Potion: the player")
         assert.equal(BOB, preview[3827], "Mana Potion: the player")
-        assert.equal(BOB, preview[858], "a healing potion with no auction price: the player")
+        assert.equal(BOB, preview[3928], "a healing potion with no auction price: the player")
         assert.is_nil(preview[1710], "the locked Greater Healing Potions stay")
         assert.equal(BANK_ALT, preview[2770], "what is no potion: as before")
         local shown = {} -- every recipient is on a "To:" line before Send (AGENTS.md Safety)
@@ -1137,7 +1141,7 @@ describe("critical path: mailing", function()
         local preview = previewed(ns)
         assert.equal(CAROL, preview[6149], "Greater Mana Potion: the Mana potions binding's player")
         assert.equal(CAROL, preview[3827])
-        assert.equal(BOB, preview[858], "the healing potion: the Healing potions binding's player")
+        assert.equal(BOB, preview[3928], "the healing potion: the Healing potions binding's player")
         assert.is_nil(preview[1710], "the locked Greater Healing Potions stay")
         assert.equal(BANK_ALT, preview[2770], "what is no potion: as before")
         local shown = {}
@@ -1159,7 +1163,7 @@ describe("critical path: mailing", function()
         -- A bank pin on the Mana Potion (it goes to the bank alt), and a price call that fails for the
         -- unpriced healing potion (it stays): a binding takes neither.
         ns.Pins.Set(3827, WowStub.link(3827, "Mana Potion"), ns.Pins.BANK, "spec")
-        local failing = WowStub.link(858, "Lesser Healing Potion")
+        local failing = WowStub.link(3928, "Superior Healing Potion")
         Auctionator.API.v1.GetAuctionPriceByItemLink = function(_, l)
             if l == failing then error("boom") end
             return prices[l]
@@ -1201,7 +1205,7 @@ describe("critical path: mailing", function()
         local preview = previewed(ns)
         assert.equal(BOB, preview[6149], "Greater Mana Potion: the player")
         assert.equal(BANK_ALT, preview[3827], "bank-pinned: the bank alt, not the binding's player")
-        assert.is_nil(preview[858], "its price call failed: it stays")
+        assert.is_nil(preview[3928], "its price call failed: it stays")
         assert.is_nil(preview[1710], "locked: it stays")
         ns.Nav.Select(_G.MailworthyMailSend)
         press("MailworthyPadCross")
@@ -1217,7 +1221,7 @@ describe("critical path: mailing", function()
         _G.MailworthyMailButton:Click()
         local preview = previewed(ns)
         assert.is_nil(preview[6149], "bound to this character: they stay")
-        assert.is_nil(preview[858])
+        assert.is_nil(preview[3928])
         ns.Routes.Remove(mine.key)
         ns.Routes.Remove(mana.key)
         assert(ns.Routes.Add(BOB, ns.Routes.POTIONS.healing, { class = "WARRIOR" }))
@@ -1227,10 +1231,159 @@ describe("critical path: mailing", function()
         preview = previewed(ns)
         assert.equal(BANK_ALT, preview[6149], "a warrior has no mana: the normal rule")
         assert.equal(BANK_ALT, preview[3827])
-        assert.equal(BOB, preview[858], "the healing potion: the warrior")
+        assert.equal(BOB, preview[3928], "the healing potion: the warrior")
         _G.MailworthyMailSend:Click()
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true })
+    end)
+
+    -- Keep my best bandage and potions (BestKeep.lua; operator, 2026-12-06: "keep the highest level bandage
+    -- in the inventory, but V the rest ... most people keep at least 1 stack of the highest level bandage
+    -- they can use", then "the same logic should apply for health and mana potions, if the class of the
+    -- player can use mana"; picks: every stack of it, me first before a potions binding, a Settings toggle).
+    -- Rule changed on purpose: before, nothing kept a bandage or a potion but the lock (pick 3A,
+    -- 2026-12-03), and a potions binding took every potion of its kind.
+    local function best()
+        local function put(slot, it, price)
+            WowStub.setBag(0, slot, it)
+            if price then prices[it.hyperlink] = price end
+        end
+        -- This level 8 paladin, with First Aid 60: it can use a Wool Bandage (50), not a Heavy Wool one
+        -- (75); it can drink a Lesser Healing Potion (3) and a Minor Mana Potion (5). Each is priced far
+        -- over what a vendor pays: without the keep every one would go to the bank alt to be listed (the
+        -- potions under a binding's 10s cap, so a potions binding takes them).
+        local S = WowStub.state
+        S.professions[#S.professions + 1] = { index = 9, name = "First Aid", rank = 60, maxRank = 75, skillLine = 129 }
+        put(13, WowStub.item(3530, "Wool Bandage", { count = 20, sell = 28, class = 0 }), 9000)
+        put(14, WowStub.item(3530, "Wool Bandage", { count = 20, sell = 28, class = 0 }))
+        put(16, WowStub.item(1251, "Linen Bandage", { count = 20, sell = 10, class = 0 }), 9000)
+        put(17, WowStub.item(3531, "Heavy Wool Bandage", { count = 20, sell = 57, class = 0 }), 9000)
+        put(18, WowStub.item(858, "Lesser Healing Potion", { count = 5, sell = 25, class = 0 }), 800)
+        put(19, WowStub.item(118, "Minor Healing Potion", { count = 5, sell = 5, class = 0 }), 600)
+        put(20, WowStub.item(2455, "Minor Mana Potion", { count = 5, sell = 5, class = 0 }), 600)
+    end
+    local function staying(itemID)
+        for _, it in ipairs(ns.MailWindow.Result().keep) do
+            if it.itemID == itemID then return it end
+        end
+    end
+    --- Stacks of `itemID` in the mails that went, and how many of them in all.
+    local function mailed(itemID)
+        local stacks, count = 0, 0
+        for _, items in ipairs(WowStub.state.sentItems) do
+            for _, it in ipairs(items) do
+                if it.itemID == itemID then stacks, count = stacks + 1, count + it.count end
+            end
+        end
+        return stacks, count
+    end
+
+    it("the best bandage and potions stay (mouse): every stack of the best one, the lower ones go, exactly that is sent", function()
+        best()
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.is_nil(preview[3530], "the best bandage it can use stays")
+        assert.equal(40, staying(3530).count, "both stacks of it")
+        assert.equal("best", staying(3530).result.kind, "kept as the best one it can use (not a hard keep)")
+        assert.is_nil(preview[858], "the best healing potion it can drink stays")
+        assert.equal("best", staying(858).result.kind)
+        assert.is_nil(preview[2455], "a paladin has mana: its best mana potion stays")
+        assert.equal(BANK_ALT, preview[1251], "the lower bandage: the normal rule, as before")
+        assert.equal(BANK_ALT, preview[3531], "a bandage it can't use yet (First Aid 75): the normal rule")
+        assert.equal(BANK_ALT, preview[118], "the lower healing potion: the normal rule")
+        assert.equal(BANK_ALT, preview[3928], "a potion it can't drink yet, unpriced: the bank alt, as before")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        for _, id in ipairs({ 3530, 858, 2455 }) do assert.equal(0, (mailed(id)), id .. " left the bags") end
+        assert.equal(1, (mailed(1251)))
+    end)
+
+    it("the best potions and potions bindings (mouse): me first, the player gets the lower ones; the row sends the best", function()
+        best()
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS.healing, { class = "PALADIN" }))
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS.mana, { class = "PALADIN" }))
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.is_nil(preview[858], "me first: the best healing potion stays, binding or not")
+        assert.is_nil(preview[2455], "and the best mana potion")
+        assert.equal(BOB, preview[118], "the lower healing potion: the binding's player")
+        assert.equal(BOB, preview[3928], "one it can't drink yet: the binding's player, as before")
+        assert.is_nil(preview[3530], "no binding takes a bandage; the best one stays")
+        -- the row's switch (this visit): Me, then the binding's player
+        assert.equal("Me", ns.MailWindow.PickText(858))
+        assert.truthy(ns.MailWindow.PickFor(858), "the kept potion's row has its switch")
+        ns.MailWindow.PickFor(858):Click()
+        preview = previewed(ns)
+        assert.equal(BOB, preview[858], "my click wins: shown going to Bob before Send")
+        assert.is_nil(preview[2455], "the one not clicked still stays")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true })
+        assert.equal(0, (mailed(2455)))
+        ns.Fire("MAIL_CLOSED")
+        assert.is_nil(ns.Routes.Picked(WowStub.link(858, "Lesser Healing Potion")), "the click lasts one mailbox visit")
+    end)
+
+    it("the best potions (controller): they stay; Square on the row sends one to the binding's player, Cross sends as previewed", function()
+        best()
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS.healing, { class = "PALADIN" }))
+        WowStub.state.gamepadUI = true
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+        local watcher = _G.MailworthyPadWatcher
+        local function tick() watcher.scripts.OnUpdate(watcher, 0.2) end
+        local function press(name)
+            WowStub.state.now = WowStub.state.now + 1
+            _G[name]:Click()
+            tick()
+        end
+        WowStub.state.activeFrame = MailFrame
+        tick()
+        press("MailworthyPadTriangle")
+        assert.is_nil(previewed(ns)[858], "the best healing potion stays")
+        assert.is_nil(previewed(ns)[3530], "the best bandage stays")
+        assert.equal(BOB, previewed(ns)[118])
+        local row = assert(ns.MailWindow.RowFor(858), "the kept potion's row isn't shown")
+        local reachable = false
+        for _, c in ipairs(ns.Nav.Candidates()) do reachable = reachable or c.button == row end
+        assert.is_true(reachable, "the kept potion's row isn't a controller target")
+        ns.Nav.Select(row)
+        press("MailworthyPadSquare")
+        local preview = previewed(ns)
+        assert.equal(BOB, preview[858], "Square on the row: the binding's player")
+        assert.is_nil(preview[3530])
+        ns.Nav.Select(_G.MailworthyMailSend)
+        press("MailworthyPadCross")
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true })
+        assert.equal(0, (mailed(3530)))
+    end)
+
+    it("the best bandage and potions: a lock still wins; switched off in Settings, everything goes as before", function()
+        best()
+        assert(ns.Routes.Add(BOB, ns.Routes.POTIONS.healing, { class = "PALADIN" }))
+        ns.Locks.ToggleItem(2455, WowStub.link(2455, "Minor Mana Potion"), "spec")
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assert.is_nil(previewed(ns)[858])
+        assert.is_nil(previewed(ns)[3530])
+        ns.SettingsUI.Show()
+        assert.equal("Keep my best bandage and potions: on", _G.MailworthySettingsBest:GetText())
+        _G.MailworthySettingsBest:Click()
+        assert.equal("Keep my best bandage and potions: off", _G.MailworthySettingsBest:GetText())
+        local preview = previewed(ns)
+        assert.equal(BANK_ALT, preview[3530], "off: the bandage to the bank alt for the auction house, as before")
+        assert.equal(BOB, preview[858], "off: the binding takes every healing potion, as before")
+        assert.equal(BOB, preview[118])
+        assert.is_nil(preview[2455], "locked: it stays, keep or no keep")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true })
+        assert.equal(2, (mailed(3530)), "both stacks")
+        assert.equal(0, (mailed(2455)))
     end)
 
     it("two bindings on one material: lowest skill first, and a recipient that changes after the preview holds Send", function()
@@ -2350,6 +2503,29 @@ describe("critical path: mailing", function()
         _G.MailworthyMailSend:Click()
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })
+    end)
+
+    it("Return to sender and the best bandage: Return to sender wins, the stack goes back to who mailed it; the rest stays", function()
+        best()
+        taken()
+        WowStub.state.inbox = { { sender = MAIN, subject = "for you", daysLeft = 29.9,
+            items = { { itemID = 3530, name = "Wool Bandage", count = 20 } } } }
+        TakeInboxItem(1, 1)
+        ns.Fire("MAIL_SUCCESS", 3530)
+        WowStub.state.inbox = {}
+        WowStub.runTimers(2)
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assert.is_nil(previewed(ns)[3530], "off: the best bandage stays, both stacks")
+        _G.MailworthyMailReturn:Click()
+        local preview = previewed(ns)
+        assert.equal(MAIN, preview[3530], "on: what MAIN mailed goes back, shown like any return")
+        assert.equal(20, staying(3530).count, "the stack nobody mailed stays")
+        assertReturnsShown()
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })
+        assert.same({ 1, 20 }, { mailed(3530) }, "one stack went back, no more")
     end)
 
     it("Return to sender and a bank pin: Return to sender wins, the pinned item goes back to who mailed it", function()
@@ -3482,7 +3658,7 @@ describe("critical path: an older build's SavedVariables", function()
         _G.MailworthyMailButton:Click()
         local preview = previewed(ns)
         assert.equal(WARRIOR, preview[929], "the healing potion: this character's binding, as before")
-        assert.equal(WARRIOR, preview[858], "one with no auction price too")
+        assert.equal(WARRIOR, preview[3928], "one with no auction price too")
         assert.equal(BOB, preview[6149], "the mana potion: Bob, as before (a warrior takes none)")
         assert.is_nil(preview[1710], "locked: it stays")
         _G.MailworthyMailSend:Click()
