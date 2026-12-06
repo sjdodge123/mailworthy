@@ -257,39 +257,41 @@ function Mailer.Mismatch(planned, now)
         free[i] = { itemID = tonumber(stack.itemID), count = units(tonumber(stack.count) or 1),
             variant = Mailer.Variant(stack.link) }
     end
-    -- `exact`: a planned stack of the slot's own variant; otherwise one whose variant, or the slot's, isn't known.
-    local function take(slot, variant, exact)
+    -- A planned stack this slot can be: the same item ID and count, and `fits(plannedVariant)`.
+    local function take(slot, fits)
         for i, stack in ipairs(free) do
-            if stack.itemID == slot.itemID and stack.count == units(slot.count) then
-                local fits
-                if exact then
-                    fits = variant ~= nil and stack.variant == variant
-                else
-                    fits = variant == nil or stack.variant == nil
-                end
-                if fits then
-                    table.remove(free, i)
-                    return true
-                end
+            if stack.itemID == slot.itemID and stack.count == units(slot.count) and fits(stack.variant) then
+                table.remove(free, i)
+                return true
             end
         end
         return false
     end
-    local loose = {}
+    local function wrong(slot)
+        return string.format("%s x%d is attached and isn't one of this mail's stacks",
+            tostring(slot.name or Util.LinkName(slot.link) or ("item " .. slot.itemID)), units(slot.count))
+    end
+    -- Three passes, the pickiest slots first, so no slot takes the only stack another one can be
+    -- (Codex review, 2026-12-06): a slot with a link takes the planned stack of its own variant;
+    -- one left over takes a planned stack whose variant isn't known; then the slots without a link
+    -- take what is left.
+    local known, unknown = {}, {}
     for _, slot in ipairs(now) do
         if not slot.itemID or not slot.count then
             return string.format("Mailworthy can't read what is attached in slot %d", slot.slot or 0)
         end
         local variant = Mailer.Variant(slot.link)
-        if not take(slot, variant, true) then loose[#loose + 1] = { slot = slot, variant = variant } end
-    end
-    -- After the exact ones, so a slot without a link never takes the stack a slot with one needs.
-    for _, entry in ipairs(loose) do
-        local slot = entry.slot
-        if not take(slot, entry.variant, false) then
-            return string.format("%s x%d is attached and isn't one of this mail's stacks",
-                tostring(slot.name or Util.LinkName(slot.link) or ("item " .. slot.itemID)), units(slot.count))
+        if not variant then
+            unknown[#unknown + 1] = slot
+        elseif not take(slot, function(theirs) return theirs == variant end) then
+            known[#known + 1] = slot
         end
+    end
+    for _, slot in ipairs(known) do
+        if not take(slot, function(theirs) return theirs == nil end) then return wrong(slot) end
+    end
+    for _, slot in ipairs(unknown) do
+        if not take(slot, function() return true end) then return wrong(slot) end
     end
     return nil
 end

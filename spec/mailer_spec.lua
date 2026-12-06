@@ -311,6 +311,13 @@ describe("mailer", function()
                 "a slot without a link takes what the slots with one left")
             assert.equal("Claymore x1 is attached and isn't one of this mail's stacks",
                 ns.Mailer.Mismatch({ bear, eagle }, { slot(1, bear.link), slot(2, bear.link) }), "each planned stack once")
+            -- Codex review, 2026-12-06: a slot without a link took the only stack the Eagle could be.
+            local plain = { itemID = 15248, count = 1 }
+            assert.is_nil(ns.Mailer.Mismatch({ plain, bear }, { slot(1, nil), slot(2, eagle.link) }),
+                "the slot with a link first: the Eagle is the stack without one, the other slot the Bear")
+            assert.is_nil(ns.Mailer.Mismatch({ plain, bear }, { slot(1, eagle.link), slot(2, nil) }), "in either order")
+            assert.equal("Claymore x1 is attached and isn't one of this mail's stacks",
+                ns.Mailer.Mismatch({ bear, bear }, { slot(1, nil), slot(2, eagle.link) }), "no stack the Eagle can be")
         end)
     end)
 
