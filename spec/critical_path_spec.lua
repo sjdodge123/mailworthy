@@ -12,7 +12,8 @@
 -- change nothing mailed), without a bank alt or with it skipped for the visit, with
 -- Return to sender (on a main and on the bank alt itself), with a hunter's ammo (the type the equipped
 -- bow fires stays, pinned or mailed by someone else), with a friend's first mail (Mailworthy's note, once; never
--- to the bank alt), with this account's own auction history (an item that keeps expiring stays), and on SavedVariables an older build
+-- to the bank alt), with a stack something else attaches mid-run (nothing sent),
+-- with this account's own auction history (an item that keeps expiring stays), and on SavedVariables an older build
 -- left behind (an early alpha's, v0.30.0's guild template with a full mail log, and v0.52.0's one Potions
 -- binding for both kinds, split in two at login). CI runs this
 -- file on its own before the rest, and a tag can't publish unless it passes.
@@ -255,6 +256,43 @@ describe("critical path: mailing", function()
         assert.truthy(ns.Mailer.Status():find("^Sent %d+ mail"), ns.Mailer.Status())
         ns.Fire("BAG_UPDATE_DELAYED")
         assert.equal(0, #ns.MailWindow.Result().mail, "after sending, the window has nothing left to mail")
+        ns.Fire("MAIL_CLOSED")
+    end)
+
+    -- Operator, 2026-12-06 ("Yes, tighten it"): the tab must carry exactly the stacks the mail attached.
+    it("a stack something else attaches mid-run in place of one that didn't attach: nothing sent; Send again mails as previewed", function()
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.is_nil(preview[2775], "the locked Silver Ore is not on the list")
+        -- The first stack of the first mail never reaches the tab (the game takes the call, attaches nothing).
+        local use, calls = C_Container.UseContainerItem, 0
+        finally(function() C_Container.UseContainerItem = use end)
+        C_Container.UseContainerItem = function(...)
+            calls = calls + 1
+            if calls == 1 then return end
+            return use(...)
+        end
+        _G.MailworthyMailSend:Click()
+        local planned = #WowStub.state.attached + 1
+        -- Another addon's button (Alts Forever's Pack), through the cursor: a stack Mailworthy keeps.
+        C_Container.PickupContainerItem(0, 4)
+        ClickSendMailItemButton(planned)
+        assert.equal(planned, #WowStub.state.attached, "as many stacks as the mail attached")
+        WowStub.runTimers()
+        assert.equal(0, #WowStub.state.sent, "nothing was sent")
+        assert.equal(0, #WowStub.state.attached, "the attachments are given back")
+        assert.is_false(ns.Mailer.Busy())
+        assert.truthy(ns.Mailer.Status():find("Silver Ore x5 is attached and isn't one of this mail's stacks; nothing sent",
+            1, true), ns.Mailer.Status())
+        assert.truthy(WowStub.state.bags[0][4], "the locked Silver Ore is still in the bags")
+        C_Container.UseContainerItem = use
+        ns.Fire("BAG_UPDATE_DELAYED")
+        assert.same(preview, previewed(ns), "the list is what it was")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
         ns.Fire("MAIL_CLOSED")
     end)
 

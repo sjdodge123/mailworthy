@@ -128,6 +128,111 @@ describe("mailer", function()
         assert.is_false(ns.Mailer.Busy())
     end)
 
+    -- Operator, 2026-12-06 ("Yes, tighten it"): right before SendMail the tab must carry exactly the stacks
+    -- this mail attached, item and count; before, only their number was compared.
+    describe("what is attached is what the mail attached", function()
+        local useItem, hasItem
+
+        before_each(function() useItem, hasItem = C_Container.UseContainerItem, _G.HasSendMailItem end)
+        after_each(function() C_Container.UseContainerItem, _G.HasSendMailItem = useItem, hasItem end)
+
+        -- The game takes the call and attaches nothing (no error): this stack never reaches the tab.
+        local function neverAttaches(bag, slot)
+            C_Container.UseContainerItem = function(b, s, ...)
+                if b == bag and s == slot then return end
+                return useItem(b, s, ...)
+            end
+        end
+
+        -- As another addon's button does it (Alts Forever's Pack): through the cursor, into a free slot.
+        local function attachByHand(bag, slot, item)
+            WowStub.setBag(bag, slot, item)
+            C_Container.PickupContainerItem(bag, slot)
+            ClickSendMailItemButton(#WowStub.state.attached + 1)
+        end
+
+        local function assertNothingSent(words)
+            assert.equal(0, #WowStub.state.sent, "nothing sent")
+            assert.equal(0, #WowStub.state.attached, "the attachments are given back")
+            assert.is_false(ns.Mailer.Busy())
+            assert.truthy(ns.Mailer.Status():find(words, 1, true), ns.Mailer.Status())
+            assert.truthy(ns.Mailer.Status():find("nothing sent", 1, true), ns.Mailer.Status())
+        end
+
+        it("another item in place of a stack that didn't attach: nothing sent", function()
+            fillBags(3)
+            local plan = items()
+            neverAttaches(0, 2)
+            assert.is_true(ns.Mailer.Start(plan, ns.Config.BankAlt()))
+            attachByHand(1, 1, WowStub.item(9999, "Strange Ore", { count = 5, sell = 5 }))
+            assert.equal(3, #WowStub.state.attached, "the same number of stacks as the mail attached")
+            WowStub.runTimers()
+            assertNothingSent("mail 1: Strange Ore x5 is attached and isn't one of this mail's stacks")
+        end)
+
+        it("another stack of a previewed item, with a different count: nothing sent", function()
+            fillBags(3)
+            local plan = items()
+            neverAttaches(0, 2)
+            ns.Mailer.Start(plan, ns.Config.BankAlt())
+            attachByHand(1, 1, WowStub.item(3002, "Ore 2", { count = 3, sell = 5 }))
+            WowStub.runTimers()
+            assertNothingSent("mail 1: Ore 2 x3 is attached and isn't one of this mail's stacks")
+        end)
+
+        it("a stack attached on top of the mail's own: nothing sent", function()
+            fillBags(3)
+            ns.Mailer.Start(items(), ns.Config.BankAlt())
+            attachByHand(1, 1, WowStub.item(9999, "Strange Ore", { count = 5, sell = 5 }))
+            WowStub.runTimers()
+            assertNothingSent("mail 1: 4 attached, expected 3")
+        end)
+
+        it("a slot the game doesn't describe: nothing goes on what can't be checked", function()
+            fillBags(3)
+            ns.Mailer.Start(items(), ns.Config.BankAlt())
+            WowStub.state.sendUnread = { [2] = true }
+            WowStub.runTimers()
+            assertNothingSent("mail 1: Mailworthy can't read what is attached in slot 2")
+        end)
+
+        it("names the game hasn't loaded yet don't hold a mail, with HasSendMailItem or without it", function()
+            for _, has in ipairs({ true, false }) do
+                ns = loadAddon()
+                ns.Fire("PLAYER_LOGIN")
+                ns.Config.SetBankAlt("Roknua Themicrulah")
+                MailFrame:Show()
+                SendMailFrame:Show()
+                if not has then _G.HasSendMailItem = nil end
+                fillBags(3)
+                WowStub.state.sendNames = false
+                assert.is_true(ns.Mailer.Start(items(), ns.Config.BankAlt()))
+                WowStub.runTimers()
+                assert.equal(1, #WowStub.state.sent, has and "with HasSendMailItem" or "without HasSendMailItem")
+                assert.equal(3, WowStub.state.sent[1].count)
+                _G.HasSendMailItem = hasItem
+            end
+        end)
+
+        it("Mismatch (pure): each planned stack once, an item that doesn't stack is one of it", function()
+            local planned = { { itemID = 3001, count = 5 }, { itemID = 3001, count = 5 }, { itemID = 2901, count = 1 } }
+            local function now(...)
+                local list = {}
+                for i, pair in ipairs({ ... }) do list[i] = { slot = i, itemID = pair[1], count = pair[2], name = pair[3] } end
+                return list
+            end
+            assert.is_nil(ns.Mailer.Mismatch(planned, now({ 2901, 0 }, { 3001, 5 }, { 3001, 5 })), "any order; 0 reads as one")
+            assert.equal("Ore 1 x5 is attached and isn't one of this mail's stacks",
+                ns.Mailer.Mismatch({ planned[1], planned[3], { itemID = 3002, count = 5 } },
+                    now({ 3001, 5, "Ore 1" }, { 3001, 5, "Ore 1" }, { 2901, 1 })), "a planned stack counts once")
+            assert.equal("item 3001 x4 is attached and isn't one of this mail's stacks",
+                ns.Mailer.Mismatch(planned, now({ 3001, 5 }, { 3001, 4 }, { 2901, 1 })), "no name: the item ID")
+            assert.equal("Mailworthy can't read what is attached in slot 2",
+                ns.Mailer.Mismatch(planned, now({ 3001, 5 }, { 3001, nil }, { 2901, 1 })), "no count")
+            assert.equal("2 attached, expected 3", ns.Mailer.Mismatch(planned, now({ 3001, 5 }, { 3001, 5 })))
+        end)
+    end)
+
     it("won't start without a bank alt, on the bank alt, off the Send Mail tab, in combat or with nothing to mail", function()
         fillBags(2)
         local list = items()

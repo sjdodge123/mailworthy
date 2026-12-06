@@ -104,7 +104,12 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   character still makes the potion this character's (no pick moves it). Each character has its switch
   (Settings, "Keep my best bandage and potions": on, and off on the bank alt until it is set there, pick
   "Settings toggle"; `/mw feature keepBest`); off, a bandage or a potion follows the rules it had.
-- Re-check each slot right before attaching it; skip anything that changed.
+- Re-check each slot right before attaching it; skip anything that changed. Right before each mail goes,
+  the Send Mail tab must carry exactly the stacks that mail attached, same items and same counts, nothing
+  else (`Mailer.Mismatch`; operator, 2026-12-06: "Yes, tighten it"; before, only their number was compared,
+  so a stack another addon's button or a click attached in place of one that didn't would have gone
+  unpreviewed): otherwise the attachments are given back and nothing more is sent. A slot the game gives no
+  item or count for can't be checked: nothing goes on it.
 - **Deposit all** at the bank (`BankDock.lua`; operator, 2026-11-29: "a deposit all BH items button") is not
   mail, but its call is the one that uses an item (eats the food, equips the gear) when no bank is open.
   It moves only what the dock lists (the bag items tagged BH; never a Mailworthy-locked item: "a locked
@@ -309,7 +314,7 @@ potions (every stack of the best one stays, the lower ones and one it can't use 
 whose player gets the lower ones; the row's switch sends one, by mouse and by controller; a lock still wins;
 switched off in Settings, as before; Return to sender still wins), with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
-left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
+left alone, locked), with paying back in kind (This visit to a player owed), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a stack something else attaches mid-run in place of one that didn't attach (nothing sent; Send again mails as previewed), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
 leaves it for the next), with a hunter's
 ammo, with a guild
 template (on and off), with Return to sender (on a main and on the bank alt), with the 5s

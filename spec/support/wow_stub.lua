@@ -579,10 +579,16 @@ _G.ClearCursor = function() s().cursor = nil end
 _G.ClickSendMailItemButton = function()
     if s().cursor then attachItem(s().cursor); s().cursor = nil end
 end
+-- name, itemID, texture, stackCount, quality (Forever's MailFrame.lua, SendMailFrame_Update). state.sendNames
+-- = false: the game hasn't loaded the items' names (nil name, the rest as usual); state.sendUnread[i]: slot
+-- i gives nothing but its being used (HasSendMailItem).
 _G.GetSendMailItem = function(i)
     local item = s().attached[i]
-    if item then return item.hyperlink:match("%[(.-)%]") or "name", item.itemID, 0, item.stackCount, item.quality end
+    if not item or (s().sendUnread or {})[i] then return end
+    local name = s().sendNames ~= false and (item.hyperlink:match("%[(.-)%]") or "name") or nil
+    return name, item.itemID, 0, item.stackCount, item.quality
 end
+_G.HasSendMailItem = function(i) return s().attached[i] ~= nil end
 -- What the player has (copper): 10g unless a spec sets WowStub.state.gold (nil: unreadable, nothing goes).
 _G.GetMoney = function() return s().gold end
 _G.SOUNDKIT = { IG_MAINMENU_OPTION_CHECKBOX_ON = 856 }

@@ -93,7 +93,7 @@ end
 Gamepad.API = {
     "Menu.ModifyMenu", "SmartNavigation", "InputIconTextureSetUtility", "CreateAtlasMarkup",
     "C_GamePad.GetDeviceMappedState", "C_InputInterfaceStyle.GetCurrentStyle", "ItemLocation", "C_Mail.IsCommandPending",
-    "C_Container.UseContainerItem", "ClearSendMail", "GetInboxInvoiceInfo", "GetProfessionInfo",
+    "C_Container.UseContainerItem", "ClearSendMail", "HasSendMailItem", "GetInboxInvoiceInfo", "GetProfessionInfo",
     "C_AuctionHouse.CalculateItemDeposit", "C_AuctionHouse.CalculateCommodityDeposit",
 }
 
