@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alt bindings at login prototype</title>
+<!-- Prototype (2026-12-06), operator: "automatic bindings for alt professions. For every alt i have when i log
+     in, i want to suggest mailworthy bindings next login. so that my mail can automatically go to the right alt
+     based on their profession". Static sheet: what exists today, the window at login, an example account, the
+     picks.
+     Picked (operator, 2026-12-06): 1A, 2A, 3A, 4A (all eight, not the recommended 4B), 5A, 6A. Built the same day
+     (Routes.AltCrafters, Suggest.lua, SuggestUI.lua). As built: the close button reads "Not now" while a row is
+     open and "Done" after; a declined row stays, lit, until the window closes (a second press takes it back);
+     Bind all shows from two rows up. -->
+<style>
+  :root { --gold: #ffd100; --text: #f2e8d0; --dim: #b9ad92; --edge: #8a6a2a; --edge-hi: #e0b44c; --panel: #15110c;
+    --row: #221b12; --row-alt: #1c160f; --mint: #33ff99; --note: #9ec7ff; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 "Trebuchet MS", "Segoe UI", Arial, sans-serif; color: var(--text); background: #10140f;
+    background-image: radial-gradient(ellipse at 30% 20%, #3a4a3a 0%, #1d241c 45%, #0d110d 100%); background-attachment: fixed; }
+  .page { padding: 18px 24px 40px; max-width: 1180px; }
+  h1 { margin: 0 0 4px; font: bold 20px Georgia, serif; color: var(--gold); }
+  h2 { margin: 22px 0 6px; font: bold 16px Georgia, serif; color: var(--gold); }
+  p { margin: 0 0 10px; max-width: 900px; } .dim { color: var(--dim); }
+  .cols { display: grid; grid-template-columns: 560px 1fr; gap: 28px; align-items: start; }
+  @media (max-width: 1050px) { .cols { grid-template-columns: 1fr; } }
+  .frame { background: var(--panel); border: 3px solid var(--edge); border-radius: 10px; max-width: 100%;
+    box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--edge-hi), 0 12px 30px rgba(0,0,0,.6); }
+  .title { height: 34px; display: flex; align-items: center; justify-content: center; position: relative;
+    font: bold 15px Georgia, serif; color: var(--gold); background: linear-gradient(#3b2d18, #241a0d);
+    border-bottom: 2px solid var(--edge); border-radius: 7px 7px 0 0; }
+  .title .x { position: absolute; right: 8px; font: bold 12px Arial, sans-serif; color: var(--dim); letter-spacing: 6px; }
+  .content { padding: 10px 14px 14px; }
+  .line { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+  .line .who { flex: 1; min-width: 0; } .line .who b { color: var(--gold); }
+  .btn { display: inline-block; padding: 3px 10px; font: bold 12px "Trebuchet MS", Arial, sans-serif; white-space: nowrap;
+    color: var(--gold); background: linear-gradient(#9b1c1c, #5c0d0d); border: 1px solid var(--edge-hi); border-radius: 4px; }
+  .btn.on { background: linear-gradient(#3f7a2c, #244a18); }
+  .foot { display: flex; gap: 6px; margin-top: 10px; align-items: center; } .foot .gap { flex: 1; }
+  .tag { color: var(--mint); font-size: 11px; font-weight: bold; }
+  .chat { font: 13px/1.5 "Trebuchet MS", Arial, sans-serif; background: rgba(0,0,0,.45); border-radius: 6px;
+    padding: 8px 12px; max-width: 900px; margin: 6px 0 12px; } .chat b { color: #66ccff; }
+  table { border-collapse: collapse; width: 100%; max-width: 1000px; margin: 6px 0 10px; }
+  th { text-align: left; color: var(--gold); font: bold 12px Georgia, serif; padding: 4px 8px; border-bottom: 1px solid var(--edge); }
+  td { padding: 5px 8px; vertical-align: top; }
+  tr:nth-child(odd) td { background: var(--row); } tr:nth-child(even) td { background: var(--row-alt); }
+  .q { border-left: 3px solid var(--gold); padding: 8px 12px; background: rgba(0,0,0,.28); margin: 12px 0; max-width: 1000px; }
+  .q h3 { margin: 0 0 6px; font: bold 14px Georgia, serif; color: var(--gold); }
+  .q div { margin: 5px 0; } .q b.rec { color: var(--mint); }
+  .rests { color: var(--note); font-size: 12px; }
+  code { color: var(--note); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Bindings for your alts' professions, suggested at login</h1>
+  <p class="dim">Operator, 2026-12-06: "For every alt i have when i log in, i want to suggest mailworthy bindings next
+    login. so that my mail can automatically go to the right alt based on their profession".</p>
+
+  <h2>What Mailworthy does today</h2>
+  <p>Every character that logs in is saved with its professions and skill (<code>Characters.Record</code>). A binding
+    to one of them is suggested in two places only: at the mailbox, and only while the bags hold something that
+    profession takes (This visit / Bind / Not for), and in Quick setup's step 3 (the first three alts with a crafting
+    profession). Nothing is said at login: an alt that picks up Tailoring isn't mentioned until you stand at a mailbox
+    with cloth on another character.</p>
+
+  <h2>The window at login (pick 1A)</h2>
+  <div class="cols">
+    <div class="frame">
+      <div class="title">Suggested bindings<span class="x">- X</span></div>
+      <div class="content">
+        <div class="dim" style="margin-bottom:6px">Your other characters here could take your materials. A binding mails
+          a profession's materials to them from all your characters, instead of the bank alt.</div>
+        <div class="line"><span class="who"><b>Sadie Ember</b> &nbsp;Enchanting <span class="dim">(skill 140)</span> <span class="tag">new</span></span>
+          <span class="btn">Bind</span><span class="btn">Not for Sadie</span></div>
+        <div class="line"><span class="who"><b>Sadie Ember</b> &nbsp;Tailoring <span class="dim">(skill 150)</span> <span class="tag">new</span></span>
+          <span class="btn on">Bound</span><span class="btn">Not for Sadie</span></div>
+        <div class="line"><span class="who"><b>Brann Holt</b> &nbsp;Blacksmithing <span class="dim">(skill 95)</span></span>
+          <span class="btn">Bind</span><span class="btn">Not for Brann</span></div>
+        <div class="line"><span class="who"><b>Brann Holt</b> &nbsp;Engineering <span class="dim">(skill 60)</span></span>
+          <span class="btn">Bind</span><span class="btn">Not for Brann</span></div>
+        <div class="line"><span class="who"><b>Wren Tallow</b> &nbsp;Cooking <span class="dim">(skill 30)</span></span>
+          <span class="btn">Bind</span><span class="btn">Not for Wren</span></div>
+        <div class="foot"><span class="btn">Bind all (4)</span><span class="gap"></span>
+          <span class="btn">Mail routing...</span><span class="btn">Not now</span></div>
+      </div>
+    </div>
+    <div>
+      <p><b>Bind</b> saves an ordinary binding for all your characters, the one Quick setup's Bind and the mailbox's Bind
+        make today: default cap (10s each), an Enchanting one with its Gear switch on. It turns to a lit <b>Bound</b>;
+        pressing that takes it back (only one made in this window). <b>Not for Sadie</b> never suggests that character
+        for that profession again (the store the mailbox's button already uses). <b>Bind all</b> does every row
+        still open, the higher skill when two alts share a profession.</p>
+      <p>On the alt itself the binding names that character, so its materials stay there. Nothing is mailed by any of
+        this: at the mailbox the rows read "to Sadie" with a "To:" line before Send, as for any binding.</p>
+      <p>With it, one chat line:</p>
+      <div class="chat"><b>Mailworthy:</b> Sadie Ember (Enchanting, Tailoring), Brann Holt (Blacksmithing, Engineering)
+        and Wren Tallow (Cooking) could take your materials. Bind them in the Suggested bindings window, or later
+        under Mail routing.</div>
+      <p class="dim">A <code>Widgets.ListWindow</code> like the others: folds, pages past five rows, D-pad and Cross with a
+        controller. Off with Settings &gt; Suggestions: off, or <code>/mw feature altBindings off</code>.</p>
+    </div>
+  </div>
+
+  <h2>An example account</h2>
+  <p class="dim">Made up, to show who is suggested when Tom Reed logs in. Vela Marsh is the bank alt.</p>
+  <table>
+    <tr><th>Character</th><th>Professions saved at its last login</th><th>Suggested on Tom's login</th><th>Why not the rest</th></tr>
+    <tr><td>Tom Reed (you)</td><td>Mining, Skinning, First Aid 75</td><td>-</td><td>Never this character.</td></tr>
+    <tr><td>Sadie Ember</td><td>Enchanting 140, Tailoring 150, First Aid 120</td><td>Enchanting, Tailoring</td>
+      <td>First Aid: Tom has it himself (me first); and pick 4.</td></tr>
+    <tr><td>Brann Holt</td><td>Blacksmithing 95, Engineering 60</td><td>Blacksmithing, Engineering</td>
+      <td>Both take metal and stone; both go to Brann.</td></tr>
+    <tr><td>Wren Tallow</td><td>Tailoring 40, Herbalism, Cooking 30</td><td>Cooking; Tailoring listed after Sadie's</td>
+      <td>Herbalism gathers: no binding. Tailoring drops off once Sadie's is bound.</td></tr>
+    <tr><td>Vela Marsh (bank alt)</td><td>Alchemy 210, Cooking 80</td><td>-</td>
+      <td>The bank alt is never suggested (as at the mailbox today): pick 4C adds it.</td></tr>
+  </table>
+
+  <h2>What stays as it is</h2>
+  <p>Only characters on this realm and faction (mail can't cross either). Never the character you are on, never a
+    profession it has itself, never a profession a binding of yours already names, never a pair you said "Not for" to.
+    No mailing rule changes under the A picks: a binding is still made by a press and shown before Send.</p>
+
+  <h2>Picks</h2>
+  <p><b style="color:var(--mint)">Picked 2026-12-06: 1A, 2A, 3A, 4A, 5A, 6A</b> (built the same day). 4A is all eight
+    professions, First Aid included, where the sheet recommended 4B. As built: the close button reads "Not now" while
+    a row is open and "Done" after; a declined row stays, lit, until the window closes, so a wrong press can be
+    taken back; Bind all shows from two open rows up.</p>
+
+  <div class="q">
+    <h3>1. Where the suggestion shows at login</h3>
+    <div><b class="rec">A (recommended).</b> The window above opens by itself a few seconds after login (after combat,
+      when you log in fighting), with the chat line. Also reachable later: a "Suggested (N)..." button in Mail
+      routing, and Quick setup's step 3 lists the same rows.</div>
+    <div><b>B.</b> The chat line only. The window never opens by itself: Mail routing's "Suggested (N)..." button and
+      Quick setup's step 3.</div>
+    <div><b>C.</b> Nothing at login. At the next mailbox the Suggested block lists them, with nothing in the bags for
+      them too.</div>
+    <div class="rests">Rests on: judgement. A is what the request says; a window at login is the one thing Mailworthy
+      doesn't do today (its windows open at a mailbox, a merchant, the bank, or on a press).</div>
+  </div>
+
+  <div class="q">
+    <h3>2. With the controller UI on (only with 1A)</h3>
+    <div><b class="rec">A (recommended).</b> The window doesn't open at login: the chat line says it, and the window
+      opens with the Mailworthy window at the next mailbox visit, where our windows hold the controller already.
+      Settings &gt; Mail routing... &gt; Suggested (N)... opens it any time.</div>
+    <div><b>B.</b> As with the mouse: it opens at login.</div>
+    <div class="rests">Rests on: read in the source. While one of our free-standing windows is open, out of combat,
+      <code>PadKey</code> takes the D-pad, Cross, Circle and R3 for it (set "settings"); a window opening by itself at
+      login would hold those keys until Circle closes it, in the open world.</div>
+  </div>
+
+  <div class="q">
+    <h3>3. Suggested, or bound automatically</h3>
+    <div><b class="rec">A (recommended).</b> Suggested: nothing is bound without a press (Bind on a row, or Bind all).</div>
+    <div><b>B.</b> Automatic: at login the bindings are made with no press; the chat line and the window say what was
+      bound, each row with Remove. A new Safety rule (today every binding is made by the player), though each
+      recipient is still shown in the preview before Send.</div>
+    <div class="rests">Rests on: judgement. With B a character that trains First Aid or drops a profession changes
+      where every other character's materials go, with no press.</div>
+  </div>
+
+  <div class="q">
+    <h3>4. Which professions are suggested at login</h3>
+    <div><b>A.</b> All eight a binding can name: Alchemy, Blacksmithing, Cooking, Enchanting, Engineering, First Aid,
+      Leatherworking, Tailoring (what the mailbox suggests today).</div>
+    <div><b class="rec">B (recommended).</b> Those without First Aid: most characters train it, so it would add a row
+      per alt, and a First Aid binding takes cloth from your tailor's (of two bindings that take an item, the lower
+      skill wins). It can still be bound in Mail routing and is still suggested at the mailbox.</div>
+    <div><b>C.</b> As B, and the bank alt's professions too (today the bank alt is never suggested: what is worth
+      selling goes to it anyway, and a binding would also mail it the cheap materials).</div>
+    <div class="rests">Rests on: read in the source (<code>Routes.Before</code>: lowest skill first;
+      <code>Routes.Suggestions</code> leaves the bank alt out). That most characters have First Aid is judgement.</div>
+  </div>
+
+  <div class="q">
+    <h3>5. How often</h3>
+    <div><b class="rec">A (recommended).</b> Once per alt and profession: it shows at a login only when there is a pair
+      it hasn't shown before (a new alt, or an alt that learned a profession). Not now closes it; the rows it left
+      stay under Mail routing's Suggested (N)... and never open the window again.</div>
+    <div><b>B.</b> At every login while a row is unanswered (Bind or Not for answers one).</div>
+    <div class="rests">Rests on: judgement.</div>
+  </div>
+
+  <div class="q">
+    <h3>6. Its name</h3>
+    <div><b class="rec">A (recommended).</b> "Suggested bindings": the name the mailbox block ("Suggested") and Settings
+      ("Suggestions: on / off") already use; the same setting turns it off.</div>
+    <div><b>B.</b> "Your crafters".</div>
+  </div>
+</div>
+</body>
+</html>

@@ -604,6 +604,53 @@ describe("D-pad reach in every view", function()
         assertNavigable("locked items, opened from Settings", 7)
     end)
 
+    -- The Suggested bindings window (SuggestUI.lua; operator, 2026-12-06): it opens by itself at login, so its
+    -- every state is walked: nothing to suggest, open / bound / declined rows, a second page, and Mail
+    -- routing's list with the Suggested (N)... button that opens it.
+    it("suggested bindings: none, open, bound and declined rows, several pages, opened from Mail routing", function()
+        local function alt(name, professions)
+            local list = {}
+            for _, p in ipairs(professions) do list[#list + 1] = { name = p[2], skillLine = p[1], rank = p[3] } end
+            MailworthyDB.characters[ns.Characters.Key(name, "Classic Beta PvP", "Alliance")] = { name = name,
+                realm = "Classic Beta PvP", faction = "Alliance", class = "MAGE", level = 30, professions = list }
+        end
+        ns.SuggestUI.Show()
+        tick()
+        assert.is_false(_G.MailworthySuggestBind1:IsVisible())
+        assertNavigable("suggested bindings, none", 2)
+        alt("Sadie Ember", { { 333, "Enchanting", 140 }, { 197, "Tailoring", 150 } })
+        alt("Brann Holt", { { 164, "Blacksmithing", 95 } })
+        ns.SuggestUI.Refresh()
+        assert.is_true(_G.MailworthySuggestNot3:IsVisible())
+        assert.is_true(_G.MailworthySuggestAll:IsVisible(), "Bind all")
+        assertNavigable("suggested bindings, three open rows", 9)
+        _G.MailworthySuggestBind1:Click()
+        _G.MailworthySuggestNot2:Click()
+        assert.is_false(_G.MailworthySuggestNot1:IsVisible(), "bound: Bound alone")
+        assert.is_false(_G.MailworthySuggestBind2:IsVisible(), "declined: Not for alone")
+        assertNavigable("suggested bindings, a bound and a declined row", 6)
+        for i, name in ipairs({ "Anna Bolt", "Cora Fenn", "Dina Vale", "Edda Moss" }) do
+            alt(name, { { ({ 165, 202, 129, 171 })[i], ({ "Leatherworking", "Engineering", "First Aid", "Alchemy" })[i], 10 * i } })
+        end
+        ns.SuggestUI.Refresh()
+        assert.is_true(_G.MailworthySuggestPage:IsVisible(), "the pager")
+        assert.is_true(_G.MailworthySuggestPageBack:IsVisible(), "and its way back")
+        assertNavigable("suggested bindings, several pages", 12)
+        _G.MailworthySuggestPage:Click()
+        assertNavigable("suggested bindings, the last page", 8)
+        ns.SuggestUI.Frame():Hide()
+        ns.RoutesUI.Show()
+        tick()
+        assert.is_true(_G.MailworthyFriendsSuggested:IsVisible(), "beside Add a binding...")
+        assertNavigable("mail routing, the list with Suggested (N)...", 6)
+        _G.MailworthyFriendsSuggested:Click()
+        tick()
+        assert.equal(ns.SuggestUI.Frame(), ns.Nav.Root())
+        assertNavigable("suggested bindings, opened from Mail routing", 10)
+        ns.SuggestUI.Frame():Hide()
+        ns.RoutesUI.Frame():Hide()
+    end)
+
     it("pinned items: empty, a few, and several pages", function()
         ns.PinsUI.Show()
         tick()

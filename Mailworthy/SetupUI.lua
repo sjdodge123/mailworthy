@@ -272,20 +272,13 @@ end
 -- Step 3: friends and the guild --------------------------------------------------------------------
 
 --- The bindings setup would suggest: this account's other characters here with a crafting profession, a
---- line each (the first UI.SUGGESTIONS): { name, profession, professionName, key, bound }.
+--- line each (the first UI.SUGGESTIONS): { name, profession, professionName, key, bound }. The rows of the
+--- Suggested bindings window (Routes.AltCrafters; operator, 2026-12-06, pick 1A: "Quick setup's step 3 lists
+--- the same rows"): never the bank alt, a profession this character has itself, one another binding of the
+--- player's names, or a pair they said "Not for" to. Whatever Settings > Suggestions says: a press opened this.
 function UI.Suggestions()
-    local list = {}
-    local ok, candidates = pcall(ns.Routes.Candidates)
-    if not ok then return list end
-    for _, c in ipairs(candidates) do
-        if c.sources.alt then
-            for _, p in ipairs(ns.Routes.Suggested(c)) do
-                local key = ns.Routes.Key(p.id, c.name)
-                list[#list + 1] = { name = c.name, profession = p.id, professionName = p.name, key = key,
-                    bound = ns.Routes.Get(key) ~= nil }
-            end
-        end
-    end
+    local ok, list = pcall(ns.Routes.AltCrafters, ns.Config.BankAlt())
+    if not ok or type(list) ~= "table" then return {} end
     for i = #list, UI.SUGGESTIONS + 1, -1 do list[i] = nil end
     return list
 end

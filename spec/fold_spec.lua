@@ -66,7 +66,8 @@ describe("folding windows", function()
                     assert.is_false(bar(frame):IsShown(), name .. ": no bar until it is folded")
                 end
             end
-            assert.equal(11, seen, "the mail window, two docks, Settings, Mail routing, Setup, ledger, locks, pins, summary, report")
+            assert.equal(12, seen, "the mail window, two docks, Settings, Mail routing, Setup, Suggested bindings, ledger, "
+                .. "locks, pins, summary, report")
             ns.SettingsUI.Show()
             for _, c in ipairs(ns.Nav.Candidates()) do
                 assert.are_not.equal(_G.MailworthySettingsFrameFold, c.button, "pick 4A: the '-' is the mouse's")
