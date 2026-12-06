@@ -36,6 +36,7 @@ UI.MAX_PROFESSIONS = 5 -- two primary professions, Cooking, First Aid, a class's
 UI.TABS = { "mailing", "more" }
 local WIDTH, ROW, VERSION_ROW, TOP = 420, 26, 20, -74
 local LEFT, RIGHT, HALF = 24, 214, 182 -- the two columns of half-width buttons
+local FULL = 372 -- a button across both
 local THIRD = 120 -- the tabs' row: Mailing, Bags and more, Mail routing...
 
 local win, frame, views, nameBox, nameHint, current, emptyHint, pricesLine, versionLine, changeButton
@@ -43,7 +44,7 @@ local choiceRows = {}
 local sendButtons = {} -- verdict tag ("ah", "de", "b", "v") -> its Send switch
 local amountLabel, pctLabel, disenchantButton, minimapButton, tagsButton, glowButton, hereButton
 local professionRows, professionNone = {}, nil -- a row per profession: { label, buttons = { here, alt, off } }
-local gatherButton, locksButton, pinButton, tooltipButton, pinWarningButton, pinnedButton, suggestButton, needsButton
+local gatherButton, bestButton, locksButton, pinButton, tooltipButton, pinWarningButton, pinnedButton, suggestButton, needsButton
 local summaryButton, reportButton, routingButton, setupButton
 local tabButtons = {}
 local durationButtons = {}
@@ -288,7 +289,14 @@ local function createMailing()
             .. "is mailed to be sold, not kept for its crafting professions.", ns.Config.Get("sellGathered") and "on" or "off",
             #gathering > 0 and table.concat(gathering, ", ") or "no gathering profession here")
     end)
-    row("mailing", ROW + 4, { { disenchantButton, LEFT, 0 }, { gatherButton, RIGHT, 0 } })
+    row("mailing", ROW, { { disenchantButton, LEFT, 0 }, { gatherButton, RIGHT, 0 } })
+    -- Keep my best bandage and potions (BestKeep.lua; operator, 2026-12-06, pick "Settings toggle"): this
+    -- character's own, a row to itself (its label is long: never cut).
+    bestButton = toggle("mailing", FULL, "Best", function()
+        ns.Config.Set("keepBest", not ns.Config.Get("keepBest"))
+        if ns.BankAlt then ns.BankAlt.Redraw() end
+    end, function() return UI.BestTip(ns.Config.Get("keepBest"), ns.Config.IsBankAltHere()) end)
+    row("mailing", ROW + 4, { { bestButton, LEFT, 0 } })
     -- What Send takes of the bank alt's share, by verdict (Bags.ApplySendSwitches): one switch per tag.
     local send = views.Add("mailing", W.Label(frame, "GameFontHighlight"))
     send:SetText("Send by tag")
@@ -403,7 +411,7 @@ local function createPicker()
         end, "MailworthySettingsForget" .. i)
         choiceRows[i] = r
     end
-    hereButton = views.Add("pick", W.Button(frame, "", 372, function() UI.ToggleHere() end, "MailworthySettingsHere"))
+    hereButton = views.Add("pick", W.Button(frame, "", FULL, function() UI.ToggleHere() end, "MailworthySettingsHere"))
     typedLabel = views.Add("pick", W.Label(frame, "GameFontHighlightSmall"))
     typedLabel:SetText("Or type a name:")
     nameBox = views.Add("pick", CreateFrame("EditBox", "MailworthySettingsName", frame, "InputBoxTemplate"))
@@ -601,6 +609,8 @@ local function fillMain(bankAlt, here, choices)
     fillProfessions() -- per character: kept here (BH), mailed to the bank alt (BA), or valued like the rest
     gatherButton:SetText("Sell what I gather: " .. (v.sellGathered and "on" or "off"))
     W.SetToggled(gatherButton, v.sellGathered == true)
+    bestButton:SetText(UI.BestText(v.keepBest))
+    W.SetToggled(bestButton, v.keepBest == true)
     for tag, b in pairs(sendButtons) do
         local on = v[ns.Valuation.SEND[tag]] == true
         b:SetText(ns.Valuation.SEND_TAG[tag] .. ": " .. (on and "on" or "off")) -- the bag tag's own letters
@@ -634,6 +644,19 @@ local function fillMain(bankAlt, here, choices)
     versionLine:SetText(ns.Version.Text() or "")
     for t, b in pairs(tabButtons) do W.SetToggled(b, tab == t) end
     return marked
+end
+
+--- Pure: the Keep my best bandage and potions button (BestKeep.lua).
+function UI.BestText(on)
+    return "Keep my best bandage and potions: " .. (on and "on" or "off")
+end
+
+--- Pure: its explanation. `bankAlt`: this character is the bank alt, where it starts off.
+function UI.BestTip(on, bankAlt)
+    return UI.BestText(on) .. ". On: the best bandage, healing potion and mana potion in this character's bags "
+        .. "that it can use (its First Aid skill, its level; no mana potion for a warrior or a rogue) stay, every "
+        .. "stack; the lower ones are valued like any item. A row's switch, a pin and Return to sender still move "
+        .. "one." .. (bankAlt and " It starts off on your bank alt, which holds them to sell." or "")
 end
 
 --- Pure: the Item tooltips button, for Config.Tooltips' `size` (U8: short; UI.TooltipsTip says more).

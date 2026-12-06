@@ -222,6 +222,43 @@ describe("settings window", function()
         assert.truthy(tip("Gather"):find("Sell what I gather: on (Mining)", 1, true))
     end)
 
+    -- operator, 2026-12-06 (pick "Settings toggle"): Keep my best bandage and potions, each character's own.
+    it("Keep my best bandage and potions: a lit toggle on a row of its own, saved for this character", function()
+        ns.Config.SetBankAlt("Roknua Themicrulah")
+        ns.SettingsUI.Refresh()
+        local best = _G.MailworthySettingsBest
+        local tip = function(name) return ns.Widgets.TipText(_G["MailworthySettings" .. name]) end
+        assert.is_true(best:IsVisible())
+        assert.equal("Keep my best bandage and potions: on", best:GetText())
+        assert.is_true(ns.Widgets.IsToggled(best), "on: lit")
+        assert.truthy(tip("Best"):find("the best bandage, healing potion and mana potion", 1, true))
+        assert.is_nil(tip("Best"):find("bank alt", 1, true))
+        best:Click()
+        assert.is_false(ns.Config.Get("keepBest"))
+        assert.is_false(MailworthyCharDB.settings.keepBest)
+        assert.equal("Keep my best bandage and potions: off", best:GetText())
+        assert.is_false(ns.Widgets.IsToggled(best))
+        best:Click()
+        assert.is_true(ns.Config.Get("keepBest"))
+        -- under the Disenchant / Gather row, above Send by tag, overlapping neither
+        WowStub.state.layout = true -- sizes and positions, as the D-pad specs read them
+        ns.SettingsUI.Refresh()
+        local l, bottom, r, top = WowStub.rect(best)
+        local gl, gatherBottom, gr = WowStub.rect(_G.MailworthySettingsGather)
+        local dl = WowStub.rect(_G.MailworthySettingsDisenchant)
+        local _, _, _, sendTop = WowStub.rect(_G.MailworthySettingsSendAuction)
+        assert.is_true(top <= gatherBottom, "under Sell what I gather")
+        assert.is_true(bottom >= sendTop, "above the Send switches")
+        assert.is_true(l <= dl and r >= gr and gl > l, "across both columns: its label is never cut")
+        WowStub.state.layout = nil
+        -- on the bank alt it starts off, and says why
+        MailworthyCharDB.settings.keepBest = nil
+        ns.Config.SetBankAltHere()
+        ns.SettingsUI.Refresh()
+        assert.equal("Keep my best bandage and potions: off", best:GetText())
+        assert.truthy(tip("Best"):find("It starts off on your bank alt", 1, true))
+    end)
+
     describe("Bags and more (UX review U1, U3)", function()
         before_each(function() _G.MailworthySettingsTabMore:Click() end)
 

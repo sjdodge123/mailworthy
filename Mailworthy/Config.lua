@@ -33,7 +33,9 @@ local realmKey = Util.RealmKey
 -- until it sets one: an enchanter bank alt can sell its dust while the mains keep their materials
 -- (operator, 2026-11-13: "a setting to change that suggestion, so that my bank alt can know to AH
 -- the materials instead of saving them").
-Config.CHARACTER = { keepProfessionMats = true, matsToBankAlt = true }
+-- keepBest (BestKeep.lua; operator, 2026-12-06): a character's own too, and off on the bank alt until it
+-- is set there (Config.Values): the bank alt holds bandages and potions to sell.
+Config.CHARACTER = { keepProfessionMats = true, matsToBankAlt = true, keepBest = true }
 
 local function charSettings()
     if type(MailworthyCharDB) ~= "table" then return {} end
@@ -54,6 +56,11 @@ function Config.Values()
     for key in pairs(Config.CHARACTER) do
         local own = charSettings()[key]
         if own ~= nil then s[key] = own end
+    end
+    -- Keep my best bandage and potions: on, except on the bank alt, until this character sets it
+    -- (operator, 2026-12-06: "Settings toggle", off by default on the bank alt, which holds things to sell).
+    if charSettings().keepBest == nil and db().settings.keepBest == nil and Config.IsBankAltHere() then
+        s.keepBest = false
     end
     s.professionModes = {}
     for key, mode in pairs(modes()) do s.professionModes[key] = mode end

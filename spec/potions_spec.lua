@@ -1,7 +1,8 @@
 -- Potions bindings (a tester, 2026-12-03: "still not seeing potions binding options"; the operator's
 -- picks the same day, media/potions-binding-prototype.html): 1A healing and mana potions by item ID, a
 -- mana potion never for a warrior or a rogue; 2A like a profession's materials, whatever the price,
--- under the cap; 3A nothing keeps a potion for this character but the lock; 4A never a guild rule;
+-- under the cap; 3A nothing keeps a potion for this character but the lock (replaced 2026-12-06: the best
+-- potion it can use stays first, BestKeep.lua; spec/best_keep_spec.lua); 4A never a guild rule;
 -- 5A the rows under the class row. One binding per kind (operator, 2026-12-04: "i want separate bindings
 -- for healing and mana potions"; picks: two rows replace the one, a saved Potions binding is split in
 -- two, no Mana potions row for a warrior or a rogue, "Healing potions" / "Mana potions").
@@ -49,6 +50,10 @@ describe("potions bindings", function()
         } } }
         ns.Fire("PLAYER_LOGIN")
         ns.Config.SetBankAlt(BANK_ALT)
+        -- A level 2 character: none of these is a potion it can drink yet, so none is kept as its best
+        -- (BestKeep.lua; operator, 2026-12-06) and each case here is the binding's own rule. Two cases
+        -- further down have a character that can drink them; spec/best_keep_spec.lua has the rest.
+        WowStub.state.level = 2
         -- The tester's potions (the screenshot): two mana potions the auction house takes, six healing
         -- potions to lock; then a healing potion with no price, food, an elixir, a herb and ore.
         WowStub.setBag(0, 1, WowStub.item(GREATER_MANA, "Greater Mana Potion", { count = 2, sell = 120, class = 0 }))
@@ -385,10 +390,35 @@ describe("potions bindings", function()
         assert.equal(MANA_KEY, sent.key)
     end)
 
-    it("nothing keeps a potion for this character but the lock; the row's Me puts one back on its own rule (3A)", function()
+    -- Rule changed on purpose (operator, 2026-12-06: "the same logic should apply for health and mana potions",
+    -- pick "Me first"; it replaces pick 3A, "nothing keeps a potion for this character but the lock"): the
+    -- best potion of each kind this character can use stays before a binding; the lower ones go as before.
+    it("me first: the best potion this character can use stays before a binding; the row's switch still sends it", function()
         WowStub.state.class = { "Mage", "MAGE", 8 }
         WowStub.state.level = 35
         WowStub.state.professions = { { index = 1, name = "Alchemy", rank = 200, maxRank = 225, skillLine = 171 } }
+        local healing, route = bind("PALADIN")
+        local result = ns.Bags.Evaluate()
+        local gm = find(result.keep, GREATER_MANA)
+        assert.equal("the best mana potion you can use (level 35)", gm.result.reason)
+        assert.equal("the best healing potion you can use (level 35)", find(result.keep, GREATER_HEALING).result.reason)
+        assert.equal(BOB, find(result.mail, MANA).result.to, "the lower mana potion: the binding's player, as before")
+        assert.equal(BOB, find(result.mail, LESSER_HEALING).result.to, "the lower healing potion, unpriced: the same")
+        -- the row's switch sends the best one for the visit ("my click wins")
+        assert.equal(route.key, gm.choices[1].key)
+        assert.equal("Friend", ns.Routes.PickLabel(route.key, gm.choices))
+        ns.Routes.Pick(gm.link, route.key)
+        assert.equal(BOB, to(GREATER_MANA))
+        ns.Fire("MAIL_CLOSED")
+        assert.is_nil(to(GREATER_MANA), "the next visit: it stays again")
+        assert.equal(healing.key, find(ns.Bags.Evaluate().keep, GREATER_HEALING).choices[1].key)
+    end)
+
+    it("with the keep switched off nothing keeps a potion but the lock; the row's Me puts one back on its own rule (3A)", function()
+        WowStub.state.class = { "Mage", "MAGE", 8 }
+        WowStub.state.level = 35
+        WowStub.state.professions = { { index = 1, name = "Alchemy", rank = 200, maxRank = 225, skillLine = 171 } }
+        ns.Config.Set("keepBest", false)
         local _, route = bind("PALADIN")
         local gm = find(ns.Bags.Evaluate().mail, GREATER_MANA)
         assert.equal(BOB, gm.result.to, "a mage of its level, an alchemist: it still goes")
