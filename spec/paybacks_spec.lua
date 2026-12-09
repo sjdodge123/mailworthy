@@ -175,6 +175,33 @@ describe("payback ideas", function()
             assert.equal(14, ns.Paybacks.SlotsFromLine("14 Slot Bag"))
             assert.is_nil(ns.Paybacks.SlotsFromLine("Binds when equipped", "%d Slot %s"))
         end)
+
+        -- CONTAINER_SLOTS in every client language (Ketho/BlizzardInterfaceResources, branch forever,
+        -- 2026-12-09), with a line as the game draws it. A CurseForge report, 2026-12-08: "Cant see the Tags
+        -- AH, DE or V anymore": the positional forms ("%1$d") made a pattern Lua refuses ("invalid capture
+        -- index"), the error left the bag scan, and with a spare bag in the bags no tag was drawn at all.
+        it("in every client language, and it never errors", function()
+            local cases = {
+                { "%d Slot %s", "16 Slot Bag" }, -- enUS, itIT
+                { "%1$d Platz %2$s", "16 Platz Tasche" }, -- deDE
+                { "%2$s %1$d emplacements", "Sac 16 emplacements" }, -- frFR
+                { "%2$s de %1$d casillas", "Bolsa de 16 casillas" }, -- esES, esMX
+                { "%2$s de %1$d compartimentos", "Bolsa de 16 compartimentos" }, -- ptBR
+                { "%2$s (%1$d |4ячейка:ячейки:ячеек;)", "Сумка (16 ячеек)" }, -- ruRU
+                { "%d칸 %s", "16칸 가방" }, -- koKR
+                { "%d格%s", "16格背包" }, -- zhCN, zhTW
+            }
+            for _, c in ipairs(cases) do
+                assert.equal(16, ns.Paybacks.SlotsFromLine(c[2], c[1]), c[1])
+                assert.is_nil(ns.Paybacks.SlotsFromLine("Binds when equipped", c[1]), c[1])
+                assert.is_nil(ns.Paybacks.SlotsFromLine("Item Level 16", c[1]), c[1])
+            end
+            -- A format nobody has seen is no answer, never an error.
+            for _, format in ipairs({ "%3$s [%1$d", "%d %d", "%s", "", "%1$d (%2$s" }) do
+                assert.has_no.errors(function() ns.Paybacks.SlotsFromLine("16 Slot Bag", format) end, format)
+            end
+            assert.equal(16, ns.Paybacks.SlotsFromLine("16 (Bag", "%1$d (%2$s"))
+        end)
     end)
 
     describe("the rest of the table (2026-11-22)", function()

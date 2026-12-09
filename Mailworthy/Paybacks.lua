@@ -304,12 +304,34 @@ ns.Comms.Register("E", {
 
 local facts = {} -- itemID -> { name, classID, subclassID, minLevel, slots } once the client has it
 
+--- Pure: the Lua pattern for a line the game drew from CONTAINER_SLOTS (`format`), its number captured; nil
+--- for a format without exactly one number. The format is the client language's own (read in
+--- Ketho/BlizzardInterfaceResources, branch forever, 2026-12-09; none seen in game but English):
+--- "%d Slot %s" (enUS, itIT), "%1$d Platz %2$s" (deDE), "%2$s %1$d emplacements" (frFR), "%2$s de %1$d
+--- casillas" (esES, esMX), "%2$s de %1$d compartimentos" (ptBR), "%2$s (%1$d |4ячейка:ячейки:ячеек;)"
+--- (ruRU: the game draws one of the |4 forms), "%d칸 %s" (koKR), "%d格%s" (zhCN, zhTW). So: "%d" and "%s"
+--- with or without a position, plural forms, and every other character as itself (a "(" is no capture).
+local function slotsPattern(format)
+    if type(format) ~= "string" then return nil end
+    local marked, numbers = format:gsub("%%%d*%$?d", "\1")
+    if numbers ~= 1 then return nil end
+    marked = marked:gsub("%%%d*%$?s", "\2"):gsub("|4[^;]*;", "\2")
+    marked = marked:gsub("[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%0")
+    return "^" .. marked:gsub("\1", "(%%d+)"):gsub("\2", ".-") .. "$"
+end
+
 --- Pure: the slot count in a bag's tooltip line ("8 Slot Bag"; CONTAINER_SLOTS = "%d Slot %s"), or nil.
+--- It never errors: Hand down bags reads it in every bag scan (HandDown.Slots), and until 2026-12-09 a
+--- positional format ("%1$d Platz %2$s") was used as a pattern as it stood, which Lua refuses ("invalid
+--- capture index"): with a spare bag in the bags, the scan failed on a German, French, Spanish, Portuguese
+--- or Russian client, and no bag tag was drawn (a CurseForge report, 2026-12-08, v0.54.0). A line that
+--- can't be read is no answer (nil: the size isn't known yet).
 function Paybacks.SlotsFromLine(text, format)
     if type(text) ~= "string" then return nil end
-    local pattern = type(format) == "string" and ("^" .. format:gsub("%%d", "(%%d+)"):gsub("%%s", ".+") .. "$") or nil
-    local n = pattern and text:match(pattern) or text:match("^(%d+) Slot")
-    return tonumber(n)
+    local pattern = slotsPattern(format)
+    local ok, n = pcall(string.match, text, pattern or "^(%d+) Slot")
+    if ok and not n and pattern then n = text:match("^(%d+) Slot") end
+    return ok and tonumber(n) or nil
 end
 
 local function tooltipSlots(itemID)

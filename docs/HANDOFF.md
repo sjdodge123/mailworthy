@@ -210,6 +210,15 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   ten times a second flooded the 400-line log). Specs for such code assert the log
   has no error lines (`spec/padkey_spec.lua` `after_each`).
 - The stub's `GetCenter`, `IsVisible` and parent tracking matter for `Nav` specs.
+- **A game format string is not a Lua pattern, and English is one of eleven.** v0.54.0 read a bag's
+  size by turning `CONTAINER_SLOTS` into a pattern with `%d` -> `(%d+)` alone; German, French, Spanish,
+  Portuguese and Russian write it by position ("%1$d Platz %2$s"), which Lua refuses ("invalid capture
+  index"). Hand down bags reads it in every scan, so with a spare bag in the bags the scan failed there:
+  no bag tags, no preview (CurseForge, 2026-12-08). Turn a format into a pattern the way
+  `Paybacks.SlotsFromLine`, `ClassSkills.SkillPattern` and `Auctions.ItemInSubject` do (positions,
+  every other character escaped), give its spec the other languages' strings (Ketho/BlizzardInterfaceResources,
+  branch `forever`, `Resources/GlobalStrings/<locale>.lua`), and never let a text that can't be read
+  throw into `Bags.Evaluate`: everything that draws or mails hangs on that one call.
 - Reports come back as one .txt with several reports (main + bank alt); read them all.
 - Ask for in-game tests only when the source research says the fix is real; the
   operator wants few iterations.

@@ -67,6 +67,24 @@ describe("bank alt view", function()
         assert.is_nil(tagOf(combined.Items[4]))
     end)
 
+    -- A CurseForge report, 2026-12-08 (v0.54.0): "Cant see the Tags AH, DE or V anymore on the item in the
+    -- bags". Hand down bags reads a spare bag's size from its tooltip line in every scan; on a client whose
+    -- CONTAINER_SLOTS has positional arguments (deDE, frFR, esES, esMX, ptBR, ruRU) that read errored, the
+    -- scan with it, and no slot got a tag.
+    it("a spare bag on a German client: the tags are still drawn, and the bag's size is read", function()
+        local real = rawget(_G, "CONTAINER_SLOTS")
+        _G.CONTAINER_SLOTS = "%1$d Platz %2$s"
+        WowStub.setBag(0, 5, WowStub.item(4245, "Kleiner Seidenpack", { class = 1, subclass = 0, sell = 50 }))
+        WowStub.state.tooltipLines[4245] = { "10 Platz Tasche" }
+        ns.Fire("BAG_UPDATE_DELAYED")
+        ns.BankAlt.Redraw()
+        _G.CONTAINER_SLOTS = real
+        assert.equal("AH", tagOf(combined.Items[1]))
+        assert.equal("V", tagOf(combined.Items[2]))
+        assert.equal("DE", tagOf(combined.Items[3]))
+        assert.equal(10, ns.HandDown.BagSlots(4245))
+    end)
+
     it("a skin that fades the button's textures (EllesmereUI, issue #89) leaves the tag's background", function()
         combined:UpdateItems()
         local button = combined.Items[1]
