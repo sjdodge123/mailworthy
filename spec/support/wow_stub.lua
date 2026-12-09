@@ -86,6 +86,7 @@ function WowStub.reset()
     WowStub.managerCalls = {}
     _G.MailworthyDB, _G.MailworthyCharDB = nil, nil
     _G.Auctionator = nil
+    _G.CONTAINER_SLOTS = "%d Slot %s" -- a spec that changed or cleared it leaves the next one the client's own
     _G.DisenchantValueAPI = nil
     _G.SendMailFrame = WowStub.newWidget("Frame", "SendMailFrame")
     _G.InboxFrame = WowStub.newWidget("Frame", "InboxFrame")

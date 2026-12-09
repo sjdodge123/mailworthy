@@ -374,8 +374,13 @@ end
 function Characters.Mailable()
     local name, realm, faction = Characters.Current()
     local list = {}
-    for _, entry in pairs(MailworthyDB and MailworthyDB.characters or {}) do
-        if entry.realm == realm and entry.faction == faction and entry.name ~= name then list[#list + 1] = entry end
+    -- A saved record is data: an entry that isn't a table is skipped (Codex review, 2026-12-09: Hand down
+    -- bags reads this list in every scan with a spare bag in the bags, HandDown.Alts, and one damaged
+    -- entry errored here and took the scan, the bag tags with it).
+    for _, entry in pairs(MailworthyDB and type(MailworthyDB.characters) == "table" and MailworthyDB.characters or {}) do
+        if type(entry) == "table" and entry.realm == realm and entry.faction == faction and entry.name ~= name then
+            list[#list + 1] = entry
+        end
     end
     table.sort(list, function(a, b) return tostring(a.name) < tostring(b.name) end)
     return list

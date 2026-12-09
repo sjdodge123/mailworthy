@@ -196,11 +196,29 @@ describe("payback ideas", function()
                 assert.is_nil(ns.Paybacks.SlotsFromLine("Binds when equipped", c[1]), c[1])
                 assert.is_nil(ns.Paybacks.SlotsFromLine("Item Level 16", c[1]), c[1])
             end
-            -- A format nobody has seen is no answer, never an error.
-            for _, format in ipairs({ "%3$s [%1$d", "%d %d", "%s", "", "%1$d (%2$s" }) do
-                assert.has_no.errors(function() ns.Paybacks.SlotsFromLine("16 Slot Bag", format) end, format)
-            end
+            -- Every other character of a format is itself: a "(" or a "[" is no pattern, and never an error.
             assert.equal(16, ns.Paybacks.SlotsFromLine("16 (Bag", "%1$d (%2$s"))
+            assert.equal(16, ns.Paybacks.SlotsFromLine("Bag [16", "%3$s [%1$d"))
+            assert.is_nil(ns.Paybacks.SlotsFromLine("16 Slot Bag", "%3$s [%1$d"))
+            -- A format without exactly one number can't be used: the English line is read, as with none.
+            for _, format in ipairs({ "%d %d", "%s", "" }) do
+                assert.equal(16, ns.Paybacks.SlotsFromLine("16 Slot Bag", format), format)
+                assert.is_nil(ns.Paybacks.SlotsFromLine("16 Platz Tasche", format), format)
+            end
+        end)
+
+        it("the client's own format decides: no English reading beside it, and not any line with a number (Codex review)", function()
+            assert.is_nil(ns.Paybacks.SlotsFromLine("16 Slot Bag", "%1$d Platz %2$s"), "English on a German client")
+            assert.is_nil(ns.Paybacks.SlotsFromLine("16 Slots"), "no name after it")
+            assert.is_nil(ns.Paybacks.SlotsFromLine("16 Slotless widget"))
+            assert.equal(16, ns.Paybacks.SlotsFromLine("16 Slot Bag"))
+        end)
+
+        it("a coloured line and no-break spaces read the same (Codex review)", function()
+            assert.equal(16, ns.Paybacks.SlotsFromLine("|cffffffff16 Platz Tasche|r", "%1$d Platz %2$s"))
+            assert.equal(16, ns.Paybacks.SlotsFromLine("16\194\160Platz Tasche", "%1$d Platz %2$s"))
+            assert.equal(16, ns.Paybacks.SlotsFromLine("Sac 16 emplacements", "%2$s %1$d\194\160emplacements"))
+            assert.equal(16, ns.Paybacks.SlotsFromLine("  |cffffffff16 Slot Bag|r "))
         end)
     end)
 

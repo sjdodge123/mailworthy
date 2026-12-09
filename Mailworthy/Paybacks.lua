@@ -304,6 +304,9 @@ ns.Comms.Register("E", {
 
 local facts = {} -- itemID -> { name, classID, subclassID, minLevel, slots } once the client has it
 
+-- A no-break space (U+00A0, as French typography has it) reads as a space, in the format and in the line.
+local function spaced(text) return (text:gsub("\194\160", " ")) end
+
 --- Pure: the Lua pattern for a line the game drew from CONTAINER_SLOTS (`format`), its number captured; nil
 --- for a format without exactly one number. The format is the client language's own (read in
 --- Ketho/BlizzardInterfaceResources, branch forever, 2026-12-09; none seen in game but English):
@@ -313,7 +316,7 @@ local facts = {} -- itemID -> { name, classID, subclassID, minLevel, slots } onc
 --- with or without a position, plural forms, and every other character as itself (a "(" is no capture).
 local function slotsPattern(format)
     if type(format) ~= "string" then return nil end
-    local marked, numbers = format:gsub("%%%d*%$?d", "\1")
+    local marked, numbers = spaced(format):gsub("%%%d*%$?d", "\1")
     if numbers ~= 1 then return nil end
     marked = marked:gsub("%%%d*%$?s", "\2"):gsub("|4[^;]*;", "\2")
     marked = marked:gsub("[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%0")
@@ -321,6 +324,8 @@ local function slotsPattern(format)
 end
 
 --- Pure: the slot count in a bag's tooltip line ("8 Slot Bag"; CONTAINER_SLOTS = "%d Slot %s"), or nil.
+--- The line is read without colour codes or the spaces around it, against the client's own format; only
+--- without a usable format (none, or one without exactly one number) against the English line.
 --- It never errors: Hand down bags reads it in every bag scan (HandDown.Slots), and until 2026-12-09 a
 --- positional format ("%1$d Platz %2$s") was used as a pattern as it stood, which Lua refuses ("invalid
 --- capture index"): with a spare bag in the bags, the scan failed on a German, French, Spanish, Portuguese
@@ -328,9 +333,8 @@ end
 --- can't be read is no answer (nil: the size isn't known yet).
 function Paybacks.SlotsFromLine(text, format)
     if type(text) ~= "string" then return nil end
-    local pattern = slotsPattern(format)
-    local ok, n = pcall(string.match, text, pattern or "^(%d+) Slot")
-    if ok and not n and pattern then n = text:match("^(%d+) Slot") end
+    text = spaced(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]+:", ""):gsub("|r", ""):match("^%s*(.-)%s*$")
+    local ok, n = pcall(string.match, text, slotsPattern(format) or "^(%d+) Slot .+$")
     return ok and tonumber(n) or nil
 end
 
