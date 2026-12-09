@@ -390,6 +390,17 @@ describe("hand down bags", function()
             assert.equal(0, #r.item.choices, "no switch moves it")
         end)
 
+        it("a damaged character record is skipped: the scan and the hand-down go on (Codex review)", function()
+            alt(BOB, 40, { 8, 6, 6, 0 }, {})
+            bank({})
+            MailworthyDB.characters.bad = true
+            MailworthyDB.characters.worse = "Bob"
+            bag(1, WOOLEN)
+            local r = row(WOOLEN)
+            assert.equal("mail", r.where)
+            assert.equal(BOB, r.to)
+        end)
+
         it("only plain bags: a quiver follows its own rule", function()
             bank({})
             alt(BOB, 40, { 0, 0, 0, 0 }, {})

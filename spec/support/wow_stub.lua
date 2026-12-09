@@ -86,6 +86,7 @@ function WowStub.reset()
     WowStub.managerCalls = {}
     _G.MailworthyDB, _G.MailworthyCharDB = nil, nil
     _G.Auctionator = nil
+    _G.CONTAINER_SLOTS = "%d Slot %s" -- a spec that changed or cleared it leaves the next one the client's own
     _G.DisenchantValueAPI = nil
     _G.SendMailFrame = WowStub.newWidget("Frame", "SendMailFrame")
     _G.InboxFrame = WowStub.newWidget("Frame", "InboxFrame")
@@ -641,6 +642,8 @@ _G.LOCKED = "Locked"
 -- The subject of an expired auction's mail (Auctions.lua reads it by name; not in Blizzard's UI source).
 _G.AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
 _G.ITEM_MIN_SKILL = "Requires %s (%d)"
+-- A bag's "8 Slot Bag" line (English; the other client languages' forms are in paybacks_spec).
+_G.CONTAINER_SLOTS = "%d Slot %s"
 _G.C_TooltipInfo = {
     GetItemByID = function(id)
         s().tooltipReads = s().tooltipReads + 1

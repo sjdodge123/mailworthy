@@ -2648,6 +2648,31 @@ describe("critical path: mailing", function()
         assert.equal(8, MailworthyDB.bags[heirKey()].sent[1].slots)
     end)
 
+    -- A client in another language (a CurseForge report, 2026-12-08, v0.54.0: no bag tags any more): its
+    -- CONTAINER_SLOTS has positional arguments ("%1$d Platz %2$s"), which the size reader used as a Lua
+    -- pattern as it stood: an error in every scan with a spare bag in the bags, so no preview and no tags.
+    it("hand down bags on a German client: the visit previews and sends as on an English one", function()
+        local real = rawget(_G, "CONTAINER_SLOTS")
+        _G.CONTAINER_SLOTS = "%1$d Platz %2$s"
+        finally(function() _G.CONTAINER_SLOTS = real end)
+        spareBags()
+        for id, slots in pairs({ [MAGEWEAVE_BAG] = 12, [WOOLEN_BAG] = 8, [LINEN_BAG] = 6 }) do
+            WowStub.state.tooltipLines[id] = { slots .. " Platz Tasche" }
+        end
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.is_nil(preview[MAGEWEAVE_BAG], "bigger than a bag it carries: it stays")
+        assert.equal("spareBag", staying(MAGEWEAVE_BAG).result.kind)
+        assert.equal(HEIR, preview[WOOLEN_BAG], "to the alt that could use it")
+        assert.equal(BANK_ALT, preview[LINEN_BAG], "no alt could use it: the price rule")
+        assert.equal(BANK_ALT, preview[2318], "the rest of the bags is previewed as ever")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [HEIR] = true })
+        assert.equal(1, #mailsTo(HEIR))
+    end)
+
     it("hand down bags: three of one bag, one stays for the slot it beats and two go to the alt, exactly those stacks", function()
         spareBags()
         local S = WowStub.state
