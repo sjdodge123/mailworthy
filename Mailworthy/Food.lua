@@ -425,17 +425,22 @@ function Food.Forget() cache = {} end
 --- This account's characters a food could be for, this one first: { name, me, class, level, talents,
 --- professions }. This character as it is now; another one (same realm and faction: Characters.Mailable)
 --- as recorded at its last login, once it has logged in with this version (`talents` recorded: a table, or
---- false on a client that doesn't give them) and never the bank alt (it holds food to sell).
+--- false on a client that doesn't give them). Never the bank alt (it holds food to sell): not as another
+--- character, and not as this one either (Codex review, 2026-12-09: with the switch turned on there, the
+--- bank alt kept the food it fits instead of passing it on). A saved record is data: one without a
+--- name that is text is skipped (the same review: a damaged one became the mail's recipient, and the
+--- preview raised an error).
 function Food.Who()
     local list = {}
     local name = ns.PlayerName and ns.PlayerName() or nil
-    if name then
+    if type(name) == "string" and name ~= "" and not ns.Config.IsBankAltHere() then
         list[1] = { name = name, me = true, class = ns.Classes.Mine(), level = tonumber((call(UnitLevel, "player"))),
             talents = ns.Characters.Talents(), professions = ns.Characters.Professions() }
     end
     local bank = Util.NameKey(ns.Config.BankAlt())
     for _, c in ipairs(ns.Characters.Mailable()) do
-        if c.talents ~= nil and tonumber(c.level) and Util.NameKey(c.name) ~= bank then
+        if type(c.name) == "string" and c.name ~= "" and c.talents ~= nil and tonumber(c.level)
+            and Util.NameKey(c.name) ~= bank then
             list[#list + 1] = { name = c.name, class = ns.Classes.Token(c.class), level = tonumber(c.level),
                 talents = c.talents, professions = c.professions }
         end

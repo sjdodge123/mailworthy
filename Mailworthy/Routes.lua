@@ -456,10 +456,6 @@ function Routes.Divert(item, verdict, price, settings, routes)
     -- A spare bag this character could put on (Valuation's `spareBag` keep, HandDown.lua; operator,
     -- 2026-12-06, pick "It stays": before any binding). The row's button still sends it.
     if verdict and verdict.spareBag then return nil end
-    -- A buffed food this character is the best of its account for (Valuation's `food` keep, Food.lua;
-    -- operator, 2026-12-09: this character, its account's characters, then the bindings). The row's button
-    -- still sends it.
-    if verdict and verdict.food then return nil end
     local unit, capUnit = Routes.Units(item, price, settings)
     -- A recipe this character already knows (item.known, Recipes.lua; operator, 2026-11-14: "already
     -- known crafting recipes should continue down regular routing rules"): a binding naming this
@@ -476,6 +472,12 @@ function Routes.Divert(item, verdict, price, settings, routes)
     -- potions binding neither; the row's button still sends it. A binding naming this character makes it
     -- this character's all the same (Routes.Force: `forMe`), so no pick moves it, as before.
     if verdict and verdict.best and not Routes.IsMe((Routes.Recipient(route))) then return nil end
+    -- The same for a buffed food this character is the best of its account for (Valuation's `food` keep,
+    -- Food.lua; operator, 2026-12-09: this character, its account's characters, then the bindings): no
+    -- binding takes it, and the row's button still sends it; a binding naming this character makes it this
+    -- character's (`forMe`: no pick moves it; Codex review, 2026-12-09: returning before the binding was
+    -- known left Bob's binding on the row's switch beside one naming this character).
+    if verdict and verdict.food and not Routes.IsMe((Routes.Recipient(route))) then return nil end
     if route.cap and capUnit and capUnit >= route.cap then return nil, route end
     local beaten = Routes.GearBeaten(route, item, verdict, price, settings)
     if beaten then return nil, nil, outgrown, beaten end

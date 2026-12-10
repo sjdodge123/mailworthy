@@ -514,6 +514,53 @@ describe("food to who eats it", function()
             assert.same({}, r.item.choices, "no pick moves it")
         end)
 
+        it("a binding naming this character beside a friend's: it is this character's, no pick moves it (Codex)", function()
+            me("MAGE", 30)
+            ns.Routes.Add("Rettana Quilwrit", ns.Routes.FOOD.caster)
+            ns.Routes.Add(BOB, ns.Routes.FOOD.caster)
+            food(1, RAPTOR)
+            local r = row(RAPTOR)
+            assert.equal("keep", r.where)
+            assert.equal("forMe", r.item.result.kind, "bound to this character, not only its own food")
+            assert.same({}, r.item.choices, "Bob's binding isn't on the row's switch")
+            -- without the one naming this character: its own food, and the switch can send it to Bob
+            ns.Routes.Remove(ns.Routes.Key(ns.Routes.FOOD.caster, "Rettana Quilwrit"))
+            r = row(RAPTOR)
+            assert.equal("food", r.item.result.kind)
+            assert.equal(1, #r.item.choices)
+        end)
+
+        it("a damaged saved record is never a food's recipient, and the scan goes on (Codex review)", function()
+            me("MAGE", 60)
+            MailworthyDB.characters["broken"] = { name = {}, realm = REALM, faction = FACTION, class = "MAGE", level = 20,
+                talents = false, professions = "none" }
+            MailworthyDB.characters["nameless"] = { name = "", realm = REALM, faction = FACTION, class = "MAGE", level = 20,
+                talents = false }
+            MailworthyDB.characters["odd"] = { name = "Odd One", realm = REALM, faction = FACTION, class = 7, level = "x",
+                talents = "yes", professions = { "Fishing" } }
+            food(1, RAPTOR)
+            local r = row(RAPTOR)
+            assert.equal("keep", r.where)
+            assert.equal("your mage eats it", r.reason)
+            for _, c in ipairs(ns.Food.Who()) do assert.is_string(c.name) end
+            assert.has_no.errors(function() ns.Food.ReportLines() end)
+        end)
+
+        it("on the bank alt with the switch turned on: it passes food on, never keeps it as its own (Codex)", function()
+            me("MAGE", 30)
+            ns.Config.SetBankAlt("Rettana Quilwrit")
+            ns.Config.Set("sendFood", true)
+            alt("Mage Two", "MAGE", 40)
+            food(1, RAPTOR)
+            local r = row(RAPTOR)
+            assert.equal("mail", r.where)
+            assert.equal("Mage Two", r.to, "the bank alt is no eater: the other mage")
+            WowStub.setBag(0, 1, nil)
+            food(2, BOAR)
+            assert.is_true(row(BOAR) == nil or row(BOAR).item.result.kind ~= "food",
+                "nobody of the account: never kept as the bank alt's food")
+        end)
+
         it("never the bank alt, another faction, another realm, or a character that hasn't logged in with this version", function()
             alt(BANK_ALT, "WARRIOR", 60, { talents = PROT, fishing = 300 })
             alt("Grom Other", "WARRIOR", 60, { talents = PROT, fishing = 300, faction = "Horde" })
