@@ -286,7 +286,8 @@ end
 --- verdict) or a soulbound item; and the Vendor switch needs a price source: without one only
 --- white items and staples go (AGENTS safety), so junk stays.
 --- Never for a pinned item either way (operator, 2026-11-13: a pin "needs to be honored"), nor a row's
---- Alt (Routes.ToBankAlt, the player's click): a switch that is off doesn't hold a bank pin or an Alt,
+--- Alt or AH (Routes.ToBankAlt, Routes.ToAuction: the player's click; a spike's own move to the auction
+--- house is no click, and Send: AH off holds it): a switch that is off doesn't hold a bank pin or an Alt,
 --- and Send: V never mails a vendor pin. Send: V mails only what
 --- has a current auction price a vendor beats ("not worth it"): never grey junk, an item with no
 --- auction price or a failed price call (AGENTS safety: "Grey junk stays, an item whose price call
@@ -294,7 +295,7 @@ end
 function Bags.ApplySendSwitches(item, settings, priced)
     local r = item.result
     if settings.forTags or settings.hold or type(r) ~= "table" then return end
-    if r.to or r.held or r.pinned or r.altPick then return end
+    if r.to or r.held or r.pinned or r.altPick or (r.sell and r.picked) then return end
     local tag = ns.Valuation.Verdict(item, ns.Config.BanksHere())
     local key = tag and ns.Valuation.SEND[tag]
     if not key then return end
@@ -346,7 +347,9 @@ local function scanContext(settings)
         end
     end
     local ctx = { settings = settings, source = source, priced = source ~= nil, routes = routes,
-        classRoutes = false, gearRoutes = false }
+        classRoutes = false, gearRoutes = false,
+        -- A tag's scan: would the mailbox hold the bank alt's share (none saved, skipped, this character)?
+        tagHold = settings.forTags and Bags.HoldReason() or nil }
     for _, r in ipairs(routes) do
         -- Class bindings (Routes, Classes.lua) need each item's class line: read only when there's one.
         ctx.classRoutes = ctx.classRoutes or r.class ~= nil
@@ -505,6 +508,10 @@ local function decide(item, ctx)
     end
     local bankHere = ns.Routes.BankHere(own)
     local alt = ns.Routes.AltOffered(item, own, price, settings, routes)
+    -- A banked row's AH (Routes.SellChoice; operator, 2026-12-10, pick 1A): to the bank alt to be sold,
+    -- the last place on its switch. `sell.spike`: a price spike on a material a profession keeps.
+    local sell = ns.Routes.SellChoice(item, own, price, settings, routes)
+    if sell then choices[#choices + 1] = sell end
     local pickState = result.key or ns.Routes.MINE
     -- (`pickKey`: a spare bag's share has a pick of its own, Routes.PickKey)
     local pick = (#choices > 0 or alt) and ns.Routes.Picked(ns.Routes.PickKey(item)) or nil
@@ -519,6 +526,16 @@ local function decide(item, ctx)
     local remembered = false
     if pick == nil and alt and base == ns.Routes.HERE and item.where == ns.Routes.ALT then
         pick, remembered = ns.Routes.ALT, true
+    end
+    -- A price spike on a material a profession keeps (Valuation.Spike; pick 2B: "it moves by itself"): it
+    -- goes to the auction house with no press, after the visit's pick and only while no side is saved for
+    -- it (`item.where`: Here or Alt pressed on its row holds it there through the spike).
+    -- A tag's scan has no `hold` (a tag says what an item is for), so it asks the mailbox's own question:
+    -- with no bank alt, with it skipped, or on the bank alt itself nothing moves, the tag stays BH and the
+    -- bank dock still lists it (Codex review, 2026-12-10: the tag said AH where the mailbox kept it).
+    local spiked = false
+    if pick == nil and sell and sell.spike and item.where == nil and not ctx.tagHold then
+        pick, spiked = ns.Routes.AH, true
     end
     if pick == ns.Routes.MINE and moved then
         result, pickState = copy(own), pick
@@ -538,10 +555,14 @@ local function decide(item, ctx)
                     result = ns.HandDown.Result(item, r, settings)
                 elseif r.foodTo then
                     result = ns.Food.Result(item, r, settings)
+                elseif r.ah then
+                    result = ns.Routes.ToAuction(item, settings, price, r.spike)
+                    if spiked then result.reason = "auction house: a price spike" end
                 else
                     result = ns.Routes.Force(item, r, (ns.Routes.Units(item, price, settings)), settings)
                 end
-                result.picked, pickState = true, pick
+                -- (a spike's own move is no press: the send switches still hold it, Bags.ApplySendSwitches)
+                result.picked, pickState = not spiked or nil, pick
             end
         end
     end
@@ -550,8 +571,13 @@ local function decide(item, ctx)
         alt = true
         if result.craftBank and pickState == ns.Routes.MINE then pickState = ns.Routes.ALT end
     end
+    -- A spike a saved side holds back: said on the row that stays (MailRows' WhyKept).
+    local spike = sell and sell.spike or nil
+    if spike and ctx.tagHold then spike = nil end
+    if spike and not result.spike then result.spikeHeld = spike end
     return { own = own, result = result, choices = choices, pickState = pickState, bankHere = bankHere, alt = alt,
-        bankRow = base, bankFor = base and own.neededID and { id = own.neededID, name = own.neededBy } or nil }
+        bankRow = base, bankFor = base and own.neededID and { id = own.neededID, name = own.neededBy } or nil,
+        spike = spike }
 end
 
 --- No bank alt, or skipped this visit (settings.hold): its share stays (bindings and returns still go).
@@ -567,6 +593,7 @@ local function value(item, ctx)
     item.result, item.choices, item.pickState = d.result, d.choices, d.pickState
     item.bankHere, item.alt = d.bankHere or nil, d.alt or nil
     item.bankRow, item.bankFor = d.bankRow, d.bankFor
+    item.spike = d.spike -- Routes.Choose: while it is on, Here and Alt are both saved sides
     holdShare(item, ctx.settings)
     Bags.ApplySendSwitches(item, ctx.settings, ctx.priced)
 end
@@ -682,7 +709,10 @@ local function tally(result, item, stacksTo)
         local shot = not item.result.to and item.result.longShot or nil
         if shot then
             t.longShots, t.longGain = t.longShots + 1, t.longGain + shot.gain
-        elseif result.priced and not item.result.to and item.result.gain == nil then
+        elseif result.priced and not item.result.to and item.result.gain == nil
+            and not (item.result.sell and item.result.ahUnit) then
+            -- (not a kept row's AH pressed on an item whose price the rule has and doesn't stand behind:
+            -- it has a price, and no gain is claimed for it; Codex review, 2026-12-10)
             t.unpriced = t.unpriced + 1
         end
         if not stacksTo[to] then

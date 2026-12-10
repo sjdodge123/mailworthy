@@ -665,6 +665,70 @@ function Valuation.LongShot(item, price, r, settings)
         tsmDays = against > 0 and against or nil }
 end
 
+-- A price spike on a material this character keeps (operator, 2026-12-10: "my druid is a skinner and a
+-- leatherworker ... recently the price of light leather spiked on the AH and was selling for 20s a stack, i
+-- would like mailworthy to pick up on that spike and recommend selling at those prices"; picks 2B and 3A on
+-- media/route-override-prototype.html). A kept material never read the price at all. For one, the vendor
+-- is the wrong yardstick: selling it means buying it back later, so the gain is counted against buying the
+-- same units back at the usual price (the 3-day median, or TradeSkillMaster's market value when lower:
+-- Valuation.UnitPrice). The bar (pick 3A): the last scan at least SPIKE_TIMES the usual price, and that
+-- gain clears the usual minimum (Valuation.Threshold of the buy-back cost: 1s and 25%). Only on a scan
+-- from today or yesterday (LONG_SHOT_AGE), never in a glut, after a failed price call or with nothing to
+-- call usual (one scanned day alone). The numbers are judgement (docs/ALGORITHM-RESEARCH.md 16).
+Valuation.SPIKE_TIMES = 2
+
+--- Pure: a spike on `item` at `price`, or nil: { unit (the last scan's price), usual, times, sale (after
+--- the cut), deposit, depositCounted, postage, back (buying the units back at `usual`), over (the gain
+--- over buying back: what the bar reads), gain (over the vendor, as every other verdict counts it),
+--- threshold, scans, tsmCap, own (Valuation.Own, when this account's own auctions lowered it) }.
+--- Decides nothing itself: Routes.SellChoice offers it on a kept row, and
+--- Bags' `decide` moves a profession's material on it (pick 2B).
+function Valuation.Spike(item, price, settings)
+    settings = settings or Valuation.DEFAULTS
+    if type(item) ~= "table" or item.vendor == nil then return nil end
+    if type(price) ~= "table" or price.failed or price.ah == nil then return nil end
+    local age = tonumber(price.age)
+    if age == nil or age > Valuation.LONG_SHOT_AGE then return nil end
+    local n = item.count or 1
+    if Valuation.Liquidity(price, n).glut then return nil end
+    local usual, scans, _, _, tsmCap = Valuation.UnitPrice(price)
+    if not usual or usual <= 0 or ((scans or 1) < 2 and not tsmCap) then return nil end
+    local last = price.ah
+    if price.exact == false then last = math.floor(last * (1 - Valuation.INEXACT_HAIRCUT)) end
+    if last < usual * Valuation.SPIKE_TIMES then return nil end
+    local tsm = Valuation.TSM(price)
+    local postage = (settings.postage or 0) * (item.stacks or 1)
+    local deposit = Valuation.Deposit(item.vendor, n, settings.duration, item.stacks)
+    local counted = math.floor(deposit * Valuation.DepositShare(tsm and tsm.saleRate or nil, false, settings) + 0.000001)
+    local sale = math.floor(last * n * (1 - settings.cut))
+    local back, vendor = usual * n, item.vendor * n
+    local over, gain = sale - counted - postage - back, sale - counted - postage - vendor
+    -- This account's own auctions of it (Valuation.Own; AGENTS "Safety": they go into every auction
+    -- verdict, and only ever lower what an item is worth). One that keeps expiring sells at its own chance:
+    -- the sale and the deposit are weighed by it, as in the verdict, against buying back here. Not when it
+    -- sold at least as often as the starting guess (the verdict's guard). Codex review, 2026-12-10: a
+    -- material with 30 expired auctions and none sold was still moved on a spike.
+    local own = Valuation.Own(item, price)
+    if own and own.chance < own.prior - Valuation.OWN_EPSILON then
+        local ownCounted = math.floor(deposit * Valuation.DepositShare(own.chance, false, settings) + 0.000001)
+        local ownOver = math.floor(own.chance * (sale - back) + 0.000001) - ownCounted - postage
+        local ownGain = math.floor(own.chance * (sale - vendor) + 0.000001) - ownCounted - postage
+        if ownOver < over then over, gain, counted = ownOver, math.min(gain, ownGain), ownCounted end
+    else
+        own = nil
+    end
+    local threshold = Valuation.Threshold(back, settings)
+    if over < threshold then return nil end
+    return { unit = last, usual = usual, times = last / usual, sale = sale, deposit = deposit, depositCounted = counted,
+        postage = postage, back = back, over = over, gain = gain,
+        threshold = threshold, scans = scans, tsmCap = tsmCap, own = own }
+end
+
+--- Pure: a spike in words: "1s each today, usually 22c".
+function Valuation.SpikeText(spike)
+    return string.format("%s each today, usually %s", Valuation.Money(spike.unit), Valuation.Money(spike.usual))
+end
+
 --- Pure: what a verdict's lower price is called beside the last scan: "the 3-day median", or
 --- "TradeSkillMaster's market value" when that is what lowered it.
 function Valuation.UsualLabel(r)

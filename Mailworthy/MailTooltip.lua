@@ -20,7 +20,11 @@ local function nextPickText(item)
     local text = ns.Routes.PickLabel(nextState, choices, item.bankRow ~= nil or item.bankHere == true)
     if nextState == ns.Routes.ALT then text = text .. " (to " .. S.firstName(ns.Config.BankAlt()) .. ")" end
     for _, r in ipairs(choices) do
-        if r.key == nextState then text = text .. " (to " .. S.firstName(ns.Routes.Recipient(r)) .. ")" end
+        if r.key == nextState then
+            -- (a kept row's AH has no player of its own: it goes to the bank alt, to be sold)
+            local to = r.ah and ns.Config.BankAlt() or ns.Routes.Recipient(r)
+            text = text .. " (to " .. S.firstName(to) .. (r.ah and ", to sell" or "") .. ")"
+        end
     end
     return text, item.bankRow ~= nil and (nextState == ns.Routes.MINE or nextState == ns.Routes.ALT)
 end
@@ -71,6 +75,17 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
     -- A food going to the character of this account it is best for (Food.lua): why that one.
     if r.food and r.to then
         where = where .. " " .. tostring(r.reason) .. "."
+    end
+    -- A kept material on its way to the auction house (Routes.ToAuction): a price spike moved it, or the
+    -- row's AH was pressed; with a spike, both prices and what it is worth over buying it back later.
+    if r.sell and not r.to then
+        if r.spike then
+            where = where .. string.format(" %s: %s. Sold now, that is %s more than buying it back later at the usual price.%s",
+                r.picked and "You picked AH" or "A price spike", ns.Valuation.SpikeText(r.spike), S.money(r.spike.over),
+                r.picked and "" or " Here on its switch keeps it.")
+        else
+            where = where .. " You picked AH: to be sold, this visit only."
+        end
     end
     -- A long shot (Valuation.LongShot): both prices, and what it costs if it doesn't sell.
     if r.longShot and not r.to then
@@ -216,6 +231,9 @@ function UI.PickLines(item, pad, busy)
         elseif r.foodTo then -- Food.lua: the character of this account the food is best for
             line(r.key, string.format("%s: to %s, your character (%s)", ns.Routes.PickLabel(r.key, choices),
                 S.firstName(r.to), ns.Food.ToText(r)))
+        elseif r.ah then -- a kept row's way to the auction house (Routes.SellChoice): this visit only
+            line(r.key, string.format("AH: to %s (your bank alt), to sell; this visit only%s",
+                S.firstName(ns.Config.BankAlt()), r.spike and (": " .. ns.Valuation.SpikeText(r.spike)) or ""))
         else
             line(r.key, string.format("%s: to %s (%s)", ns.Routes.PickLabel(r.key, choices), S.firstName(ns.Routes.Recipient(r)),
                 ns.Routes.Describe(r)))
@@ -229,8 +247,15 @@ function UI.PickLines(item, pad, busy)
         lines[#lines + 1] = "Click a place to send it there."
     end
     if not busy then
-        local banked, bound = item.bankRow ~= nil, #choices > 0
-        lines[#lines + 1] = (banked and bound and "Here and Alt are remembered on this character; a friend or the guild is for this visit.")
+        -- What a visit's pick is, by name: a kept row's AH, a binding, or both.
+        local sell, bound = false, false
+        for _, r in ipairs(choices) do
+            if r.ah then sell = true else bound = true end
+        end
+        local banked = item.bankRow ~= nil
+        local visit = (sell and bound and "AH, a friend or the guild is") or (sell and "AH is")
+            or (bound and "a friend or the guild is") or nil
+        lines[#lines + 1] = (banked and visit and ("Here and Alt are remembered on this character; " .. visit .. " for this visit."))
             or (banked and "Remembered on this character until you change it.")
             or "For this visit: cleared when the mailbox closes."
     end

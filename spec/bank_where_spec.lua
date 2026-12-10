@@ -279,6 +279,8 @@ describe("profession switches and the saved Here | Alt", function()
             square()
             assert.equal("Bob Surname", find(ns.MailWindow.Result().mail, BAR).result.to, "the next visit: on to the friend")
             assert.equal("alt", ns.BankWhere.Get(BAR), "the Alt saved the visit before stays saved")
+            square() -- AH (2026-12-10: after the bindings), a pick for the visit
+            assert.equal("alt", ns.BankWhere.Get(BAR), "and the saved Alt still stays under it")
             square() -- Here: the cycle stops there, saved
             assert.is_nil(ns.BankWhere.Get(BAR))
             square() -- Alt, by Square ...
@@ -297,8 +299,10 @@ describe("profession switches and the saved Here | Alt", function()
             assert.equal(ns.Routes.ALT, item.bankRow)
             assert.equal(ns.Routes.ALT, item.pickState, "Alt is lit")
             assert.is_true(item.alt)
-            assert.same({ ns.Routes.MINE, ns.Routes.ALT }, ns.MailWindow.SegmentStates(item))
+            assert.same({ ns.Routes.MINE, ns.Routes.ALT, ns.Routes.AH }, ns.MailWindow.SegmentStates(item),
+                "Here | Alt | AH since 2026-12-10")
             assert.equal("Here", ns.MailWindow.SegmentText(item, ns.Routes.MINE))
+            assert.equal("AH", ns.MailWindow.SegmentText(item, ns.Routes.AH))
             local saved = ns.Routes.Choose(item, ns.Routes.MINE, "spec")
             assert.equal("here", saved.where)
             assert.equal("here", ns.BankWhere.Get(BAR))
@@ -356,12 +360,16 @@ describe("profession switches and the saved Here | Alt", function()
             local item = { choices = {}, alt = true, bankRow = "here", pickState = ns.Routes.MINE }
             assert.same({ ns.Routes.MINE, ns.Routes.ALT }, (UI.SegmentStates(item)))
             assert.same({}, (UI.SegmentStates({ choices = {}, alt = false })), "one state: no switch")
+            -- Five segments since 2026-12-10 (Here, Alt, a friend, the guild, AH each have their own).
+            assert.equal(5, UI.SEGMENTS)
             item.choices = { { key = "a", scope = "account" }, { key = "b", scope = "guild" }, { key = "c", scope = "guild" } }
+            assert.same({ ns.Routes.MINE, ns.Routes.ALT, "a", "b", "c" }, (UI.SegmentStates(item)), "five states: one each")
+            item.choices[4] = { key = "d", scope = "guild" }
             local shown, more = UI.SegmentStates(item)
-            assert.same({ ns.Routes.MINE, ns.Routes.ALT, "a", "b" }, shown)
+            assert.same({ ns.Routes.MINE, ns.Routes.ALT, "a", "b", "c" }, shown)
             assert.is_true(more)
-            item.pickState = "c"
-            assert.equal("c", (UI.SegmentStates(item))[4], "the lit one of the rest shows")
+            item.pickState = "d"
+            assert.equal("d", (UI.SegmentStates(item))[5], "the lit one of the rest shows")
             assert.equal("Me", UI.SegmentText({ choices = {} }, ns.Routes.MINE))
         end)
 

@@ -365,7 +365,15 @@ function Mailer.GainOf(item, count, stacks, settings)
     if type(r) ~= "table" or r.to or tonumber(r.gain) == nil then return nil end
     if count == item.count and stacks == item.stacks then return r.gain end
     local part = setmetatable({ count = count, stacks = stacks }, { __index = item })
-    local ok, again = pcall(function() return ns.Valuation.Evaluate(part, item.price, settings or ns.Bags.CurrentSettings())
+    local ok, again = pcall(function()
+        settings = settings or ns.Bags.CurrentSettings()
+        -- A kept material that went to the auction house (Routes.ToAuction: a row's AH, or a spike): its own
+        -- rule is the profession's keep, which has no gain (Codex review, 2026-12-10).
+        if r.sell then
+            local spike = r.spike and ns.Valuation.Spike(part, item.price, settings) or nil
+            return ns.Routes.ToAuction(part, settings, item.price, spike)
+        end
+        return ns.Valuation.Evaluate(part, item.price, settings)
     end)
     if ok and type(again) == "table" and tonumber(again.gain) then return again.gain end
     return nil

@@ -176,15 +176,18 @@ describe("Here / Alt on a bank-here row", function()
             assert.truthy(lines:find("you picked Alt", 1, true), lines)
         end)
 
-        it("the pick button's tooltip names Here and Alt", function()
+        it("the pick button's tooltip names Here, Alt and AH", function()
             local item = find(ns.Bags.Evaluate().keep, 2840)
             local lines = ns.MailWindow.PickLines(item, false, false)
             assert.equal("Where this goes", lines[1])
             assert.equal("> Here: it stays, to bank on this character", lines[2])
             assert.equal("   Alt: to Roknua (your bank alt)", lines[3])
-            assert.equal("Click a place to send it there.", lines[4])
-            assert.equal("Remembered on this character until you change it.", lines[5], "operator, 2026-11-29: Alt is saved")
-            assert.equal("Press: Alt (to Roknua).", ns.MailWindow.PickLines(item, true, false)[4], "the controller: Square moves on")
+            -- A third place since 2026-12-10 (operator, pick 1A on media/route-override-prototype.html).
+            assert.equal("   AH: to Roknua (your bank alt), to sell; this visit only", lines[4])
+            assert.equal("Click a place to send it there.", lines[5])
+            assert.equal("Here and Alt are remembered on this character; AH is for this visit.", lines[6],
+                "operator, 2026-11-29: Here and Alt are saved; 2026-12-10: AH is a pick")
+            assert.equal("Press: Alt (to Roknua).", ns.MailWindow.PickLines(item, true, false)[5], "the controller: Square moves on")
             assert.is_true(ns.MailWindow.HasPick(item))
             assert.is_false(ns.MailWindow.HasPick({ choices = {} }))
         end)
@@ -249,7 +252,8 @@ describe("Here / Alt on a bank-here row", function()
             end
             assert.equal(rest(), rowOf[ns.Nav.Current()].item)
             for _ = 1, 2 do
-                for _, want in ipairs({ ns.Routes.ALT, ns.Routes.MINE }) do
+                -- (AH, the third place since 2026-12-10, is one more stop of the cycle)
+                for _, want in ipairs({ ns.Routes.ALT, ns.Routes.AH, ns.Routes.MINE }) do
                     press("MailworthyPadSquare")
                     assert.equal(want, rest().pickState)
                     local row = rowOf[ns.Nav.Current()]

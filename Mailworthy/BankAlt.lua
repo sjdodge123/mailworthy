@@ -326,6 +326,15 @@ local function tagText(verdict, item, settings)
                 or "", money(shot.gain), money(shot.cost),
             ns.Valuation.DURATION_HOURS[settings.duration], (r.postage or 0) > 0 and " and postage" or "")
             .. (shot.moved and " TradeSkillMaster's market value is up there too: the market moved." or "") .. sells
+    elseif verdict == "ah" and r.sell then
+        -- A kept material on its way to the auction house (Routes.ToAuction; 2026-12-10): a price spike
+        -- moved it, or its mailbox row's AH was pressed.
+        if r.spike then
+            return string.format("%s: %s%s. Sold now, that is %s more than buying it back later at the usual price."
+                .. " Here on its mailbox row keeps it.", r.picked and "You picked AH" or "A price spike",
+                ns.Valuation.SpikeText(r.spike), ageText(p.age), money(r.spike.over)) .. sells
+        end
+        return "You picked AH on its mailbox row: it goes to your bank alt to be sold, this visit only." .. sells
     elseif verdict == "ah" then
         return string.format("Auction price today: %s each%s%s. After the %d%% cut and the %dh deposit: %s more than a vendor.",
             money(unit), basis, ageText(p.age), math.floor(settings.cut * 100 + 0.5),
