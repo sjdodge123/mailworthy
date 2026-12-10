@@ -28,7 +28,7 @@ describe("worth a mailbox trip", function()
             WowStub.setBag(bag, slot, WowStub.item(4865, "Ruined Pelt", { quality = 0, sell = 12, class = 15 }))
         end
     end
-    --- Copper Ore x14 worth 2g 24s 60c more than vendoring (after the cut, deposit and postage) in slot 1, junk up to `free` free slots.
+    --- Copper Ore x14 worth 2g 24s 92c more than vendoring (after the cut, deposit and postage) in slot 1, junk up to `free` free slots.
     local function nearlyFull(free)
         local ore = WowStub.item(2770, "Copper Ore", { count = 14, sell = 5, class = 7, subclass = 7 })
         WowStub.setBag(0, 1, ore)
@@ -125,8 +125,8 @@ describe("worth a mailbox trip", function()
             bagsChanged()
             assert.equal(1, scans)
             assert.truthy(printed():find(
-                "Mailworthy|r: 4 bag slots left. 14 items are worth mailing: +2g 24s 60c more than vendoring.", 1, true), printed())
-            assert.equal("Worth mailing now: 14 items, +2g 24s 60c", ns.Trip.TooltipText())
+                "Mailworthy|r: 4 bag slots left. 14 items are worth mailing: +2g 24s 92c more than vendoring.", 1, true), printed())
+            assert.equal("Worth mailing now: 14 items, +2g 24s 92c", ns.Trip.TooltipText())
         end)
 
         it("scans again only when the bags changed; room again clears the tooltip line", function()
@@ -158,7 +158,7 @@ describe("worth a mailbox trip", function()
             bagsChanged()
             assert.equal(3, scans)
             assert.equal(1, tripLines(), printed())
-            assert.equal("Worth mailing now: 14 items, +2g 24s 60c", ns.Trip.TooltipText(), "the tooltip still follows the bags")
+            assert.equal("Worth mailing now: 14 items, +2g 24s 92c", ns.Trip.TooltipText(), "the tooltip still follows the bags")
         end)
 
         it("nearly full with nothing worth mailing says nothing; the line comes when something is", function()
@@ -171,7 +171,7 @@ describe("worth a mailbox trip", function()
             prices[ore.hyperlink] = 1700
             WowStub.setBag(2, 4, ore) -- slot 28
             bagsChanged()
-            assert.truthy(printed():find("2 bag slots left. 14 items are worth mailing: +2g 24s 60c more than vendoring.", 1, true),
+            assert.truthy(printed():find("2 bag slots left. 14 items are worth mailing: +2g 24s 92c more than vendoring.", 1, true),
                 printed())
         end)
     end)
@@ -188,7 +188,7 @@ describe("worth a mailbox trip", function()
             bagsChanged()
             assert.equal(2, scans)
             assert.truthy(printed():find("3 bag slots left. 14 items are worth mailing", 1, true), printed())
-            assert.equal("Worth mailing now: 14 items, +2g 24s 60c", ns.Trip.TooltipText())
+            assert.equal("Worth mailing now: 14 items, +2g 24s 92c", ns.Trip.TooltipText())
         end)
 
         it("a stack that grew is seen", function()
@@ -396,7 +396,7 @@ describe("worth a mailbox trip", function()
             bagsChanged()
             local text = hover()
             assert.truthy(text:find("Bank alt: " .. BANK_ALT, 1, true), text)
-            assert.equal("Worth mailing now: 14 items, +2g 24s 60c", lines[#lines])
+            assert.equal("Worth mailing now: 14 items, +2g 24s 92c", lines[#lines])
             assert.equal(1, scans, "from the cached result")
         end)
 

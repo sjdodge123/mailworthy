@@ -119,7 +119,7 @@ describe("bank alt view", function()
         local item
         for _, i in ipairs(ns.BankAlt.Refresh().mail) do if i.itemID == 2770 then item = i end end
         assert.equal(0, item.result.postage)
-        assert.equal(826 - 50 - 25, item.result.gain, "half of the 1s minimum deposit")
+        assert.equal(826 - 6 - 25, item.result.gain, "half of the 12c deposit: floor(25 x 5%) x 12")
     end)
 
     it("B: bank it for a later phase, with the tooltip and a summary row", function()
@@ -131,10 +131,10 @@ describe("bank alt view", function()
         assert.equal("BH", tagOf(combined.Items[5]), "on the bank alt: bank it here")
         local text = hover(WowStub.link(10940, "Strange Dust"), 10940)
         assert.truthy(text:find("Mailworthy  |cffffffff[BH: Bank here]|r", 1, true), text)
-        -- no postage here: 950 - 50 (half the 1s minimum deposit) - 20 vendor = 8s 80c
+        -- no postage here: 950 - 6 (half the 12c deposit) - 20 vendor = 9s 24c
         assert.truthy(text:find("Bank it here, don't list it yet: enchanting materials sell once raids open (launch day 35). "
-            .. "Listed today it would bring 1s each, 8s 80c more than a vendor.", 1, true), text)
-        assert.same({ stacks = 1, items = 10, gain = 880 }, ns.BankAlt.Summary(ns.BankAlt.Refresh()).b)
+            .. "Listed today it would bring 1s each, 9s 24c more than a vendor.", 1, true), text)
+        assert.same({ stacks = 1, items = 10, gain = 924 }, ns.BankAlt.Summary(ns.BankAlt.Refresh()).b)
         ns.HandleSlash("summary")
         assert.is_true(MailworthySummaryFrame:IsShown())
     end)
@@ -178,7 +178,7 @@ describe("bank alt view", function()
             .. ", from Tilda Quickfoot", 1, true), text)
         text = hover(WowStub.link(2770, "Copper Ore"), 2770)
         assert.truthy(text:find("Auction price today: 1s 74c each (scanned today). After the 5% cut and the 24h deposit: "
-            .. "7s 51c more than a vendor.", 1, true), text)
+            .. "7s 95c more than a vendor.", 1, true), text)
         assert.is_nil(text:find("Mailed for", 1, true), "never mailed: no such line")
     end)
 
@@ -254,7 +254,7 @@ describe("bank alt view", function()
         assert.equal("DE", tagOf(combined.Items[3]))
         assert.truthy(hover(ring, 6360):find("Disenchanting today: 10s, 9s 50c more than a vendor. "
             .. "No current auction price to compare.", 1, true))
-        -- 9s listed: 855 - 50 (half the 1s minimum deposit) = 8s 05c, under the 10s disenchant.
+        -- 9s listed: 855 - 12 (half the 24c deposit) = 8s 43c, under the 10s disenchant.
         _G.Auctionator.Database:SetPrice("6360", 900)
         combined:UpdateItems()
         assert.truthy(hover(ring, 6360):find("No current auction price", 1, true), "not before the delay")
@@ -263,7 +263,7 @@ describe("bank alt view", function()
         assert.equal("DE", tagOf(combined.Items[3]))
         local text = hover(ring, 6360)
         assert.truthy(text:find("Disenchanting today: 10s, 9s 50c more than a vendor. The auction house brings less: "
-            .. "9s each (scanned today), 7s 55c more than a vendor after the 5% cut and the 24h deposit.", 1, true), text)
+            .. "9s each (scanned today), 7s 93c more than a vendor after the 5% cut and the 24h deposit.", 1, true), text)
         -- 24s listed: the auction house wins.
         _G.Auctionator.Database:SetPrice("6360", 2400)
         WowStub.runTimers()
@@ -437,7 +437,7 @@ describe("bank alt view", function()
     it("summary: stacks to list, items to disenchant, what's now better at a vendor", function()
         MailworthyDB.mailed = { [2589] = { route = "ah", at = WowStub.state.serverTime } }
         local s = ns.BankAlt.Summary(ns.BankAlt.Refresh())
-        assert.same({ stacks = 1, items = 5, gain = 751 }, s.ah)
+        assert.same({ stacks = 1, items = 5, gain = 795 }, s.ah)
         assert.same({ stacks = 1, items = 1, gain = 950 }, s.de)
         assert.same({ stacks = 1, items = 20, vendor = 200, wasAuction = 1 }, s.v)
         MailworthyDB.mailed = { [2589] = { route = "bank", listRoute = "ah", at = WowStub.state.serverTime } }
@@ -728,11 +728,11 @@ describe("bank alt on a second account (never sent, no pick from a main)", funct
         _G.MailworthySettingsHere:Click()
         local text = hover(WowStub.link(2770, "Copper Ore"), 2770)
         assert.truthy(text:find("Mailworthy  |cffffffff[AH: Auction]|r", 1, true), text)
-        assert.truthy(text:find("7s 51c more than a vendor.", 1, true), text)
+        assert.truthy(text:find("7s 95c more than a vendor.", 1, true), text)
         assert.is_nil(text:find("Mailed for", 1, true), "no record: no such line")
         assert.is_nil(MailworthyDB.mailed, "hovering writes nothing")
         local s = ns.BankAlt.Summary(ns.BankAlt.Refresh())
-        assert.same({ stacks = 1, items = 5, gain = 751 }, s.ah)
+        assert.same({ stacks = 1, items = 5, gain = 795 }, s.ah)
         assert.same({ stacks = 1, items = 20, vendor = 200, wasAuction = 0 }, s.v)
         ns.HandleSlash("summary")
         assert.is_true(MailworthySummaryFrame:IsShown())

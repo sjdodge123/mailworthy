@@ -161,6 +161,7 @@ vendor  = v * n
 a       = the last scan's price, or the median of the last 3 scanned days' highest minimum
           buyout (Auctionator's history) when that is lower (a spike); -10% when inexact
 deposit = floor(v * n * 0.05) * 12      -- 24h listing (x1 / x4 for 2h / 8h)
+                                        -- at least 1c per listing (1s until the maintenance of 2026-11-17)
 counted = deposit * relistFactor        -- 0.5: the game refunds it on a sale; a glut counts it in full
                                         -- with TradeSkillMaster's sale rate: deposit * (1 - rate)
 a       = min(a, TSM's market value)    -- with TradeSkillMaster, while its realm data is within the age limit
