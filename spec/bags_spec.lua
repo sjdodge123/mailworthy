@@ -94,17 +94,18 @@ describe("bag scan", function()
         local ore = byName(result.mail, "Copper Ore")
         assert.equal(25, ore.count)
         assert.equal(2, ore.stacks)
-        -- 1250 x 0.95 = 1187; deposit floor(125 x 5%) x 12 = 72, raised to 1s per stack (Forever's
-        -- minimum) = 200, half counted; postage 2 x 30
-        assert.equal(1187 - 100 - 60, ore.result.ahNet)
-        assert.equal(1187 - 100 - 60 - 125, ore.result.gain)
+        -- 1250 x 0.95 = 1187; deposit floor(125 x 5%) x 12 = 72 (over Forever's 1c minimum per stack),
+        -- half counted; postage 2 x 30
+        assert.equal(72, ore.result.deposit)
+        assert.equal(1187 - 36 - 60, ore.result.ahNet)
+        assert.equal(1187 - 36 - 60 - 125, ore.result.gain)
         assert.equal(2, #result.mail)
         assert.equal("not worth it", byName(result.keep, "Linen Cloth").result.reason)
         assert.equal("soulbound", byName(result.unmailable, "Hearthstone").result.reason)
         assert.equal("quest item", byName(result.unmailable, "Quest Thing").result.reason)
         assert.is_nil(byName(result.keep, "Hearthstone"), "never-mailable items aren't in the keep list")
         assert.equal("staple trade good (no price yet)", byName(result.mail, "Rough Stone").result.reason)
-        assert.same({ items = 35, stacks = 3, mails = 1, gain = 902, postage = 90, routed = 0, unpriced = 1,
+        assert.same({ items = 35, stacks = 3, mails = 1, gain = 966, postage = 90, routed = 0, unpriced = 1,
             longShots = 0, longGain = 0, recipients = { "" },
             byRecipient = { [""] = { items = 35, stacks = 3, mails = 1, what = {} } } },
             result.totals)
@@ -206,12 +207,12 @@ describe("bag scan", function()
         assert.equal(30, ore.result.ahUnit, "TSM's market value under Auctionator's 50c")
         assert.same({ market = 30, was = 50 }, ore.result.tsmCap)
         assert.equal(0.125, ore.result.saleRate)
-        -- deposit 2s (two stacks at the 1s minimum), 87.5% of it counted
-        assert.equal(175, ore.result.depositCounted)
+        -- deposit 72c (floor(125 x 5%) x 12), 87.5% of it counted
+        assert.equal(63, ore.result.depositCounted)
         local report = ns.Bags.Report(result)
         assert.truthy(report:find("TSM: market value 30c (caps the price), 13% of postings sell in the region, yours 60%, "
             .. "2.4 sold a day, 60-day price 41c", 1, true), report)
-        assert.truthy(report:find("deposit 2s counted 1s 75c (by TSM's sale rate)", 1, true), report)
+        assert.truthy(report:find("deposit 72c counted 63c (by TSM's sale rate)", 1, true), report)
         -- Codex review, 2026-11-30: TSM's market value is never presented as the median
         assert.truthy(report:find("AH 30c each (TSM's market value; last scan 50c), 0 days old", 1, true), report)
         -- TSM's realm data past the age limit: its market value is shown, not used; the sale rate still is
@@ -226,7 +227,7 @@ describe("bag scan", function()
         result = ns.Bags.Evaluate()
         ore = byName(result.mail, "Copper Ore")
         assert.is_nil(ore.result.saleRate)
-        assert.equal(100, ore.result.depositCounted)
+        assert.equal(36, ore.result.depositCounted)
         assert.is_nil(ns.Bags.Report(result):find("TSM:", 1, true))
         ns.HandleSlash("feature tsmSignals on")
     end)
@@ -269,7 +270,7 @@ describe("bag scan", function()
             end
             assert.equal("junk (no price data)", byName(result.keep, "Grey Junk").result.reason, "junk stays for the vendor")
             assert.equal("not worth it", byName(result.keep, "Linen Cloth").result.reason, "priced items follow the numbers")
-            assert.equal(902, result.totals.gain)
+            assert.equal(966, result.totals.gain)
         end
         local report = ns.Bags.Report(ns.Bags.Evaluate())
         assert.truthy(report:find("prices: Auctionator (no auction price yet: to the bank alt)", 1, true), report)
@@ -284,7 +285,7 @@ describe("bag scan", function()
         WowStub.state.serverTime = ns.Valuation.LAUNCH_EPOCH + 90 * 86400
         local report = ns.Bags.Report(ns.Bags.Evaluate())
         assert.truthy(report:find("min gain 5s (6s 52c at launch day 90) and 25%", 1, true), report)
-        assert.truthy(report:find("gain 9s 2c (needs 6s 52c)", 1, true), report)
+        assert.truthy(report:find("gain 9s 66c (needs 6s 52c)", 1, true), report)
     end)
 
     it("a late-demand item before the raids goes in the mail as BANK", function()
@@ -344,8 +345,8 @@ describe("bag scan", function()
         local s = ns.Bags.CurrentSettings()
         assert.equal(1, s.duration)
         assert.is_false(s.disenchant)
-        -- the 2h deposit is floor(125 x 5%) = 6, under the 1s minimum for each of the 2 stacks
-        assert.equal(200, byName(ns.Bags.Evaluate().mail, "Copper Ore").result.deposit)
+        -- the 2h deposit is floor(125 x 5%) = 6 (the 1s minimum that hid it went 2026-11-17)
+        assert.equal(6, byName(ns.Bags.Evaluate().mail, "Copper Ore").result.deposit)
     end)
 
     it("keeps the materials this character's professions use; the setting lets them go", function()
@@ -484,9 +485,9 @@ describe("bag scan", function()
         has("prices: Auctionator")
         has("settings: 24h listing (deposit x12), AH cut 5%, postage 30c per stack, min gain 5s and 25%, "
             .. "disenchant off, max price age 7 days, launch day 20")
-        has("total: 35 items (3 stacks) in 1 mail(s), 9s 2c more than vendoring, postage 90c")
+        has("total: 35 items (3 stacks) in 1 mail(s), 9s 66c more than vendoring, postage 90c")
         has("MAIL AH [Copper Ore] x25 (2 stacks): auction house - vendor 5c each = 1s 25c; AH 50c each, 0 days old; "
-            .. "AH net 10s 27c (cut 5%, deposit 2s counted 1s, postage 60c); gain 9s 2c (needs 5s)")
+            .. "AH net 10s 91c (cut 5%, deposit 72c counted 36c, postage 60c); gain 9s 66c (needs 5s)")
         has("KEEP [Linen Cloth] x20: not worth it - vendor 10c each = 2s; AH 40c each, 0 days old; "
             .. "AH net 6s 70c (cut 5%, deposit 1s 20c counted 60c, postage 30c); gain 4s 70c (needs 5s)")
         has("NOT MAILABLE (soulbound, quest or conjured, not listed in the window): [Hearthstone] x1, [Quest Thing] x1")
@@ -494,7 +495,7 @@ describe("bag scan", function()
         assert.same({}, WowStub.state.sent)
         assert.same({}, WowStub.state.used)
         local log = table.concat(ns.Log.Lines(), "\n")
-        assert.truthy(log:find("[scan] 2 to mail (3 stacks, 1 mails, gain 9s 2c), 1 kept", 1, true), log)
+        assert.truthy(log:find("[scan] 2 to mail (3 stacks, 1 mails, gain 9s 66c), 1 kept", 1, true), log)
     end)
 
     it("/mw scan says what 'Sell what I gather' does", function()
