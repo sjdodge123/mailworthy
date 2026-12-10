@@ -65,6 +65,7 @@ describe("first mail note", function()
     end)
 
     it("an error in the note never stops the mail: it goes with no text", function()
+        WowStub.expectErrors = true
         WowStub.setBag(0, 1, WowStub.item(3001, "Ore 1", { count = 5, sell = 5 }))
         _G.Auctionator = { API = { v1 = {
             GetAuctionPriceByItemLink = function() return 500 end,

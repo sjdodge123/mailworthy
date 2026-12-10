@@ -36,6 +36,7 @@ describe("Util", function()
 
     it("a listener's error is logged and never stops the others", function()
         ns.Init()
+        WowStub.expectErrors = true
         local s, after = ns.Util.Signal("test area"), false
         s.Add(function() error("listener broke") end)
         s.Add(function() after = true end)
@@ -49,6 +50,7 @@ describe("Util", function()
 
     it("Locks and Pins listeners now log their errors (they were dropped silently)", function()
         ns.Init()
+        WowStub.expectErrors = true
         for _, add in ipairs({ ns.Locks.OnChanged, ns.Pins.OnChanged }) do
             add(function() error("redraw failed") end)
         end

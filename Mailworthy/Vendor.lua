@@ -79,6 +79,8 @@ local status            -- { text, warn }: the line after a run
 local heldForReturn = 0 -- V stacks left off the list: another player mailed them here
 local asked             -- the stacks Vendor all's question named (Codex review, 2026-12-02: a refresh while it
                         -- asked changed the list, and the second press sold more than the question said)
+local lastVisit         -- what the dock did at the last merchant opening and why (Vendor.OpenDecision), for
+                        -- /mw report
 
 local function money(c) return ns.Valuation.Money(c) end
 
@@ -144,12 +146,13 @@ Vendor.UNLISTED_WORDS = { soulbound = "soulbound", owed = "another player mailed
 
 --- What the bags hold for the dock, valued as the bag tags are (BankAlt.Settings): { sell = {items with a V
 --- verdict a vendor pays for}, kept = {items kept from the dock this visit, locked}, unlisted = { { item, why } }
---- (tagged V, not on the list: Vendor.SOULBOUND, OWED, NO_PRICE, OTHER) }, each list by name.
+--- (tagged V, not on the list: Vendor.SOULBOUND, OWED, NO_PRICE, OTHER), notLoaded = how many items have no
+--- verdict yet (their data isn't loaded) }, each list by name.
 --- Never an item another player mailed this character (owedBack): those may go back to them. Never a
 --- soulbound item unless it is vendor-pinned (the scan's unmailable list: its V tag says a vendor buys it,
 --- and selling one can't be taken back past the Buyback tab).
 function Vendor.Items()
-    local out = { sell = {}, kept = {}, unlisted = {} }
+    local out = { sell = {}, kept = {}, unlisted = {}, notLoaded = 0 }
     local result = ns.Bags.Evaluate(ns.BankAlt.Settings())
     local owed = owedBack()
     local banksHere = ns.Config.BanksHere()
@@ -158,6 +161,8 @@ function Vendor.Items()
         for _, item in ipairs(list) do
             local isV = ns.Valuation.Verdict(item, banksHere) == "v"
             local why
+            -- An item whose data the client hasn't loaded has no verdict yet: it may be a V once it has.
+            if ns.Valuation.Is(item.result, ns.Valuation.K.notLoaded) then out.notLoaded = out.notLoaded + 1 end
             if isV and owed[item.itemID] and #owed[item.itemID] > 0 then
                 heldForReturn = heldForReturn + #item.slots
                 isV, why = false, Vendor.OWED
@@ -717,14 +722,50 @@ local function show(source, auto)
     if auto and W.FoldRemembered(frame) then
         W.ShowFolded(frame)
         Vendor.Refresh()
-        return
+        return "folded"
     end
     frame:Show()
     frame:Raise()
     Vendor.Refresh()
     ns.Log.Add("ui", "vendor dock shown by %s (%s; %d to sell, %d kept)", tostring(source), side, #listed.sell,
         #listed.kept)
+    return side
 end
+
+-- Why it opened by itself, or didn't --------------------------------------------------------------
+-- Operator, 2026-12-10: "sometimes when i visit a vendor the vendor popup doesnt come up". Nothing said
+-- which of its conditions held it, so every merchant opening now leaves one line (the log, and the last
+-- one in /mw report): what there was to sell and what the dock did. Words only: it decides nothing new.
+
+--- Pure: does the dock open by itself at a merchant, and the reason in words. `s` = { feature (switch
+--- vendorDock), opens (Config.Opens: Quick setup's "Open at a merchant"), shown (it is open already), sell
+--- (items listed to sell), host (the merchant window is on screen) }. Returns opens, why; with `opens`
+--- and no merchant window yet, it waits for it (the handler's `wanted`).
+function Vendor.OpenDecision(s)
+    if not s.feature then return false, "switched off (/mw feature vendorDock on)" end
+    if not s.opens then return false, "\"Open at a merchant\" is off (Quick setup)" end
+    if s.shown then return false, "it was open already" end
+    if (s.sell or 0) <= 0 then return false, "nothing to sell" end
+    return true, s.host and "opened" or "waiting for the merchant window"
+end
+
+--- Pure: the line a merchant opening leaves: what the bags held for the dock (stacks, as the merchant
+--- button counts them), then what it did. `items`: Vendor.Items'; `did`: Vendor.OpenDecision's words, or
+--- how it opened.
+function Vendor.VisitText(items, did)
+    local unlisted, loading = #(items.unlisted or {}), items.notLoaded or 0
+    local stacks = stackCount(items.sell or {})
+    return string.format("%d stack%s to sell%s%s: %s", stacks, stacks == 1 and "" or "s",
+        unlisted > 0 and string.format(", %d tagged V not listed", unlisted) or "",
+        loading > 0 and string.format(", %d not loaded yet", loading) or "", tostring(did))
+end
+
+local function note(text)
+    lastVisit = text
+    ns.Log.Add("vendor", "merchant visit %d: %s", visits, text)
+end
+--- What the dock did at the last merchant opening (specs, /mw report), or nil before the first.
+function Vendor.LastVisit() return lastVisit end
 
 --- The merchant button, Triangle at the merchant, or /mw vendor: open or close the dock.
 function Vendor.Toggle(source)
@@ -749,6 +790,7 @@ function Vendor.ReportLines()
             or (merchant:IsShown() == true and "shown, out of sight") or "hidden",
         tostring(open), docker and docker.Side() or "never", button and "yes" or "no",
         ns.Config.Opens("vendor") and "on" or "off (Quick setup)") }
+    lines[#lines + 1] = "  last merchant visit: " .. (lastVisit or "none this session")
     local ok, items = pcall(Vendor.Items)
     if not ok then
         lines[#lines + 1] = "  vendor dock: scan error: " .. tostring(items)
@@ -784,9 +826,19 @@ ns.On("MERCHANT_SHOW", function()
     -- there. With the merchant window not up yet the dock waits for it, so it opens docked and never jumps
     -- there from the middle of the screen.
     -- Unless Quick setup switched that off (Config.Opens; operator, 2026-12-03): then only a press opens it.
-    if ns.Features.On("vendorDock") and ns.Config.Opens("vendor") and not frame:IsShown() and #Vendor.Items().sell > 0 then
-        if Vendor.Host() then show("the merchant opening", true) else wanted = true end
+    -- (Until the scan is through: a scan that throws leaves this as the visit's line, and its error in the log.)
+    lastVisit = "the bag scan didn't finish: see the log's [error] line"
+    local items = Vendor.Items()
+    local opens, did = Vendor.OpenDecision({ feature = ns.Features.On("vendorDock"), opens = ns.Config.Opens("vendor"),
+        shown = frame:IsShown(), sell = #items.sell, host = Vendor.Host() ~= nil })
+    if opens then
+        if Vendor.Host() then
+            did = show("the merchant opening", true) == "folded" and "opened folded, as you left it" or did
+        else
+            wanted = true
+        end
     end
+    note(Vendor.VisitText(items, did))
     Vendor.Refresh()
     -- The merchant window comes up after this event: look again on the next frame and a moment later. With
     -- no window by then (an addon shows its own in its place) the dock opens anyway, as it did before.
@@ -795,9 +847,15 @@ ns.On("MERCHANT_SHOW", function()
         if not open or visit ~= visits then return end
         -- Switched off in Quick setup while it waited for the merchant window: it no longer opens by itself
         -- (Codex review, 2026-12-03: the wait opened it all the same).
-        if wanted and not ns.Config.Opens("vendor") then wanted = false end
+        if wanted and not ns.Config.Opens("vendor") then
+            wanted = false
+            note("\"Open at a merchant\" was switched off while it waited for the merchant window")
+        end
         if wanted and not frame:IsShown() and (last or Vendor.Host()) then
-            show("the merchant opening", true)
+            local host = Vendor.Host() ~= nil
+            local how = show("the merchant opening", true)
+            note(string.format("%s %s", how == "folded" and "opened folded, as you left it" or "opened",
+                host and "once the merchant window was up" or "without a merchant window (none came up)"))
         elseif follow() then
             Vendor.Refresh()
         end
@@ -807,6 +865,7 @@ ns.On("MERCHANT_SHOW", function()
     C_Timer.After(Vendor.SETTLE, function() again(true) end)
 end)
 ns.On("MERCHANT_CLOSED", function()
+    local was = open
     open = false
     wanted = false
     runs = runs + 1 -- a run in progress is over, whatever opens next
@@ -814,6 +873,19 @@ ns.On("MERCHANT_CLOSED", function()
     if not selling then listed = { sell = {}, kept = {}, unlisted = {} } end
     if frame and not selling then W.Close(frame) end -- the window, or its folded bar
     Vendor.Refresh()
+    -- The game hides its merchant window from another event than this one (Vendor.Host): one still up a
+    -- frame after a closing that no new opening followed means the dock closed on an event the window
+    -- outlived. Said in the log and the visit's line, so a report shows it; nothing is reopened on it
+    -- (Vendor.AtMerchant decides what may be sold, from this event).
+    if was then
+        local visit = visits
+        C_Timer.After(0, function()
+            if visit ~= visits or open or not Vendor.Host() then return end
+            lastVisit = (lastVisit or "") .. "; then MERCHANT_CLOSED came with the merchant window still up"
+            ns.Log.Add("vendor", "merchant visit %d: MERCHANT_CLOSED, and the merchant window is still up a frame later",
+                visits)
+        end)
+    end
 end)
 ns.On("BAG_UPDATE_DELAYED", function()
     if open and not selling then Vendor.Refresh() end

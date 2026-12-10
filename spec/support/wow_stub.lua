@@ -82,6 +82,7 @@ function WowStub.reset()
     for i = #printed, 1, -1 do printed[i] = nil end
     for i = #WowStub.timers, 1, -1 do WowStub.timers[i] = nil end
     WowStub.menuModifiers = {}
+    WowStub.expectErrors = nil -- load_addon: a logged error fails the spec unless it set this
     WowStub.focusCalls = 0
     WowStub.managerCalls = {}
     _G.MailworthyDB, _G.MailworthyCharDB = nil, nil
