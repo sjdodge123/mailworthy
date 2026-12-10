@@ -640,7 +640,8 @@ function Routes.Units(item, price, settings)
     local unit
     if type(price) == "table" and price.ah ~= nil
         and (price.age == nil or price.age <= (settings and settings.maxAgeDays or math.huge)) then
-        unit = ns.Valuation.UnitPrice(price) -- one price for the item: TSM's market value caps it here too
+        -- one price for the item: TSM's market value caps it here too, and a trade good's depth counts
+        unit = ns.Valuation.UnitPrice(price, nil, item)
     end
     local capUnit = unit
     if capUnit == nil and ns.Valuation.RecipeProfession(item) and type(price) == "table" and price.ah ~= nil then

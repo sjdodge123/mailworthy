@@ -111,7 +111,8 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   "i would like mailworthy to pick up on that spike and recommend selling at those prices"): a material a
   profession keeps (Here or Alt; never a bank-here pin, a class skill's item or a reagent) goes to that AH
   place **by itself** while its price is a spike (`Valuation.Spike`): today's or yesterday's scan at least
-  twice the usual price (the 3-day median, or TradeSkillMaster's market value when lower), and selling it
+  twice the usual price (the 3-day median, or TradeSkillMaster's market value when lower; a trade good with a
+  count of units listed is counted by its depth first, pick 4D below), and selling it
   now worth at least the usual minimum gain more than buying the same units back at that usual price (this
   account's own auctions of it lower that like any auction verdict; a tag's scan moves nothing where the
   mailbox wouldn't: no bank alt, skipped, or the bank alt itself). It
@@ -244,11 +245,20 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   for less when few are listed) times the gain less the deposit, less the postage (`Valuation.LongShot`; operator,
   2026-11-30: "the current price is 29s, it might be worth the risk to ah it", pick "Long shot to AH"; then, on the
   four refinements of docs/ALGORITHM-RESEARCH.md 7.5, "can you do 1-4?"); never past a hard
-  keep, a profession's keep, vendor trash or a failed price call. With TradeSkillMaster installed, beside Auctionator
+  keep, a profession's keep, vendor trash or a failed price call. A **trade good** is no long shot (operator,
+  2026-12-10, pick 4D on `media/route-override-prototype.html`: "the longshot rule moreso applies to a piece of
+  gear that might or might not sell. the price of a commodity like leather is a lot more solid ... the volume
+  that the leather is selling at speaks a lot more about the ability to sell"): when today's or yesterday's
+  scan is above its usual price and the price source says how many units are listed, it is valued between
+  the two by those units against ours, usual x (last / usual) ^ (listed / (listed + count))
+  (`Valuation.DepthPrice`, in `Valuation.UnitPrice`: the verdict, a binding's cap and the spike on a kept
+  material read that one price), so a deep market's new price counts on its first day and a few units left
+  after a buyout count for little; above TradeSkillMaster's market value too, which is the usual price it
+  starts from (operator, the same day: "Yes, allow it"). With no count of units listed nothing changes; never in a glut. With TradeSkillMaster installed, beside Auctionator
   or alone, its other numbers go into every auction verdict (`Prices.TSMSignals`, `Valuation.TSM`; operator,
   2026-11-30: "can we build out the tsm data integrations so that our recommendations are more accurate?", pick
   "Every AH verdict"): its market value caps the price like the median does (only while its realm data is within
-  the age limit), its sale rate says how much of the deposit counts in place of the flat half, and in a long shot
+  the age limit; a trade good counted by its depth, below, starts from that value and can count above it), its sale rate says how much of the deposit counts in place of the flat half, and in a long shot
   the sale rate is the chance at the usual price and the market value tells a leftover listing from a market that
   moved. They change what an item is worth, never past a keep; and, like any price, what a price rule then does with it
   (a binding's cap and an Enchanting binding's Gear switch read the same capped price: `Valuation.UnitPrice`),
