@@ -81,6 +81,8 @@ local asked             -- the stacks Vendor all's question named (Codex review,
                         -- asked changed the list, and the second press sold more than the question said)
 local lastVisit         -- what the dock did at the last merchant opening and why (Vendor.OpenDecision), for
                         -- /mw report
+local visitItems        -- what the bags held for the dock at that opening (Vendor.Items'): every later line of
+                        -- the visit keeps its counts
 
 local function money(c) return ns.Valuation.Money(c) end
 
@@ -760,9 +762,12 @@ function Vendor.VisitText(items, did)
         loading > 0 and string.format(", %d not loaded yet", loading) or "", tostring(did))
 end
 
-local function note(text)
-    lastVisit = text
-    ns.Log.Add("vendor", "merchant visit %d: %s", visits, text)
+-- The visit's line: what the bags held when the merchant opened, then `did`. A later line of the same
+-- visit (the window came up, the switch went off while it waited) keeps those counts (Codex review,
+-- 2026-12-10: it replaced the whole line, and the report lost what there was to sell).
+local function note(did)
+    lastVisit = Vendor.VisitText(visitItems or {}, did)
+    ns.Log.Add("vendor", "merchant visit %d: %s", visits, lastVisit)
 end
 --- What the dock did at the last merchant opening (specs, /mw report), or nil before the first.
 function Vendor.LastVisit() return lastVisit end
@@ -827,8 +832,12 @@ ns.On("MERCHANT_SHOW", function()
     -- there from the middle of the screen.
     -- Unless Quick setup switched that off (Config.Opens; operator, 2026-12-03): then only a press opens it.
     -- (Until the scan is through: a scan that throws leaves this as the visit's line, and its error in the log.)
-    lastVisit = "the bag scan didn't finish: see the log's [error] line"
+    visitItems = nil
+    lastVisit = "the bag scan didn't finish: see the log's error line"
     local items = Vendor.Items()
+    visitItems = items
+    -- (The scan is through: what stops the opening from here on isn't the scan's; Codex review, 2026-12-10.)
+    lastVisit = Vendor.VisitText(items, "opening it didn't finish: see the log's error line")
     local opens, did = Vendor.OpenDecision({ feature = ns.Features.On("vendorDock"), opens = ns.Config.Opens("vendor"),
         shown = frame:IsShown(), sell = #items.sell, host = Vendor.Host() ~= nil })
     if opens then
@@ -838,7 +847,7 @@ ns.On("MERCHANT_SHOW", function()
             wanted = true
         end
     end
-    note(Vendor.VisitText(items, did))
+    note(did)
     Vendor.Refresh()
     -- The merchant window comes up after this event: look again on the next frame and a moment later. With
     -- no window by then (an addon shows its own in its place) the dock opens anyway, as it did before.

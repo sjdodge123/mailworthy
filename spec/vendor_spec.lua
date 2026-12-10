@@ -271,13 +271,46 @@ describe("selling V items at a vendor", function()
             assert.equal("3 stacks to sell, 1 tagged V not listed: waiting for the merchant window", visit())
             MerchantFrame:Show()
             WowStub.runTimers(0)
-            assert.equal("opened once the merchant window was up", visit())
+            assert.equal("3 stacks to sell, 1 tagged V not listed: opened once the merchant window was up", visit(),
+                "the counts stay (Codex review, 2026-12-10)")
             MerchantFrame:Hide()
             ns.Fire("MERCHANT_CLOSED")
             -- no merchant window at all
             ns.Fire("MERCHANT_SHOW")
             WowStub.runTimers()
-            assert.equal("opened without a merchant window (none came up)", visit())
+            assert.equal("3 stacks to sell, 1 tagged V not listed: opened without a merchant window (none came up)", visit())
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            -- switched off while it waited for the window
+            ns.Fire("MERCHANT_SHOW")
+            ns.Config.SetOpens("vendor", false)
+            WowStub.runTimers(0)
+            assert.equal("3 stacks to sell, 1 tagged V not listed: \"Open at a merchant\" was switched off while it waited"
+                .. " for the merchant window", visit())
+        end)
+
+        -- Codex review, 2026-12-10: the line said the bag scan didn't finish whatever threw.
+        it("a scan that throws, and an opening that throws after the scan: the line says which", function()
+            WowStub.expectErrors = true
+            local items = ns.Vendor.Items
+            ns.Vendor.Items = function() error("scan broke") end
+            merchant()
+            ns.Vendor.Items = items
+            assert.equal("the bag scan didn't finish: see the log's error line", visit())
+            assert.is_true(logged("MERCHANT_SHOW handler:"))
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            local frame = ns.Vendor.Frame()
+            local raise = frame.Raise
+            frame.Raise = function() error("raise broke") end
+            merchant()
+            frame.Raise = raise
+            assert.equal("3 stacks to sell, 1 tagged V not listed: opening it didn't finish: see the log's error line", visit())
+            assert.same({}, soldIDs())
+            -- (both were on purpose: after_each reads the log for any other)
+            for i = #MailworthyDB.log, 1, -1 do
+                if MailworthyDB.log[i]:find("[error]", 1, true) then table.remove(MailworthyDB.log, i) end
+            end
         end)
 
         it("an item whose data isn't loaded yet is counted: it may be a V once it is", function()

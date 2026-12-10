@@ -129,7 +129,7 @@ function Nav.Select(button)
     end
     for _, fn in ipairs(listeners) do
         local ok, err = pcall(fn, button)
-        if not ok then ns.Log.Add("nav", "select listener error: %s", tostring(err)) end
+        if not ok then ns.Log.Caught("nav", "select listener error: %s", tostring(err)) end
     end
 end
 
@@ -180,7 +180,7 @@ function Nav.Move(dir)
     local wrap = root and (wraps[root] or Nav.DefaultWrap)
     if not wrap then return end
     local ok, target = pcall(wrap, dir, current)
-    if not ok then return ns.Log.Add("nav", "wrap error: %s", tostring(target)) end
+    if not ok then return ns.Log.Caught("nav", "wrap error: %s", tostring(target)) end
     if target == true then return Nav.Reset() end
     if type(target) == "table" and target ~= current and entryFor(target, candidates) then Nav.Select(target) end
 end

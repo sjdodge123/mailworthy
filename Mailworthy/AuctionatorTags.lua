@@ -140,7 +140,7 @@ function AuctionatorTags.Install()
         local okDraw, errDraw = pcall(AuctionatorTags.OnSetItemInfo, button, info)
         if not okDraw then
             state.errors = state.errors + 1
-            ns.Log.Add("atrtags", "tag error: %s", tostring(errDraw))
+            ns.Log.Caught("atrtags", "tag error: %s", tostring(errDraw))
         end
     end)
     if not ok then

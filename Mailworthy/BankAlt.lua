@@ -520,7 +520,7 @@ function BankAlt.InstallTooltip()
     end
     local ok, err = pcall(processor.AddTooltipPostCall, itemType, function(tooltip, data)
         local okLines, errLines = pcall(onTooltip, tooltip, data)
-        if not okLines then ns.Log.Add("bankalt", "tooltip error: %s", tostring(errLines)) end
+        if not okLines then ns.Log.Caught("bankalt", "tooltip error: %s", tostring(errLines)) end
     end)
     ns.Log.Add("bankalt", "tooltip lines %s", ok and "installed" or ("failed: " .. tostring(err)))
     return ok

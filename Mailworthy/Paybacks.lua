@@ -569,7 +569,7 @@ function Paybacks.Targets()
     local out = {}
     local ok, list = pcall(Paybacks.ForDebts)
     if not ok then
-        ns.Log.Add("paybacks", "ideas error: %s", tostring(list))
+        ns.Log.Caught("paybacks", "ideas error: %s", tostring(list))
         return out
     end
     for _, d in ipairs(list) do -- most owed first: the first player an item matches keeps it

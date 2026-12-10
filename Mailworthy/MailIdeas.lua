@@ -96,7 +96,7 @@ function S.FillIdeas(_, _, shown)
     if not ns.Paybacks.On() then return end
     local ok, list = pcall(ns.Paybacks.ForDebts)
     if not ok then
-        ns.Log.Add("ui", "payback ideas error: %s", tostring(list))
+        ns.Log.Caught("ui", "payback ideas error: %s", tostring(list))
         return
     end
     local d

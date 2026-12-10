@@ -848,7 +848,7 @@ function Widgets.FoldSummary(f)
     if not fold then return end
     local okTitle, title = pcall(function() return fold.o.title and fold.o.title() end)
     local okSum, sum = pcall(function() return fold.o.summary and fold.o.summary() end)
-    if not okSum then ns.Log.Add("ui", "%s: fold summary error: %s", fold.name, tostring(sum)) end
+    if not okSum then ns.Log.Caught("ui", "%s: fold summary error: %s", fold.name, tostring(sum)) end
     fold.title:SetText(okTitle and title or "")
     fold.sum:SetText(Widgets.FoldLine(okSum and sum or nil))
 end
@@ -887,7 +887,7 @@ local function closeFolded(fold, why)
     if fold.bar:IsShown() then fold.bar:Hide() end
     if fold.o.closed then
         local ok, err = pcall(fold.o.closed)
-        if not ok then ns.Log.Add("ui", "%s: closed-while-folded error: %s", fold.name, tostring(err)) end
+        if not ok then ns.Log.Caught("ui", "%s: closed-while-folded error: %s", fold.name, tostring(err)) end
     end
     ns.Log.Add("ui", "%s closed while folded (%s)", fold.o.log or fold.name, tostring(why))
 end

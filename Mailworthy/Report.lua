@@ -133,6 +133,8 @@ function Report.Build()
     for _, l in ipairs(ns.BankDock.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Vendor.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Widgets.FoldReportLines()) do lines[#lines + 1] = l end
+    -- Errors Mailworthy caught this session (Log.Caught): each has its line in the log below.
+    lines[#lines + 1] = string.format("errors caught this session: %d", ns.Log.CaughtCount())
     for _, l in ipairs(ns.Recipes.ReportLines()) do lines[#lines + 1] = l end
     -- Hand down bags (HandDown.lua): what this client answers about the bags, and each alt's as recorded.
     local okHand, hand = pcall(ns.HandDown.ReportLines)

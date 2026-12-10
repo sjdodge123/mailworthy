@@ -131,7 +131,7 @@ function UI.InstallTooltip()
     end
     local ok, err = pcall(processor.AddTooltipPostCall, itemType, function(tooltip, data)
         local okLine, errLine = pcall(onTooltipData, tooltip, data)
-        if not okLine then ns.Log.Add("ui", "row tooltip error: %s", tostring(errLine)) end
+        if not okLine then ns.Log.Caught("ui", "row tooltip error: %s", tostring(errLine)) end
     end)
     ns.Log.Add("ui", "row tooltip lines %s", ok and "installed" or ("failed: " .. tostring(err)))
     return ok == true

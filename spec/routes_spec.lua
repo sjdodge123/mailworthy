@@ -835,7 +835,6 @@ describe("bindings", function()
         -- Codex review: a send the game rejects (an error code, no throw) is no hello, and a
         -- failed skills message still shows in the one log line.
         it("counts only hellos that went out, and logs a failed message in the hello's line", function()
-            WowStub.expectErrors = true -- the game's refusal is logged as "error 3" on purpose
             WowStub.state.guild = { clubId = 3, members = {} }
             local chat, real = C_ChatInfo, C_ChatInfo.SendAddonMessage
             chat.SendAddonMessage = function() return 3 end

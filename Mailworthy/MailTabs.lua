@@ -108,7 +108,7 @@ ns.On("PLAYER_LOGIN", function()
         if ok then ok, err = pcall(UI.AutoOpen) end
         if ok then ok, err = pcall(UI.CheckTab) end
         if ok then ok, err = pcall(UI.RecheckEmpty, 0.2) end
-        if not ok then ns.Log.Add("ui", "tab watcher error: %s", tostring(err)) end
+        if not ok then ns.Log.Caught("ui", "tab watcher error: %s", tostring(err)) end
     end)
 end)
 -- A mailbox closed and reopened on Send Mail between two watcher ticks still opens the window.

@@ -178,12 +178,12 @@ local function commit(take)
     -- An auction's outcome (a sale's money, an expired auction's item): Auctions.lua counts it, once, here.
     if ns.Auctions then
         local ok, err = pcall(ns.Auctions.Took, h, take)
-        if not ok then ns.Log.Add("auctions", "take error: %s", tostring(err)) end
+        if not ok then ns.Log.Caught("auctions", "take error: %s", tostring(err)) end
     end
     -- A plain bag taken out of a mail: no longer on its way to this character (HandDown.lua).
     if ns.HandDown and take.item then
         local ok, err = pcall(ns.HandDown.Took, take.item.itemID)
-        if not ok then ns.Log.Add("handdown", "take error: %s", tostring(err)) end
+        if not ok then ns.Log.Caught("handdown", "take error: %s", tostring(err)) end
     end
     if not Ledger.On() then return end -- the hooks are in for the auction history alone
     local items = {}
@@ -286,7 +286,7 @@ function Ledger.Install()
     }) do
         if type(rawget(_G, fn)) == "function" then
             local ok, err = pcall(hooksecurefunc, fn, hook)
-            if not ok then ns.Log.Add("ledger", "hook %s error: %s", fn, tostring(err)) end
+            if not ok then ns.Log.Caught("ledger", "hook %s error: %s", fn, tostring(err)) end
         end
     end
     ns.Log.Add("ledger", "mail hooks installed")

@@ -200,7 +200,7 @@ function Locks.BagClick(o)
         end
         local ok, err = pcall(hooksecurefunc, "HandleModifiedItemClick", function(link, itemLocation)
             local okHook, errHook = pcall(o.module.OnModifiedItemClick, link, itemLocation)
-            if not okHook then ns.Log.Add(o.area, "%s hook error: %s", o.click, tostring(errHook)) end
+            if not okHook then ns.Log.Caught(o.area, "%s hook error: %s", o.click, tostring(errHook)) end
         end)
         ns.Log.Add(o.area, "%s hook %s", label, ok and "installed" or ("failed: " .. tostring(err)))
         return ok

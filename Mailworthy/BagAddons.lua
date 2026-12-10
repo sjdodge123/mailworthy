@@ -67,7 +67,7 @@ local baganatorOwner = {} -- our owner key in Baganator's callback registry
 
 local function logError(key, err)
     errors[key] = errors[key] + 1
-    if errors[key] <= 5 then ns.Log.Add("bagaddons", "%s error: %s", BagAddons.NAME[key], tostring(err)) end
+    if errors[key] <= 5 then ns.Log.Caught("bagaddons", "%s error: %s", BagAddons.NAME[key], tostring(err)) end
 end
 
 --- Is this addon's integration on: its switch, and the tags or the glow at all?

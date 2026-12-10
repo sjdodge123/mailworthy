@@ -370,11 +370,14 @@ publishes a tag only after all of CI passes.
 Guard rails against a release that breaks something nobody tested (operator, 2026-12-10: "weve had a few
 release break some functionality. I want to setup some institutional guard rails and make it more stable").
 
-- **A caught error is a failed spec.** The addon catches a handler's or a listener's error and logs it, so
-  the game goes on; `spec/support/load_addon.lua` turns every such log line into a failure of the spec it
-  happens in. A spec that breaks something on purpose sets `WowStub.expectErrors = true` first. Never set
-  it to get a spec to pass; never catch an error without logging it under the `error` area. In game the
-  first such line of a session prints one chat line (`Log.ERROR_NOTE`; operator, 2026-12-10, pick 6A on
+- **A caught error is a failed spec.** The addon catches a handler's, a listener's or a hook's error and
+  logs it, so the game goes on. Every such place logs through `Log.Caught`, never `Log.Add`: the call says
+  it is an error, not the line's wording (`spec/guard_rails_spec.lua` fails a `Log.Add` that does).
+  `spec/support/load_addon.lua` raises on each in the spec it happens in, and `spec/support/helper.lua`
+  fails the spec when it ends for one a `pcall` swallowed. A spec that breaks something on purpose sets
+  `WowStub.expectErrors = true` first. Never set it to get a spec to pass; never catch an error without
+  `Log.Caught`. What it can't see: an error caught and not logged at all. In game the first caught error
+  of a session prints one chat line (`Log.ERROR_NOTE`; operator, 2026-12-10, pick 6A on
   `media/route-override-prototype.html`), so a player can tell a broken window from one with nothing to show.
 - **A window that opens by itself says why it did or didn't.** One log line per opening event with what it
   found and what it did (`Vendor.OpenDecision` / `Vendor.LastVisit`: "merchant visit 3: 0 stacks to sell, 1
@@ -383,7 +386,9 @@ release break some functionality. I want to setup some institutional guard rails
   window that opens by itself gets its line with it.
 - **One way to build each thing is checked, not remembered.** `spec/guard_rails_spec.lua` lists the buttons
   not built by `Widgets` and why; the list only gets shorter. A new exception is added there on purpose,
-  and the PR description says so.
+  and the PR description says so. It reads `CreateFrame` calls: the frame type is always written out as a
+  string (a variable fails it), and no frame comes from XML. It checks buttons only; the other helpers
+  (`Shell`, `SetToggled`, `ConfirmButton`, `Tip`) are still a reviewer's job.
 - **A behaviour only the specs have exercised is not known to work in game.** It goes under "Beta unknowns"
   in README.md with what to check ("Windows and labels" says the same of layouts), and the PR description
   names it.
