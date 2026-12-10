@@ -24,7 +24,9 @@
 --   5A  friends through bindings, one per kind of eater (Food.GROUPS: "Tank food to Bob"), made on a
 --       press in Mail routing. Order: this character, its account's characters, then the player's
 --       bindings; Stamina and Armor food with no tank and no binding: any of the account's characters;
---   6A  never a guild template rule (its own sheet and PR);
+--   6A  never a guild template rule (its own sheet and PR). That sheet: media/guild-food-prototype.html,
+--       picked 2026-12-10 (all As): a guild's template names a player for each kind of eater (Guild.lua,
+--       Routes.GuildFits), after this account's characters and the player's own bindings;
 --   7A  like a profession's materials: to the account's own characters whatever the price, to a friend
 --       under the binding's cap;
 --   8A  "Send food to who eats it" in Settings, for each character, on (off on the bank alt until it is

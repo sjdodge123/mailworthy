@@ -41,7 +41,9 @@ local GUILD_LINE = -66   -- the guild template line in the guild view
 local GUILD_HELP = -96   -- what the rules do, under it
 local GUILD_TOP = -138   -- the first rule row in the guild view
 local LIST_TOP = -72
-UI.TITLE = { routing = "Mail routing", guild = "Guild materials" }
+-- "Guild rules": the name its switch and the list's heading have (operator, 2026-12-10, pick 7A; it was
+-- "Guild materials" while a template held materials only).
+UI.TITLE = { routing = "Mail routing", guild = "Guild rules" }
 UI.SUB = "Where your mail goes, in order: your bindings, the guild's rules, then the bank alt."
 local GUILD_TEXT_WIDTH = WIDTH - 56 - 140 - 90 - 12 -- the list's guild line, left of its two buttons
 
@@ -128,12 +130,12 @@ end
 --- Pure: the guild template line's text and its toggle's ("Guild rules: on" / "off" / "Use guild
 --- rules" before the player chose), or nil toggle when there is no template. `fromText` shows in
 --- place of the author's name (with the Mailworthy mark).
-function UI.GuildText(template, canPublish, fromText)
+function UI.GuildText(template, canPublish, fromText, extra)
     if not template then
         return canPublish and "No guild template yet: add a rule for each profession, then Publish to guild."
             or "No guild template yet: your guild master or an officer makes it here.", nil
     end
-    local n = #(template.rules or {})
+    local n = #(template.rules or {}) + (tonumber(extra) or 0) -- `extra`: its food and potion rules
     local text = string.format("Guild template from %s: %d rule%s", fromText or tostring(template.from), n, n == 1 and "" or "s")
     if template.use == nil then return text .. " |cff33ff99(new)|r", "Use guild rules" end
     return text, template.use and "Guild rules: on" or "Guild rules: off"
@@ -183,9 +185,7 @@ local function createBindingRows()
             if not row.key then return end
             if row.kind == "draft" then
                 if not ns.Guild.DraftToggleGear(row.key) then return end
-                for _, r in ipairs(ns.Guild.Draft() or {}) do
-                    if tonumber(r.profession) == tonumber(row.key) then setHint(UI.GearHint(r, true)) end
-                end
+                setHint(UI.GearHint(ns.Guild.DraftGet(row.key), true))
             elseif row.kind == "route" then
                 if not ns.Routes.ToggleGear(row.key) then return end
                 setHint(UI.GearHint(ns.Routes.Get(row.key)))
@@ -253,9 +253,9 @@ local function createGuild()
         if not ok then
             setHint("|cffff8040Not published: " .. tostring(err) .. ".|r")
         else
-            local text = "Guild template published: " .. ns.Guild.RulesText(ns.Guild.Template().rules) .. "."
+            local text = "Guild template published: " .. ns.Guild.RulesText(ns.Guild.AllRules()) .. "."
             setHint(text)
-            ns.Print(text .. " Members who turn the guild rules on mail these materials.")
+            ns.Print(text .. " Members who turn the guild rules on mail these materials, food and potions.")
         end
         UI.Refresh()
     end, "MailworthyFriendsPublish", function()
@@ -400,7 +400,7 @@ local function fillRows(list, top, kindOf, emptyText)
     for i, row in ipairs(bindingRows) do
         local r = list[first + i]
         local kind = r and kindOf(r) or nil
-        local key = r and (kind == "draft" and r.profession or r.key) or nil
+        local key = r and (kind == "draft" and ns.Guild.RuleId(r) or r.key) or nil
         if key ~= row.key or kind ~= row.kind then W.Disarm(row.remove) end -- the row shows another one now
         row.kind, row.key = kind, key
         show(row.widgets, false)
@@ -467,13 +467,13 @@ end
 
 --- Pure: the list's guild line and its toggle's text (nil: no toggle). `on`: the guild template
 --- feature; `guild`: the player's guild, or nil; `fromText`: the author (with the Mailworthy mark).
-function UI.GuildLineText(on, guild, template, fromText)
+function UI.GuildLineText(on, guild, template, fromText, extra)
     if not on then return "Switched off (/mw feature guildTemplate on).", nil end
     if not guild then return "Not in a guild.", nil end
     if not template then return "No guild template yet.", nil end
-    local n = #(template.rules or {})
+    local n = #(template.rules or {}) + (tonumber(extra) or 0) -- `extra`: its food and potion rules
     local text = string.format("From %s: %d rule%s", fromText or tostring(template.from), n, n == 1 and "" or "s")
-    local _, toggle = UI.GuildText(template, false, fromText)
+    local _, toggle = UI.GuildText(template, false, fromText, extra)
     return text .. (template.use == nil and " |cff33ff99(new)|r" or ""), toggle
 end
 
@@ -483,8 +483,9 @@ local function fillListLines(y)
     y = y - 22
     local on = ns.Guild.On()
     local template = on and ns.Guild.Template() or nil
+    local extras = on and ns.Guild.Extras() or nil
     local text, toggle = UI.GuildLineText(on, on and ns.Guild.Mine() or nil, template,
-        template and withMark(template.from) or nil)
+        template and withMark(template.from) or nil, extras and #(extras.rules or {}) or 0)
     guildLine:SetText(text)
     at(guildLine, 28, y - 4)
     at(guildButton, -24, y, "TOPRIGHT")
@@ -517,10 +518,12 @@ end
 function UI.GuildHelp(canPublish)
     if canPublish then
         return "Members who turn the guild rules on mail each profession's own materials to the player named "
-            .. "(you too). Their own bindings and professions come first."
+            .. "(you too). Their own bindings and professions come first. Food and potions go only while they "
+            .. "suit that player's level."
     end
     return "With the guild rules on, each profession's own materials go to the player named. "
-        .. "Your own bindings and professions come first."
+        .. "Your own bindings and professions come first. Food and potions go only while they suit that "
+        .. "player's level."
 end
 
 --- The guild view's head: the template line with its one-press toggle, then what the rules do.
@@ -533,8 +536,9 @@ local function fillGuildHead(canPublish)
     elseif not name then
         text = "Not in a guild (or the game hasn't said which yet)."
     else
-        local template = ns.Guild.Template()
-        text, toggle = UI.GuildText(template, canPublish, template and withMark(template.from) or nil)
+        local template, extras = ns.Guild.Template(), ns.Guild.Extras()
+        text, toggle = UI.GuildText(template, canPublish, template and withMark(template.from) or nil,
+            extras and #(extras.rules or {}) or 0)
     end
     guildLabel:SetText(text)
     at(guildLabel, 28, GUILD_LINE - 4)
@@ -581,11 +585,12 @@ end
 
 --- Step 2's choices for the picked player: their class's items first when their class is known
 --- (operator, 2026-11-08: a mage-only scroll to a mage friend; not for guild rules, which are
---- per profession), then potions (a tester, 2026-12-03; the operator's pick 5A: under the class row; never
---- a guild rule, pick 4A), a row for each kind (operator, 2026-12-04: "Two rows replace it", "Healing
+--- per profession), then potions (a tester, 2026-12-03; the operator's pick 5A: under the class row),
+--- a row for each kind (operator, 2026-12-04: "Two rows replace it", "Healing
 --- potions / Mana potions"; no Mana potions row for a warrior or a rogue: "No Mana row for them"), then
 --- Food (Food.lua; operator, 2026-12-09, pick 5A: one row, which then asks what the player eats:
---- UI.FoodOptions; never a guild rule, pick 6A), then
+--- UI.FoodOptions). Potions and Food are guild rules too since 2026-12-10 (media/guild-food-prototype.html;
+--- before: never, the potions sheet's pick 4A and the food sheet's 6A), then
 --- every crafting profession. { { id, class, potions ("healing" / "mana"), food, toClass, text, suggested }, ... }.
 function UI.Options(candidate, forGuild)
     local list = {}
@@ -598,7 +603,7 @@ function UI.Options(candidate, forGuild)
             text = skillItems and string.format("%s items (%s, and what only a %s can use)", name, skillItems, name:lower())
                 or string.format("%s items (only a %s can use them)", name, name:lower()) }
     end
-    if not forGuild then
+    do -- (a guild rule too: operator, 2026-12-10, "the health/mana pots dont have guild equivalents")
         -- This character as the player (Routes.Me: no class on it): its own class.
         local toClass = class or (candidate and candidate.sources and candidate.sources.me and ns.Classes.Mine()) or nil
         for _, kind in ipairs(ns.Potions.KINDS) do
@@ -635,7 +640,7 @@ end
 
 --- Step 2's rows right now: what the player can get, or after the Food row what they eat.
 local function stepOptions()
-    if foodStep and target ~= "guild" then return UI.FoodOptions(picked) end
+    if foodStep then return UI.FoodOptions(picked) end
     return UI.Options(picked, target == "guild")
 end
 
@@ -696,11 +701,11 @@ function UI.Refresh()
         fillGuildHead(canPublish)
         local template = ns.Guild.On() and ns.Guild.Template() or nil
         if canPublish then
-            y = fillRows(ns.Guild.Draft() or {}, GUILD_TOP, function() return "draft" end,
+            y = fillRows(ns.Guild.DraftAll() or {}, GUILD_TOP, function() return "draft" end,
                 "No rules yet: press Add a rule to pick yourself or a guild member, then the profession whose "
                 .. "materials they get.")
         else
-            y = fillRows(template and template.rules or {}, GUILD_TOP, function() return "guild" end,
+            y = fillRows(template and ns.Guild.AllRules() or {}, GUILD_TOP, function() return "guild" end,
                 template and "This template has no rules." or "")
         end
         y = hintLine(y)
@@ -749,26 +754,29 @@ end
 function UI.Bind(i)
     local p = picked and stepOptions()[i]
     if not p or not picked then return end
-    if p.food then -- the Food row: which kind of eater, next (never for a guild rule)
-        if target == "guild" then return end
+    if p.food then -- the Food row: which kind of eater, next
         foodStep = true
-        setHint("Your own characters come first: a food one of them is best for never goes to a binding.")
+        setHint(target == "guild" and "Each member's own characters come first: a food one of them is best for never goes to the guild."
+            or "Your own characters come first: a food one of them is best for never goes to a binding.")
         UI.Refresh()
         return
     end
     if target == "guild" and not p.class then
-        local rule, err = ns.Guild.DraftAdd(picked.name, p.id)
+        -- A profession's rule, or a food or potion rule (its kind's name; the member's class: no Mana
+        -- potions rule for a warrior or a rogue).
+        local what = (p.foodGroup and ns.Routes.FOOD[p.foodGroup]) or (p.potions and ns.Routes.POTIONS[p.potions]) or p.id
+        local rule, err = ns.Guild.DraftAdd(picked.name, what, p.toClass)
         if not rule then
             setHint("|cffff8040Not added: " .. tostring(err) .. ".|r")
             return
         end
         setHint(string.format("%s to %s%s. Publish to guild to send it.", ns.Routes.What(rule), rule.to,
             err and (" (was " .. tostring(err) .. ")") or ""))
-        picked, view = nil, "guild"
+        picked, view, foodStep = nil, "guild", false
         UI.Refresh()
         return
     end
-    if target == "guild" and p.potions then return end -- never offered there (pick 4A)
+    if target == "guild" then return end -- a class's items are never a guild rule
     local route, err
     if p.potions then
         route, err = ns.Routes.Add(picked.name, ns.Routes.POTIONS[p.potions], { class = p.toClass })

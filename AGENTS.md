@@ -23,7 +23,9 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   guild template rule
   (`Guild.lua`) is a binding only once the player turned the guild rules on, only when its
   author is a guild master or officer in their own roster (any member may pass a copy on), and
-  only to a player in that roster (operator, 2026-11-07). With **Return to sender**
+  only to a player in that roster (operator, 2026-11-07). A template's rule is for a crafting
+  profession's materials, for the food of one kind of eater or for one kind of potion (the **guild
+  rules for food and potions** bullet below; operator, 2026-12-10). With **Return to sender**
   (`Returns.lua`) on for the visit, also the player who mailed this character an item, for
   what the mail ledger shows they mailed it and it hasn't mailed back (whole stacks; no
   system, COD or returned mail), whatever its price, and only when that player is shown in
@@ -149,7 +151,8 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   with this version (its talents recorded), and never the bank alt. Then a **Food binding** (`Routes.FOOD`,
   one per kind of eater: Tank, Strength, Agility, Caster, Healer, Fishing, Herbalism food; pick 5A): the
   player named, made only on the player's press, like a profession's materials (whatever the price, under
-  the cap), never a guild template rule nor a suggested binding (pick 6A); a Stamina or Armor food with no
+  the cap), never a suggested binding (pick 6A), and a guild template rule since 2026-12-10 (the guild
+  rules for food and potions bullet below); a Stamina or Armor food with no
   tank goes to a Tank food binding first, then to any of the account's characters. The row's switch reads
   Me | Friend as for any binding (one of the account's characters is "Friend"), and Me puts the food back
   on its own rule for the visit. It is no hard keep: the row's pick, a bank pin, a vendor pin and Return to
@@ -158,6 +161,32 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   Each character has its switch (Settings, "Send food to who eats it": on, and off on the bank alt until it
   is set there; `/mw feature food`); off, or on a client that gives no item tooltips, a food follows the
   rules it had and a Food binding takes nothing.
+- **Guild rules for food and potions** (`Guild.lua`, `Routes.lua`; operator, 2026-12-10, on
+  `media/guild-food-prototype.html`: "As but also i want to factor in the other consumes we've already mapped
+  as binding options with this update. the health/mana pots dont have guild equivalents"; picks 1A to 7A; it
+  replaces "never a guild template rule" for a Food binding and for a potions binding): beside its profession
+  rules a guild's template names **one player for each kind of eater** a Food binding has (Tank, Strength,
+  Agility, Caster, Healer, Fishing, Herbalism food) and **one for each kind of potion** (Healing potions, Mana
+  potions). Each is a guild template rule like any other (the first bullet: the player turned the guild
+  rules on, a guild master or officer wrote it, the player named is in this character's roster), a binding
+  like a friend's Food or potions binding, and it comes **after** this account's own characters (a food one
+  of them is best for), the best potion this character can use, and the player's own bindings (a guild rule
+  for a kind the player bound themselves, or naming this character, is left out); only a Stamina or Armor
+  food with no tank of the account's goes to the guild's tank before the account's other characters (pick
+  2A, as to a Tank food binding). Whatever the price, under the rule's cap (pick 4A). What only a guild
+  rule has: the player's level and class are read from this character's roster at every scan
+  (`Routes.Member`, `Routes.GuildFits`), and a rule takes a food or a potion only while that player is old
+  enough for it and less than 20 levels past it (`Routes.GUILD_SPAN`, pick 3A; Fishing and Herbalism food:
+  old enough is enough); a player the roster no longer lists gets nothing, a player whose level it doesn't
+  give gets nothing by the rule, and a mana potion never goes to a warrior, a rogue or a player whose
+  class the roster doesn't give. The row's switch reads Me | Guild (Friend before it when the player has a
+  binding too), and its Guild sends a food or a potion the level rule left off ("my click wins"), never to
+  a player the roster doesn't list, never a mana potion to a class without mana. Never past a hard keep, a
+  pin, a failed price call or a profession's keep, and Return to sender still wins. With "Send food to who
+  eats it" off no food rule takes anything. They travel in a message of their own (`C2`, asked for with
+  `D2`), with their own revision, checked like the template's: a Mailworthy from before them keeps the
+  profession rules and mails no food or potion to the guild. Their mail counts in the guild contributions
+  like a profession rule's (pick 6A).
 - Re-check each slot right before attaching it; skip anything that changed. Right before each mail goes,
   the Send Mail tab must carry exactly the stacks that mail attached, nothing else and nothing missing
   (`Mailer.Mismatch`; operator, 2026-12-06: "Yes, tighten it"; before, only their number was compared,
@@ -261,8 +290,9 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   and the potion follows the normal rule. The best potion of its kind that this character can use stays
   first (Keep my best bandage and potions, above; operator, 2026-12-06, pick "Me first": it replaces
   "nothing keeps a potion for this character but the lock"); nothing else keeps one but the lock (the
-  row's Me puts one back on its own rule for the visit). Neither is ever a guild template rule nor a
-  suggested binding, and neither takes a potion past a hard keep, a pin, a failed price call or Return to
+  row's Me puts one back on its own rule for the visit). Neither is ever a suggested binding (a guild
+  template names a player for each kind since 2026-12-10: the guild rules for food and potions bullet
+  above), and neither takes a potion past a hard keep, a pin, a failed price call or Return to
   sender. One naming this character keeps its kind of potions here, and no pick moves them; with another
   binding for that kind beside it, the bindings' usual order says which applies (this character's own
   first, then the account's as they were made). The one Potions binding for both kinds that v0.51.0 and
@@ -378,7 +408,13 @@ who eats it: the fisher's and the tank's are previewed to them and sent as previ
 eats stays, by mouse; the row's switch puts one back on its own rule, by controller; a Food binding made in
 the friends window by mouse and by controller, whose player gets only what none of the account's characters
 eats; a lock still wins; switched off in Settings, as before; Return to sender still wins; the bank alt, a
-character of the other faction or one that hasn't logged in with this version is never named), with a suggested binding
+character of the other faction or one that hasn't logged in with this version is never named), with guild rules for
+food and potions (nothing until the player turns the guild rules on, then previewed and sent as previewed, by mouse; the
+row's switch puts one back on its own rule, by controller; made and published in the Guild window by mouse and by
+controller; this account's own food and its best potion stay first; a food or a potion that doesn't suit the player's
+level in the roster, a mana potion for a warrior, a player the roster no longer lists or gives no level for, and a
+player outside the roster are never mailed; a lock still wins; off in one press, or with Send food to who eats it off;
+Return to sender still wins; counted for the guild), with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
 left alone, locked), with paying back in kind (This visit to a player owed), with a binding made in the Suggested bindings window that opens at login (Bind by mouse and by controller; left alone or answered Not for, nothing goes to the alt), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a stack something else attaches mid-run in place of one that didn't attach (nothing sent; Send again mails as previewed), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
 leaves it for the next), with a hunter's

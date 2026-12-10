@@ -33,6 +33,12 @@ describe("addon message wire", function()
         MC = "M2|Bob Surname|Rettana Quilwrit|1791900000|43|5763:1:3500:c:1",
         -- The gear note (2026-11-22, the rest of the payback table): a kind of its own beside N2.
         E = "E2|Bob Surname|Rettana Quilwrit|1791900000|blade|gun|0|4,15",
+        -- A guild's food and potion rules (2026-12-10): kinds of their own beside T2 / Q2, so an older
+        -- Mailworthy drops only these and keeps the template.
+        C1 = "C2|1791899940|Guild Master|1/2|food:tank=Bob Surname:1000",
+        C2 = "C2|1791899940|Guild Master|2/2|potions:healing=Ann Herbal:0",
+        C0 = "C2|1791899940|Guild Master|0/0|",
+        D = "D2|1791899940",
     }
 
     before_each(function()
@@ -52,13 +58,15 @@ describe("addon message wire", function()
 
     it("every kind is registered by the module that owns it", function()
         local kinds, order = ns.Comms.Kinds()
-        local owners = { H = false, A = false, S = false, T = "Guild", Q = "Guild", F = "Stale", U = "Version",
-            M = "Ledger", V = "Ledger", R = "Ledger", G = "Contributions", N = "Paybacks", E = "Paybacks" }
+        local owners = { H = false, A = false, S = false, T = "Guild", Q = "Guild", C = "Guild", D = "Guild", F = "Stale",
+            U = "Version", M = "Ledger", V = "Ledger", R = "Ledger", G = "Contributions", N = "Paybacks", E = "Paybacks" }
         for letter, module in pairs(owners) do
             assert.is_table(kinds[letter], letter)
             assert.equal(module or nil, kinds[letter].module, letter)
         end
-        assert.same({ "H", "A", "S", "T", "Q", "F", "U", "M", "V", "R", "G", "N", "E" }, order, "the .toc order")
+        assert.same({ "H", "A", "S", "T", "Q", "C", "D", "F", "U", "M", "V", "R", "G", "N", "E" }, order, "the .toc order")
+        assert.same({ GUILD = true }, kinds.C.channels)
+        assert.same({ GUILD = true }, kinds.D.channels)
         assert.same({ WHISPER = true }, kinds.N.channels)
         assert.same({ WHISPER = true }, kinds.E.channels)
         assert.same({ GUILD = true }, kinds.G.channels)
@@ -100,6 +108,17 @@ describe("addon message wire", function()
         assert.same({ kind = "template", version = 2, part = { rev = REV, author = GM, index = 0, count = 0 } },
             ns.Comms.Decode(WIRE.T0))
         assert.same({ kind = "templateAsk", version = 2, rev = REV }, ns.Comms.Decode(WIRE.Q))
+        -- the food and potion rules (2026-12-10)
+        assert.same({ WIRE.C1, WIRE.C2 }, ns.Guild.EncodeExtras(REV, GM, { { to = BOB, food = "tank", cap = 1000 },
+            { to = "Ann Herbal", potions = "healing" } }))
+        assert.same({ WIRE.C0 }, ns.Guild.EncodeExtras(REV, GM, {}))
+        assert.same({ kind = "extras", version = 2, part = { rev = REV, author = GM, index = 1, count = 2,
+            rule = { to = BOB, food = "tank", cap = 1000 } } }, ns.Comms.Decode(WIRE.C1))
+        assert.same({ kind = "extras", version = 2, part = { rev = REV, author = GM, index = 2, count = 2,
+            rule = { to = "Ann Herbal", potions = "healing" } } }, ns.Comms.Decode(WIRE.C2))
+        assert.same({ kind = "extras", version = 2, part = { rev = REV, author = GM, index = 0, count = 0 } },
+            ns.Comms.Decode(WIRE.C0))
+        assert.same({ kind = "extrasAsk", version = 2, rev = REV }, ns.Comms.Decode(WIRE.D))
         assert.same({ WIRE.G }, ns.Contributions.Encode({ total = 40, since = NOW - 100000,
             days = { [math.floor(NOW / 86400) - 1] = 25, [math.floor(NOW / 86400)] = 15 } }, NOW))
         assert.same({ kind = "giving", version = 2, part = { asOf = NOW, index = 1, count = 1, total = 40, since = NOW - 100000,

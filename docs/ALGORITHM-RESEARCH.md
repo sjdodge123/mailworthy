@@ -879,3 +879,54 @@ day; that tanks eat Stamina and Armor, Strength and Agility classes their stat, 
 Intellect, healers healing and Spirit, agrees with Method's and Rankedboost's "best food by role" tables; the
 talents call, in Blizzard's Forever source. Judgement: the class and tree to role table, the lowest-level
 rule, and that an alt's meal beats a sale. Measured: nothing; not seen in game (README "Beta unknowns").
+
+## 15. Guild rules for food and potions (2026-12-10)
+
+(Sections 13 and 14 are in PRs #154 and #155.)
+
+The question (operator, 2026-12-10, on `media/guild-food-prototype.html`, after "Yes, draft it" to a sheet
+for the food routing sheet's pick 6A): "As but also i want to factor in the other consumes we've already
+mapped as binding options with this update. the health/mana pots dont have guild equivalents". So: every A,
+and the Healing potions and Mana potions bindings become guild rules in the same build.
+
+The picks, with the two foods that raised food routing (10 Bristle Whisker Catfish: vendor 4c each, auction
+22c each, +1s 27c at the auction house; Soothing Turtle Bisque x2: vendor 3s each, 4s 15c net at auction),
+on a member with no tank and no fisher of their own:
+
+- **1A One player per kind**: the seven kinds of eater a Food binding has, and (the operator's addition) the
+  two kinds of potion. Not picked: up to three players per kind with the lowest level first (1B), one
+  quartermaster for all food (1C).
+- **2A The guild's tank before the account's non-tanks** for Stamina and Armor food, as a friend's Tank food
+  binding already is. Not picked: any of your characters first (2B: the Bisque stays whatever the tank's
+  level).
+- **3A By the member's level in the roster**: old enough to eat it, and less than 20 levels past it; Fishing
+  and Herbalism food: old enough is enough; a level the roster doesn't give: nothing. The Bisque (level 15):
+  to a level 22 tank, not to a level 60 one. Not picked: old enough only (3B: the level 60 tank gets every
+  Stamina food in the guild), a stepper per rule (3C).
+- **4A The rule's cap** (10s each until the guild master changes it): the catfish at 22c goes to the guild's
+  fisher. Not picked: only what you wouldn't auction (4B: the catfish is auctioned).
+- **5A Under "Guild rules: on"**, with the chat line that names every rule. Not picked: a second switch.
+- **6A Counted for the guild** like materials; the exported template lists profession rules only.
+- **7A Words**: "Tank food to Tessa"; the row "Stamina food: the guild's Tank food rule"; the window "Guild
+  rules".
+
+Applied to potions by the builder, not on the sheet (the sheet's numbers were food's): the 20 levels of 3A.
+With Classic's potion levels (healing 1, 3, 12, 21, 35, 45; mana 5, 14, 22, 31, 41, 49) a level 60 member
+gets Major Healing (45), Superior Mana (41) and Major Mana (49) by the rule, not Superior Healing (35); a
+level 30 member gets Healing (12) and Greater Healing (21), Lesser Mana (14) and Mana (22). The other
+reading, old enough only, would mail a level 60 healer every healing potion in the guild. It is one number
+(`Routes.GUILD_SPAN`) and a row's Guild sends what it leaves off. A mana potion for a member whose class the
+roster doesn't give: not sent (it can't be checked), where a friend's binding with no class known takes it.
+
+What the order is, and why nothing else moved: this account's characters (a food one of them is best for),
+the best potion this character can use, the player's own bindings, then the guild's rule (the operator's
+"me first, then friends, then the guild" of 2026-11-14). One thing changed for a Food binding too: of an own
+binding and a guild rule for the same food the own one goes first even when the guild's kind of eater fits
+the food better (before, with no guild food rules, only the best-fitting kind was kept).
+
+What it rests on. Read in the code: `Guild.DecodePart` refuses a rule whose skill line isn't a crafting
+profession and a ninth rule, so a food rule inside `T2` would cost a member on an older Mailworthy the whole
+template (hence `C2`); the roster's `level` and `classID`, which `Routes.Candidates` already reads for the
+Add a binding list. Carried over from section 14: that food comes in steps of ten levels (MaxDPS's list).
+Judgement: 20 levels ("two steps"), one player per kind, no level rule for skill food, the same 20 for
+potions. Measured: nothing; not seen in game (README "Beta unknowns").

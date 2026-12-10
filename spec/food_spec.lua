@@ -736,10 +736,13 @@ describe("food to who eats it", function()
             assert.equal("Healing potions", _G.MailworthyFriendsProfession2:GetText())
         end)
 
-        it("never a guild rule: the guild's step 2 has no Food row", function()
-            for _, o in ipairs(ns.RoutesUI.Options({ name = BOB, class = "WARRIOR", professions = {} }, true)) do
-                assert.is_nil(o.food)
-            end
+        -- Rule changed on purpose (operator, 2026-12-10, media/guild-food-prototype.html): before, "never a
+        -- guild rule: the guild's step 2 has no Food row" (pick 6A). spec/guild_consumables_spec.lua has the rest.
+        it("a guild rule too: the guild's step 2 has the Food row, after the potions rows, and no class row", function()
+            local options = ns.RoutesUI.Options({ name = BOB, class = "WARRIOR", professions = {} }, true)
+            assert.equal("healing", options[1].potions)
+            assert.is_true(options[2].food, "a warrior: no Mana potions row, then Food")
+            for _, o in ipairs(options) do assert.is_nil(o.class) end
         end)
     end)
 

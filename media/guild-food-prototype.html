@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guild food rules prototype</title>
+<!-- Prototype (2026-12-10). Follow-up to pick 6A of media/food-routing-prototype.html ("Not in this build ...
+     gets its own sheet and PR next"); operator, 2026-12-10, asked "Draft the options sheet for guild food rules
+     next?": "Yes, draft it".
+     Static sheet: where food and guild rules stand today, what a guild food rule would look like, what Mailworthy
+     can know about a guild member, how the rule travels, then the picks.
+     Picked (operator, 2026-12-10: "As but also i want to factor in the other consumes we've already mapped as
+     binding options with this update. the health/mana pots dont have guild equivalents"): 1A to 7A, and the
+     Healing potions and Mana potions bindings as guild rules too. Built in Guild.lua and Routes.lua;
+     docs/ALGORITHM-RESEARCH.md section 15. The 20 levels of 3A are applied to potions as well: the builder's
+     reading, this sheet gave them for food. -->
+<style>
+  :root { --gold: #ffd100; --text: #f2e8d0; --dim: #b9ad92; --edge: #8a6a2a; --edge-hi: #e0b44c; --panel: #15110c;
+    --row: #221b12; --row-alt: #1c160f; --mint: #33ff99; --note: #9ec7ff; --ah-bg: #3366bf; --f-bg: #8c591f;
+    --ba-bg: #3d8533; --v-bg: #6b6b6b; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 "Trebuchet MS", "Segoe UI", Arial, sans-serif; color: var(--text); background: #10140f;
+    background-image: radial-gradient(ellipse at 30% 20%, #3a4a3a 0%, #1d241c 45%, #0d110d 100%); background-attachment: fixed; }
+  .page { padding: 18px 24px 40px; max-width: 1180px; }
+  h1 { margin: 0 0 4px; font: bold 20px Georgia, serif; color: var(--gold); }
+  h2 { margin: 22px 0 6px; font: bold 16px Georgia, serif; color: var(--gold); }
+  p { margin: 0 0 10px; max-width: 900px; } .dim { color: var(--dim); }
+  .frames { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  .frame { background: var(--panel); border: 3px solid var(--edge); border-radius: 10px; flex: 1 1 420px; max-width: 640px; min-width: 0;
+    box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--edge-hi), 0 12px 30px rgba(0,0,0,.6); }
+  .title { height: 34px; display: flex; align-items: center; justify-content: center; font: bold 15px Georgia, serif;
+    color: var(--gold); background: linear-gradient(#3b2d18, #241a0d); border-bottom: 2px solid var(--edge); border-radius: 7px 7px 0 0; }
+  .content { padding: 10px 14px 14px; }
+  .to { color: var(--dim); margin: 2px 0; } .to b { color: var(--text); }
+  .mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; margin-top: 4px; background: var(--row); border-radius: 4px; }
+  .mrow .name { flex: 1 1 180px; min-width: 0; } .mrow .why { flex-basis: 100%; color: var(--dim); font-size: 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--edge-hi); border-radius: 4px; overflow: hidden; }
+  .seg span { padding: 2px 9px; font: bold 12px "Trebuchet MS", Arial, sans-serif; color: var(--gold); background: linear-gradient(#9b1c1c, #5c0d0d); white-space: nowrap; }
+  .seg span.on { background: linear-gradient(#3f7a2c, #244a18); }
+  .btn, .opt { display: inline-block; padding: 3px 10px; font: bold 12px "Trebuchet MS", Arial, sans-serif; color: var(--gold);
+    background: linear-gradient(#9b1c1c, #5c0d0d); border: 1px solid var(--edge-hi); border-radius: 4px; white-space: nowrap; }
+  .opt { display: block; margin: 4px 0; text-align: center; }
+  .opt.lit { background: linear-gradient(#3f7a2c, #244a18); }
+  .new { outline: 2px dashed var(--mint); outline-offset: 2px; }
+  .step { color: var(--gold); font: bold 13px Georgia, serif; margin: 8px 0 4px; }
+  .scroll { overflow-x: auto; max-width: 1000px; }
+  table { border-collapse: collapse; width: 100%; min-width: 620px; margin: 6px 0 10px; }
+  th { text-align: left; color: var(--gold); font: bold 12px Georgia, serif; padding: 4px 8px; border-bottom: 1px solid var(--edge); }
+  td { padding: 5px 8px; vertical-align: top; }
+  tr:nth-child(odd) td { background: var(--row); } tr:nth-child(even) td { background: var(--row-alt); }
+  .chip { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: bold; color: #fff; white-space: nowrap; }
+  .ah { background: var(--ah-bg); } .f { background: var(--f-bg); } .ba { background: var(--ba-bg); } .v { background: var(--v-bg); }
+  .q { border-left: 3px solid var(--gold); padding: 8px 12px; background: rgba(0,0,0,.28); margin: 12px 0; max-width: 1000px; }
+  .q h3 { margin: 0 0 6px; font: bold 14px Georgia, serif; color: var(--gold); }
+  .q div { margin: 5px 0; } .q b.rec { color: var(--mint); }
+  .rests { color: var(--note); font-size: 12px; }
+  .mint { color: var(--mint); }
+  code { color: var(--note); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Guild food rules: the guild's template names who eats what</h1>
+  <p class="dim">Operator, 2026-12-10: "Yes, draft it" (the follow-up to pick 6A of the food routing sheet). Nothing is
+    built. Every pick below has an A that I recommend, so "all As" is an answer. The dashed green outline marks what
+    would be new on a screen you already have.</p>
+
+  <h2>Where things stand</h2>
+  <div class="scroll"><table>
+    <tr><th></th><th>Today (food routing, in review)</th><th>Guild rules, today</th></tr>
+    <tr><td>Who gets it</td><td>A buffed food goes to the character of yours it is best for; then to a friend's
+      <b>Food binding</b> (Tank, Strength, Agility, Caster, Healer, Fishing or Herbalism food); then today's rules.</td>
+      <td>One rule per crafting profession, each naming one guild member: "Alchemy to Ann".</td></tr>
+    <tr><td>Who makes it</td><td>You, on your press.</td>
+      <td>The guild master and officers; any member passes a copy on. Only a player in your roster is ever named.</td></tr>
+    <tr><td>Turning it on</td><td>Settings, "Send food to who eats it", per character.</td>
+      <td>Once per member: "Use guild rules". Later changes apply on their own, with a chat line naming every rule.</td></tr>
+    <tr><td>Order</td><td colspan="2">Me first, then friends, then the guild (your rule of 2026-11-14). The row's switch
+      already reads <b>Me | Friend | Guild</b>.</td></tr>
+    <tr><td>Food in the template</td><td colspan="2">None: the Guild window's "Add a rule" lists the eight professions
+      only, so <b>Guild</b> never shows on a food row.</td></tr>
+  </table></div>
+
+  <h2>What it would look like</h2>
+  <div class="frames">
+    <div class="frame">
+      <div class="title">Guild materials <span class="dim" style="font-size:11px">&nbsp;(the guild master's view)</span></div>
+      <div class="content">
+        <div class="to">Guild template from <b>Gilda</b>: 5 rules</div>
+        <div class="mrow"><span class="name">Alchemy to Ann</span><span class="dim">10s each or more: to my bank alt</span>
+          <span class="btn">-</span><span class="btn">+</span><span class="btn">Remove</span></div>
+        <div class="mrow"><span class="name">Enchanting to Bob</span><span class="dim">10s each or more: to my bank alt</span>
+          <span class="btn">-</span><span class="btn">+</span><span class="btn">Remove</span></div>
+        <div class="mrow new"><span class="name">Fishing food to Finn</span><span class="dim">10s each or more: to my bank alt</span>
+          <span class="btn">-</span><span class="btn">+</span><span class="btn">Remove</span></div>
+        <div class="mrow new"><span class="name">Healer food to Hana</span><span class="dim">10s each or more: to my bank alt</span>
+          <span class="btn">-</span><span class="btn">+</span><span class="btn">Remove</span></div>
+        <div class="mrow new"><span class="name">Tank food to Tessa</span><span class="dim">10s each or more: to my bank alt</span>
+          <span class="btn">-</span><span class="btn">+</span><span class="btn">Remove</span></div>
+        <div style="margin-top:8px"><span class="btn">Add a rule...</span> <span class="btn">Publish to guild</span></div>
+        <div class="step">Add a rule, step 2: what does Tessa get?</div>
+        <span class="opt new">Food (the buffed food they eat: pick which next)</span>
+        <span class="opt">Alchemy (herbs, vials)</span>
+        <span class="opt dim">... the other seven professions</span>
+        <div class="step">Then: what does Tessa eat?</div>
+        <span class="opt lit new">Tank food (Stamina and Armor food)</span>
+        <span class="opt new">Strength food (Strength, attack power and critical strike food)</span>
+        <span class="opt dim new">... Agility, Caster, Healer, Fishing, Herbalism food</span>
+      </div>
+    </div>
+    <div class="frame">
+      <div class="title">Mailworthy <span class="dim" style="font-size:11px">&nbsp;(a member: a level 30 mage, no tank of their own)</span></div>
+      <div class="content">
+        <div class="to">To: <b>Bankalt</b> (bank alt) 14 items</div>
+        <div class="to">To: <b>Finn</b> 10 items</div>
+        <div class="to">To: <b>Tessa</b> 3 items</div>
+        <div class="to">To: <b>Bob</b> 5 items</div>
+        <div class="mrow"><span class="name">Bristle Whisker Catfish x10</span><span class="chip f">to Finn</span>
+          <span class="seg"><span>Me</span><span class="on new">Guild</span></span>
+          <span class="why">Fishing food: none of your characters fishes; the guild's Fishing food rule</span></div>
+        <div class="mrow"><span class="name">Savory Turtle Stew x3</span><span class="chip f">to Tessa</span>
+          <span class="seg"><span>Me</span><span class="on new">Guild</span></span>
+          <span class="why">Stamina food: you have no tank; the guild's Tank food rule</span></div>
+        <div class="mrow"><span class="name">Root Tea x5</span><span class="chip f">to Bob</span>
+          <span class="seg"><span>Me</span><span class="on">Friend</span><span class="new">Guild</span></span>
+          <span class="why">Healing food: your own Healer food binding comes before the guild's (Hana)</span></div>
+        <div class="mrow"><span class="name">Soothing Turtle Bisque x2</span>
+          <span class="seg"><span class="on">Me</span><span class="new">Guild</span></span>
+          <span class="why">you can eat it, and you have no tank (with pick 3A: a level 15 food is left off Tessa's rule, she is 60)</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="dim" style="margin-top:8px">The same step and the same seven rows a friend's Food binding has today, the likely one lit
+    from the member's class; the same row and switch at the mailbox. Mouse and controller, like every row. The reasons on
+    the rows are pick 7's words.</p>
+
+  <h2>Who gets a food, in order</h2>
+  <div class="scroll"><table>
+    <tr><th>Step</th><th>Who</th><th>Changes?</th></tr>
+    <tr><td>1</td><td>The character of yours it is best for (fit, then the lowest level that can eat it); it stays when that is
+      this one.</td><td>no</td></tr>
+    <tr><td>2</td><td>Your own Food binding for that kind of eater.</td><td>no</td></tr>
+    <tr><td class="mint">3</td><td class="mint">The guild's food rule for that kind of eater, while you have the guild rules on.</td>
+      <td class="mint">new</td></tr>
+    <tr><td>4</td><td>Stamina and Armor food only ("can go to anyone"): any of your characters old enough.</td>
+      <td>its place is pick 2</td></tr>
+    <tr><td>5</td><td>Today's rules (auction house, vendor, bank alt).</td><td>no</td></tr>
+  </table></div>
+  <p>"Personal wins", as for a profession: a guild food rule is left out for a kind of eater you bound yourself, and when it
+    names the character at the mailbox. A rule naming another of your own characters mails that character.</p>
+
+  <h2>What Mailworthy can know about a guild member</h2>
+  <p>From your roster: their <b>level</b> and <b>class</b>, which the "Add a binding" list already reads. Not their talents
+    and not their Fishing skill (the roster shows primary professions only), so the guild master says who the tank and
+    the fisher are, as you do for a friend. The level is what makes pick 3 possible: a friend's level can't be known, a
+    guild member's can.</p>
+
+  <h2>How it travels</h2>
+  <p>As a message of its own beside the template's, one per food rule, checked the same way (written by the guild master or
+    an officer in your own roster, naming only roster members, newest revision kept). A member on an older Mailworthy
+    drops it, keeps the profession rules and mails no food to the guild until they update.</p>
+  <p class="rests">Read in <code>Guild.lua</code>, not a choice: put inside the template's own message, a rule an older
+    Mailworthy doesn't know (or a ninth rule) makes it drop that whole template, profession rules included. A copy passed
+    on by an older member carries no food rules; a newer member's Mailworthy asks the guild for them separately.</p>
+
+  <h2>Your two foods, on a member with no tank and no fisher</h2>
+  <div class="scroll"><table>
+    <tr><th>In the bags</th><th>Numbers</th><th>Today</th><th>All As</th><th>Where a B changes it</th></tr>
+    <tr><td>10 Bristle Whisker Catfish (8 Fishing Skill, level 15)</td>
+      <td>vendor 4c each (40c); auction 22c each: +1s 27c at the auction house</td>
+      <td><span class="chip ah">AH</span> to the bank alt</td>
+      <td><span class="chip f">to Finn</span> the guild's fisher (22c is under the 10s cap)</td>
+      <td>4B: <span class="chip ah">AH</span>, it is worth auctioning</td></tr>
+    <tr><td>Soothing Turtle Bisque x2 (5 Stamina, level 15)</td>
+      <td>vendor 3s each (6s); auction 3s 29c each: 4s 15c net, less than the vendor</td>
+      <td>stays: "you can eat it, and you have no tank"</td>
+      <td>Tessa is 60: stays, as today. Tessa is 22: <span class="chip f">to Tessa</span></td>
+      <td>3B: <span class="chip f">to Tessa</span> at 60 too. 2B: stays with you whatever her level</td></tr>
+  </table></div>
+
+  <h2>What never changes</h2>
+  <p>A guild food rule is a binding only once you turned the guild rules on, only when its author is a guild master or
+    officer in your own roster, and only to a player in that roster. Never past a hard keep (a lock, a quest item, conjured
+    food), a pin, a failed price call or a profession's keep; Return to sender still wins; the first mail to that player
+    carries Mailworthy's note like any friend's. Every recipient has a "To:" line and a chip before Send, and what is
+    previewed is what is sent. With "Send food to who eats it" off on a character, or <code>/mw feature food</code> off,
+    no food rule takes anything.</p>
+
+  <h2>The picks</h2>
+
+  <div class="q"><h3>1. What a guild food rule names</h3>
+    <div><b class="rec">1A</b> The seven kinds of eater a Food binding has, <b>one player each</b>, as one per profession:
+      Tank, Strength, Agility, Caster, Healer, Fishing and Herbalism food. Up to seven rules beside the eight for
+      professions; one player may hold several.</div>
+    <div><b>1B</b> The seven kinds, <b>up to three players each</b>: a food goes to the lowest-level one old enough to eat it,
+      as among your own characters. A levelling guild feeds three tanks of different levels; the template gets longer and
+      the guild master has more to keep current.</div>
+    <div><b>1C</b> One rule, <b>"Food to &lt;player&gt;"</b>: every buffed food to one quartermaster who hands it out. One row
+      to set; the food arrives one trade away from whoever eats it.</div>
+  </div>
+
+  <div class="q"><h3>2. Stamina and Armor food: the guild's tank or your own non-tanks</h3>
+    <div><b class="rec">2A</b> The guild's tank first, as a friend's Tank food binding already comes before them ("priority
+      on prot tanks"). Your characters that are not tanks get it only when the guild's rule doesn't take it.</div>
+    <div><b>2B</b> Any of your characters first, the guild after ("me first"). With an alt old enough for every food, the
+      guild's tank gets Stamina food only from members who press Guild on the row.</div>
+  </div>
+
+  <div class="q"><h3>3. Which foods, by the member's level</h3>
+    <div><b class="rec">3A</b> Stat food only while it is within <b>two steps</b> of their level: old enough to eat it, and
+      less than 20 levels above it. Tessa at 60 gets level 41+ food, not forty level 15 Bisques; at 22 she gets the Bisque.
+      Fishing and Herbalism food: old enough is enough. A member whose level the roster doesn't give gets nothing. The row's Guild still sends a food the
+      rule left off, as it does past a cap ("my click wins").</div>
+    <div><b>3B</b> Old enough is enough for every kind: the level 60 tank gets every Stamina food in the guild, the weak
+      ones too.</div>
+    <div><b>3C</b> The guild master sets it: a "from level N food" stepper on each food rule, beside the cap.</div>
+  </div>
+
+  <div class="q"><h3>4. Price</h3>
+    <div><b class="rec">4A</b> As a guild rule for materials: whatever its price under the rule's cap (10s each until the
+      guild master changes it), above it today's rules. The catfish (+1s 27c at the auction house) goes to Finn.</div>
+    <div><b>4B</b> Only what you wouldn't auction: food worth listing goes to the auction house, the guild gets what would
+      be vendored or kept. The catfish is auctioned; a Bisque still goes.</div>
+  </div>
+
+  <div class="q"><h3>5. Turning it on</h3>
+    <div><b class="rec">5A</b> Under the switch you have. A member with "Guild rules: on" gets the food rules like any
+      template change, with the chat line that names them ("Guild rules updated by Gilda: Alchemy to Ann, Tank food to
+      Tessa"). One switch, as today; a member who turned the rules on for materials now also mails food, shown before
+      Send.</div>
+    <div><b>5B</b> A second switch in the Guild window, "Guild food rules", off until pressed, even with the guild rules
+      on. Nobody's food moves without a new press; one more thing to find.</div>
+  </div>
+
+  <div class="q"><h3>6. Counting it for the guild (Raid Ledger)</h3>
+    <div><b class="rec">6A</b> Food a guild food rule mails counts in your guild contributions like materials (2 Bisques =
+      2), never mail to your own characters. The exported template lists profession rules only, until Raid Ledger's
+      format has a place for a food rule.</div>
+    <div><b>6B</b> Not counted: contributions stay materials only.</div>
+  </div>
+
+  <div class="q"><h3>7. Words</h3>
+    <div><b class="rec">7A</b> The rule reads <b>"Tank food to Tessa"</b> (template, chat line, report). The row says the kind
+      and why, as your own characters' rows do: <b>"Stamina food: the guild's Tank food rule"</b>. The window "Guild
+      materials" becomes <b>"Guild rules"</b>, the name its switch and heading already have, and "Members who turn the
+      guild rules on mail these materials" gains "and food".</div>
+    <div><b>7B</b> As a binding's row reads today, <b>"Tank food go to Tessa"</b>, and the window keeps "Guild materials".</div>
+    <div><b>7C</b> Other words: tell me which.</div>
+  </div>
+
+  <p class="rests">What this rests on. Read in the code: the template's message and what an older Mailworthy does with a rule
+    it doesn't know; the roster's level and class fields (used today only to list players, not seen deciding anything in
+    game, so they would go under "Beta unknowns"); the row's Guild segment and the order of bindings. Carried over from
+    the food routing sheet: the two foods' prices, and that food comes in steps of ten levels (1, 5, 15, 25 ... 55, from
+    MaxDPS's list). Judgement: "two steps" in 3A, one player per kind in 1A, and that Fishing food needs no level
+    rule. Built on all As: the food rules in <code>Guild.lua</code> with their own message, the Guild window's Food row,
+    its cases in the critical path (previewed = sent, guild rules off, a player outside the roster never named, a lock and
+    Return to sender still win), the Safety rule's guild sentence and <code>docs/ARCHITECTURE.md</code>.</p>
+</div>
+</body>
+</html>

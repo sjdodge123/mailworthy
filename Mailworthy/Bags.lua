@@ -450,7 +450,7 @@ local function decide(item, ctx)
     -- the item's own rule now (BH): bindings leave it (me first) and its Alt goes back to the profession's.
     local base = ns.Routes.BankBase(own)
     if base == ns.Routes.ALT and item.where == ns.Routes.HERE then own = ns.Routes.ToBankHere(item, settings, price) end
-    local diverted, capped, past, beaten = ns.Routes.Divert(item, own, price, settings, routes)
+    local diverted, capped, past, beaten, levelOff = ns.Routes.Divert(item, own, price, settings, routes)
     -- A spare bag an alt could use (HandDown.lua; operator, 2026-12-06): handed down to it when no binding
     -- took it, whatever its price (pick "To the alt, any price"). `item.handDown` is the plan's place for
     -- these stacks (planBags): { to, ... } goes to that alt; a kept one's `alt` is who the row's switch
@@ -483,6 +483,8 @@ local function decide(item, ctx)
     if not diverted then
         result = copy(own)
         result.capped, result.pastFor, result.gearBeaten = capped, past, beaten
+        -- A guild food or potion rule that left it off for its member's level (Routes.GuildFits), for the workings.
+        result.levelOff = levelOff and { to = levelOff.to, level = levelOff.level, what = ns.Routes.What(levelOff) } or nil
     end
     -- A binding naming this character keeps it here: that is its own verdict now, and no pick moves
     -- it (Routes.Divertible; Codex review, 2026-11-14: "Me" mailed it to the bank alt).
@@ -929,6 +931,11 @@ local function workings(item, settings)
     if r.pastFor then
         parts[#parts + 1] = string.format("not to %s: their %s (%s) is past it", tostring(r.pastFor.to),
             tostring(ns.Routes.ProfessionName(r.pastFor.profession)), tostring(r.pastFor.skill))
+    end
+    if r.levelOff then
+        parts[#parts + 1] = string.format("not to %s (the guild's %s rule): %s", tostring(r.levelOff.to),
+            tostring(r.levelOff.what), r.levelOff.level and ("not for level " .. tostring(r.levelOff.level))
+                or "the roster doesn't say their level")
     end
     if r.outgrown then
         parts[#parts + 1] = string.format("your %s (%s) is past it", r.outgrown.name, tostring(r.outgrown.skill))

@@ -378,6 +378,48 @@ describe("D-pad reach in every view", function()
         local draftGear
         for _, c in ipairs(ns.Nav.Candidates()) do draftGear = draftGear or (c.button == _G.MailworthyFriendsGear1 and c) end
         assert.truthy(draftGear, "the Enchanting rule's Gear switch is a D-pad target in the editor")
+        -- Food and potion rules (2026-12-10): rows of the editor like any rule, over two pages of them
+        ns.Guild.DraftAdd(BOB, ns.Routes.FOOD.tank)
+        ns.Guild.DraftAdd(BOB, ns.Routes.FOOD.fishing)
+        ns.Guild.DraftAdd("Ann Other", ns.Routes.POTIONS.healing)
+        ns.RoutesUI.Refresh()
+        tick()
+        assert.is_true(_G.MailworthyFriendsBindPageBack:IsVisible(), "five rules: the editor's two-way pager")
+        assertNavigable("guild template, food and potion rules over two pages", 12)
+        _G.MailworthyFriendsBindPage:Click() -- the second page: the last rule
+        tick()
+        assertNavigable("guild template, its second page", 6)
+        -- Add a rule: a member, then what they get (the two potions rows, Food, the eight professions)
+        _G.MailworthyFriendsAdd:Click()
+        tick()
+        assert.equal("guild", ns.RoutesUI.Target())
+        assertNavigable("guild rule, step 1", 4)
+        _G.MailworthyFriendsPick2:Click()
+        tick()
+        assert.equal("Healing potions", _G.MailworthyFriendsProfession1:GetText())
+        assert.equal("Mana potions", _G.MailworthyFriendsProfession2:GetText())
+        assert.truthy(_G.MailworthyFriendsProfession3:GetText():find("^Food"))
+        assert.is_true(_G.MailworthyFriendsProfession11:IsVisible(), "eleven rows: none cut off")
+        assert.is_false(_G.MailworthyFriendsProfession12:IsVisible(), "no class row for a guild rule")
+        assertNavigable("guild rule, step 2", 13)
+        -- its Food row: the seven kinds of eater, every one a D-pad stop, Back returns to step 2
+        _G.MailworthyFriendsProfession3:Click()
+        tick()
+        assert.truthy(_G.MailworthyFriendsProfession1:GetText():find("^Tank food"))
+        local eaterStops = {}
+        for _, c in ipairs(ns.Nav.Candidates()) do eaterStops[c.button] = true end
+        for i = 1, 7 do
+            assert.is_true(eaterStops[_G["MailworthyFriendsProfession" .. i]] == true, "eater row " .. i .. " is a D-pad stop")
+        end
+        assertNavigable("guild rule, what they eat", 9)
+        _G.MailworthyFriendsBack:Click()
+        tick()
+        assert.equal("Healing potions", _G.MailworthyFriendsProfession1:GetText(), "Back: what the member can get")
+        _G.MailworthyFriendsProfession3:Click()
+        _G.MailworthyFriendsProfession7:Click() -- Herbalism food
+        tick()
+        assert.equal("guild", ns.RoutesUI.View(), "a rule returns to the editor")
+        assert.equal(4, #ns.Guild.DraftExtras())
     end)
 
     it("Settings' Mail routing... for a solo player: the empty list, its guild and bank alt lines, Guild... and Back",

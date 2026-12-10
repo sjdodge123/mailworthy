@@ -35,7 +35,7 @@
 -- profession's materials: whatever their price, under the cap (2A). A Mana potions binding is never made
 -- for a player who is a warrior or a rogue when bound (`toClass`, 1A), and one saved for such a player
 -- takes nothing. The mail goes to the player named: they drink them. Nothing keeps a potion for this
--- character but the lock (3A); never a guild rule or a suggestion (4A). The one binding for both kinds
+-- character but the lock (3A); never a suggestion (4A), and a guild rule since 2026-12-10 (below). The one binding for both kinds
 -- that 0.51 and 0.52 saved (`potions = true`) becomes the two at login (Routes.MigratePotions).
 --
 -- A food binding (Food.lua; operator, 2026-12-09, pick 5A on media/food-routing-prototype.html), one per
@@ -43,8 +43,16 @@
 -- "herbalism", toClass }. It takes the buffed foods that kind of eater is best served by (Food.TierFor: a
 -- Tank food binding the Stamina and Armor foods), like a profession's materials: whatever their price,
 -- under the cap. The mail goes to the player named: they eat it. This account's own characters come
--- first (Bags' `decide`: a food one of them is best for never reaches a binding); never a guild rule or a
--- suggestion (pick 6A).
+-- first (Bags' `decide`: a food one of them is best for never reaches a binding); never a suggestion
+-- (pick 6A).
+--
+-- A guild's food or potion rule (Guild.Rules; operator, 2026-12-10, media/guild-food-prototype.html) is
+-- one of those two with scope "guild", plus what the roster says of its player right now (Routes.Active:
+-- `member`, `level`, `toClass` from Routes.Member). Routes.GuildFits holds it to them: never a player the
+-- roster doesn't list, never a mana potion for a class it doesn't give, and by the rule only a food or
+-- a potion the player is old enough for and less than GUILD_SPAN levels past (a row's pick skips that
+-- last part). Of a player's own Food binding and a guild food rule the player's own goes first, however
+-- well the guild's fits (Routes.Takers).
 --
 -- Who can be bound: the party / raid (unit tokens), the guild (C_Club member
 -- info, which carries each member's two professions and presence, as Blizzard's
@@ -283,17 +291,26 @@ end
 --- the normal rule. A material the bound player's skill (`route.skill`, Routes.Skill) is past
 --- (Tiers) doesn't match, unless `tiers` is false or converting it still pays
 --- (Tiers.WorthConverting with `priceOf`: the friend converts it); the second return is then true.
-function Routes.Matches(route, item, tiers, priceOf)
+--- A guild food or potion rule (Routes.GuildFits) that leaves the item off for the member's level,
+--- class or place in the roster doesn't match either; the third return is then true. `anyLevel`: a row's
+--- pick, which the level rule doesn't hold ("my click wins").
+function Routes.Matches(route, item, tiers, priceOf, anyLevel)
     -- A potions binding: Classic's healing or mana potions by item ID, its own kind only (Potions.lua;
     -- operator, 2026-12-03, pick 1A; 2026-12-04, one binding per kind), a mana potion only for a player
     -- whose class, as known when bound, has mana.
     local potions = Routes.PotionsKind(route)
-    if potions then return ns.Potions.Takes(item.itemID, potions, route.toClass) end
+    if potions then
+        if not ns.Potions.Takes(item.itemID, potions, route.toClass) then return false end
+        local fits = Routes.GuildFits(route, ns.BestKeep.LEVELS[tonumber(item.itemID) or -1], false, anyLevel)
+        return fits, nil, not fits or nil
+    end
     -- A food binding: the buffed foods its kind of eater is best served by (item.food, Bags from Food.lua;
     -- operator, 2026-12-09, pick 5A).
     local food = Routes.FoodGroup(route)
     if food then
-        return type(item.food) == "table" and ns.Food.TierFor(item.food.kind, food) ~= nil
+        if not (type(item.food) == "table" and ns.Food.TierFor(item.food.kind, food) ~= nil) then return false end
+        local fits = Routes.GuildFits(route, item.food.level, ns.Food.SKILLS[item.food.kind] ~= nil, anyLevel)
+        return fits, nil, not fits or nil
     end
     if route.class then -- a class binding: what only that class may use, and this character can't
         return Routes.SkillItem(route, item) ~= nil
@@ -313,6 +330,30 @@ function Routes.Matches(route, item, tiers, priceOf)
         return false, true
     end
     return true
+end
+
+-- A guild food or potion rule takes a food or a potion only while its member is less than this many
+-- levels past it (operator, 2026-12-10, media/guild-food-prototype.html pick 3A: "within two steps of
+-- their level": food comes in steps of ten levels). Judgement, not measured; docs/ALGORITHM-RESEARCH.md 15.
+Routes.GUILD_SPAN = 20
+
+--- Pure: may a guild food or potion rule (`route`: scope "guild", with `member`, `level` and `toClass`
+--- from the roster, Routes.Active) take something that needs level `need`? Any other binding: yes.
+--- * never for a player the roster doesn't list right now (the template named them when it was taken);
+--- * a mana potion never for a member whose class the roster doesn't give (a warrior or a rogue is
+---   refused by Potions.Takes before this): what can't be checked doesn't go;
+--- * pick 3A: the member is old enough for it, and less than GUILD_SPAN levels past it (`anySpan`: Fishing
+---   and Herbalism food, old enough is enough); a level the roster or the item doesn't give: no.
+--- `anyLevel` (a row's pick: "my click wins") skips the level rule only.
+function Routes.GuildFits(route, need, anySpan, anyLevel)
+    if type(route) ~= "table" or route.scope ~= "guild" then return true end
+    if route.member ~= true then return false end
+    if Routes.PotionsKind(route) == "mana" and route.toClass == nil then return false end
+    if anyLevel then return true end
+    local level = tonumber(route.level)
+    need = tonumber(need)
+    if not level or not need or level < need then return false end
+    return anySpan == true or level < need + Routes.GUILD_SPAN
 end
 
 local function has(ids, profession)
@@ -376,6 +417,46 @@ local function guildSkill(name, profession, cache)
     if tonumber(info.profession1ID) == profession then return tonumber(info.profession1Rank) end
     if tonumber(info.profession2ID) == profession then return tonumber(info.profession2Rank) end
     return nil
+end
+
+-- The guild roster by lower-case name as { level, class (a token) }, from C_Club's member info, or
+-- GetGuildRosterInfo where that gives no members (its 4th return the level, its 11th the class token,
+-- as guildCandidates reads them). `cache`: as guildSkill's.
+local function guildMembers(cache)
+    if cache and cache.members then return cache.members end
+    local roster
+    if cache then
+        cache.roster = cache.roster or guildRoster()
+        roster = cache.roster
+    else
+        roster = guildRoster()
+    end
+    local members = {}
+    for key, info in pairs(roster) do
+        members[key] = { level = tonumber(info.level), class = ns.Classes.Token(info.classID) }
+    end
+    if next(members) == nil and call(IsInGuild) == true then
+        for i = 1, tonumber((call(GetNumGuildMembers))) or 0 do
+            local name, _, _, level, _, _, _, _, _, _, class = call(GetGuildRosterInfo, i)
+            local key = name and Routes.Clean(name)
+            key = key and key:lower()
+            if key and members[key] == nil then
+                members[key] = { level = tonumber(level), class = ns.Classes.Token(class) }
+            end
+        end
+    end
+    if cache then cache.members = members end
+    return members
+end
+
+--- A guild member's level and class token as this character's roster gives them right now (each nil
+--- when it doesn't), and whether the roster lists them at all: what a guild food or potion rule is
+--- checked against (Routes.GuildFits). `cache` (optional): as Routes.Skill's.
+function Routes.Member(name, cache)
+    name = Routes.Clean(name)
+    local m = name and guildMembers(cache)[name:lower()] or nil
+    if not m then return nil, nil, false end
+    return m.level, m.class, true
 end
 
 local function ownSkill(name, profession)
@@ -443,7 +524,8 @@ end
 --- when no binding applies; a second return names the binding whose cap kept the item on
 --- the normal rule, a third the binding whose player's skill is past the material (Tiers), a
 --- fourth why a piece of gear didn't go to an Enchanting binding whose Gear switch is on
---- (Routes.GearBeaten: disenchanting pays no more than selling it).
+--- (Routes.GearBeaten: disenchanting pays no more than selling it), a fifth, when no binding took it, the
+--- guild food or potion rule that left it off for its member's level (Routes.GuildFits).
 --- Several bindings taking the item (metal and stone: Blacksmithing and Engineering): the first
 --- by Routes.Before; its cap and its Gear switch decide, as if it were the only one.
 function Routes.Divert(item, verdict, price, settings, routes)
@@ -460,13 +542,13 @@ function Routes.Divert(item, verdict, price, settings, routes)
     -- A recipe this character already knows (item.known, Recipes.lua; operator, 2026-11-14: "already
     -- known crafting recipes should continue down regular routing rules"): a binding naming this
     -- character doesn't keep it here; another binding or the regular rules take it.
-    local takers, outgrown = Routes.Takers(item, verdict, price, unit, routes, settings and settings.tiers,
+    local takers, outgrown, levelOff = Routes.Takers(item, verdict, price, unit, routes, settings and settings.tiers,
         settings and settings.priceOf, item.known)
     local route
     for _, r in ipairs(takers) do
         if not route or Routes.Before(r, route) then route = r end
     end
-    if not route then return nil, nil, outgrown end
+    if not route then return nil, nil, outgrown, nil, levelOff end
     -- Me first too for the best bandage or potion this character can use (Valuation's `best` keep,
     -- BestKeep.lua; operator, 2026-12-06, pick "Me first"): no binding takes it, a Healing potions or Mana
     -- potions binding neither; the row's button still sends it. A binding naming this character makes it
@@ -492,10 +574,11 @@ end
 --- lockbox, a Comprehension scroll), which go whatever their price like a profession's materials;
 --- with `notMe`, never a binding whose recipient is this character. Second return: the first
 --- binding whose player's skill is past the material (Tiers).
-function Routes.Takers(item, verdict, price, unit, routes, tiers, priceOf, notMe)
-    local list, outgrown = {}, nil
+function Routes.Takers(item, verdict, price, unit, routes, tiers, priceOf, notMe, anyLevel)
+    local list, outgrown, levelOff = {}, nil, nil
     for _, r in ipairs(routes or {}) do
-        local matches, past = Routes.Matches(r, item, tiers, priceOf)
+        local matches, past, off = Routes.Matches(r, item, tiers, priceOf, anyLevel)
+        if off then levelOff = levelOff or r end
         if matches and r.class and not Routes.SkillItem(r, item)
             and not Routes.ClassPriced(verdict, price, unit) then
             matches = false
@@ -505,24 +588,26 @@ function Routes.Takers(item, verdict, price, unit, routes, tiers, priceOf, notMe
         if matches then list[#list + 1] = r end
     end
     -- Food bindings: only the ones the food fits best (Food.TierFor: Intellect food to a Caster food
-    -- binding before a Healer food one), whoever made them.
+    -- binding before a Healer food one), among the player's own and among the guild's rules apart: a
+    -- binding of the player's own comes before any guild rule, however well that one fits (Routes.Before;
+    -- operator, 2026-11-14: "then the same to my friend rules, then the same to my guild rules").
     local kind = type(item.food) == "table" and item.food.kind or nil
     if kind then
-        local best
+        local best = {}
         for _, r in ipairs(list) do
-            local tier = ns.Food.TierFor(kind, Routes.FoodGroup(r))
-            if tier and (not best or tier < best) then best = tier end
+            local tier, side = ns.Food.TierFor(kind, Routes.FoodGroup(r)), r.scope == "guild"
+            if tier and (not best[side] or tier < best[side]) then best[side] = tier end
         end
-        if best then
+        if next(best) ~= nil then
             local kept = {}
             for _, r in ipairs(list) do
                 local tier = ns.Food.TierFor(kind, Routes.FoodGroup(r))
-                if not tier or tier == best then kept[#kept + 1] = r end
+                if not tier or tier == best[r.scope == "guild"] then kept[#kept + 1] = r end
             end
             list = kept
         end
     end
-    return list, outgrown
+    return list, outgrown, levelOff
 end
 
 --- Pure: a binding may take an item with this verdict at all: never a hard keep, a pinned item (Pins.lua:
@@ -580,7 +665,12 @@ function Routes.Force(item, route, unit, settings)
     local n = item.count or 1
     local skill = Routes.SkillItem(route, item)
     local reason = Routes.What(route) .. " go to " .. tostring(to)
-    if skill then -- "Lockboxes go to Bob"
+    local guildFood = route.scope == "guild" and Routes.FoodGroup(route) or nil
+    if guildFood and type(item.food) == "table" then
+        -- A guild food rule's row says the kind of food and why, as an own character's does (operator,
+        -- 2026-12-10, pick 7A): "Stamina food: the guild's Tank food rule".
+        reason = tostring(ns.Food.NAMES[item.food.kind] or "Food") .. ": the guild's " .. Routes.What(route) .. " rule"
+    elseif skill then -- "Lockboxes go to Bob"
         reason = skill.items:sub(1, 1):upper() .. skill.items:sub(2) .. " go to " .. tostring(to)
     elseif ns.Valuation.RecipeProfession(item) and not route.class then
         reason = Routes.ProfessionName(route.profession) .. " recipe goes to " .. tostring(to)
@@ -592,8 +682,9 @@ function Routes.Force(item, route, unit, settings)
         ahUnit = unit,
         -- A guild template rule's mail (Guild.Rules): the mail log tags it and the guild contributions
         -- count it (Contributions.lua); personal and class bindings carry none.
+        -- `what`: a food or potion rule's kind ("food:tank", Guild.ExtraWhat), which has no profession.
         guild = route.scope == "guild" and { key = route.guildKey, profession = tonumber(route.profession),
-            rev = tonumber(route.rev) } or nil,
+            what = ns.Guild and ns.Guild.ExtraWhat(route) or nil, rev = tonumber(route.rev) } or nil,
     }
 end
 
@@ -629,7 +720,7 @@ function Routes.Choices(item, verdict, price, settings, routes)
         if Routes.SkillItem(r, item) and Routes.IsMe((Routes.Recipient(r))) then return {} end
     end
     local unit = Routes.Units(item, price, settings)
-    local list = Routes.Takers(item, verdict, price, unit, routes, false, nil, true)
+    local list = Routes.Takers(item, verdict, price, unit, routes, false, nil, true, true)
     table.sort(list, function(a, b)
         if Routes.Before(a, b) then return true end
         if Routes.Before(b, a) then return false end
@@ -843,6 +934,10 @@ function Routes.Active()
     for _, r in ipairs(Routes.List()) do
         if not skipped[r.key] then
             r.skill = Routes.Skill(r, cache)
+            -- A guild food or potion rule (Guild.Rules): the member's level and class are the roster's now.
+            if r.scope == "guild" and (Routes.IsFood(r) or Routes.IsPotions(r)) then
+                r.level, r.toClass, r.member = Routes.Member(r.to, cache)
+            end
             list[#list + 1] = r
         end
     end

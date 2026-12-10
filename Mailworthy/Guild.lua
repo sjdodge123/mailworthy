@@ -41,12 +41,34 @@
 -- APIs: GetGuildInfo("player") (name, rank name, 0-based rank index), C_Club member info
 -- guildRankOrder (1-based, Blizzard_Communities/GuildRoster.lua), GetGuildRosterInfo's
 -- third return (0-based) as the fallback; all read in Ketho/wow-ui-source-forever.
+--
+-- Food and potion rules (operator, 2026-12-10, on media/guild-food-prototype.html: "As but also i want to
+-- factor in the other consumes we've already mapped as binding options with this update. the health/mana
+-- pots dont have guild equivalents"; picks 1A to 7A): beside its profession rules a template names one
+-- player for each kind of eater a Food binding has (Food.GROUPS: "Tank food to Tessa") and one for each
+-- kind of potion a potions binding has ("Healing potions to Hana"). Each is a binding like a friend's
+-- (Routes.lua: `food` / `potions`, scope "guild"), after the player's own characters and bindings, under
+-- the same switch ("Guild rules: on", pick 5A), with the rule's cap (pick 4A). What only a guild rule has:
+-- the member's level and class come from the roster (Routes.Member), and a rule takes a food or a potion
+-- only while the member is old enough for it and less than Routes.GUILD_SPAN levels past it (pick 3A;
+-- Fishing and Herbalism food: old enough); a mana potion never for a warrior or a rogue, nor for a member
+-- whose class the roster doesn't give.
+-- They travel apart from the profession rules, as a message of their own with its own revision:
+--   C2|<revision>|<author>|<i>/<n>|<what>=<Name>:<cap copper, 0 = none>   one per rule
+--   C2|<revision>|<author>|0/0|                                           none
+--   D2|<revision held, 0 = none>     (ask, as Q2)
+-- `what` is the binding kind's name (Routes.FOOD / Routes.POTIONS: "food:tank", "potions:healing"). Why
+-- apart: DecodePart below refuses a rule that isn't a crafting profession's and a ninth rule, so inside
+-- "T2" they would cost every member on an older Mailworthy the whole template; an unknown letter they
+-- just drop. Their own revision, because a copy of the template passed on by an older member carries
+-- none of them: a newer member asks with D2. Author, sender and roster are checked as for the template.
 local _, ns = ...
 
 local Guild = {}
 ns.Guild = Guild
 
 Guild.MAX_RULES = 8         -- one per crafting profession
+Guild.MAX_EXTRAS = 9        -- one per kind of eater (Food.GROUPS: 7) and per kind of potion (2)
 Guild.PUBLISHER_RANK = 1    -- rank index 0 (guild master) and 1 (the officer rank below)
 Guild.ANSWER_THROTTLE = 30  -- seconds between answers to asks
 Guild.ASK_THROTTLE = 30     -- seconds between asks
@@ -56,7 +78,12 @@ Guild.GEAR_NO_CAP = 999999999 -- on the wire: the Gear switch on, no price cap (
 
 local pending = {} -- sender -> a template waiting for the roster
 local assemble = ns.Comms.Assembler() -- guild key + sender -> the template being put together from its parts
-local lastAnswer, lastAsk, answering = -math.huge, -math.huge, false
+local pendingExtras = {} -- sender -> food and potion rules waiting for the roster
+local assembleExtras = ns.Comms.Assembler()
+-- Per message ("template": the profession rules; "extras": the food and potion rules).
+local lastAnswer = { template = -math.huge, extras = -math.huge }
+local lastAsk = -math.huge
+local answering = { template = false, extras = false }
 
 local Util = ns.Util
 local call = Util.Call
@@ -161,14 +188,86 @@ local function sorted(rules)
     return rules
 end
 
---- Pure: "Alchemy to Ann, Enchanting to Bob (gear only when disenchanting pays more)" / "no rules".
+--- Pure: what a food or potion rule is for, as its binding kind is named (Routes.FOOD / Routes.POTIONS:
+--- "food:tank", "potions:healing"): on the wire, in its binding's key, and what the editor's row is
+--- told apart by. Nil for anything else, a profession's rule included.
+function Guild.ExtraWhat(rule)
+    local food = ns.Routes.FoodGroup(rule)
+    if food then return ns.Routes.FOOD[food] end
+    local potions = ns.Routes.PotionsKind(rule)
+    return potions and ns.Routes.POTIONS[potions] or nil
+end
+
+--- Pure: a food or potion rule for `what` (Guild.ExtraWhat's name), or nil when it names neither.
+function Guild.ExtraRule(what, to, cap)
+    local food = ns.Routes.FoodWhat(what)
+    if food then return { to = to, food = food, cap = cap } end
+    local potions = ns.Routes.PotionsWhat(what)
+    return potions and { to = to, potions = potions, cap = cap } or nil
+end
+
+--- Pure: what tells a rule from the others of its list: a profession's skill line (a number) or
+--- Guild.ExtraWhat's name (a string). The editor's rows carry it.
+function Guild.RuleId(rule)
+    if type(rule) ~= "table" then return nil end
+    return tonumber(rule.profession) or Guild.ExtraWhat(rule)
+end
+
+--- Pure: a rule as a template names it: "Alchemy", "Tank food", "Healing potions".
+function Guild.RuleName(rule)
+    if Guild.ExtraWhat(rule) then return ns.Routes.What(rule) end
+    return tostring(ns.Routes.ProfessionName(rule.profession))
+end
+
+-- Pure: food and potion rules as this build reads them: one per kind (the first wins), a player named,
+-- nothing else kept (saved and received data alike).
+local function copyExtras(rules)
+    local out, seen = {}, {}
+    for _, r in ipairs(type(rules) == "table" and rules or {}) do
+        local what = type(r) == "table" and Guild.ExtraWhat(r) or nil
+        if what and not seen[what] and type(r.to) == "string" and r.to ~= "" then
+            seen[what] = true
+            local cap = tonumber(r.cap)
+            out[#out + 1] = { to = r.to, food = ns.Routes.FoodGroup(r), potions = ns.Routes.PotionsKind(r),
+                cap = cap and cap > 0 and cap or nil }
+        end
+    end
+    return out
+end
+
+-- Pure: the food and potion rules sorted by name (their order for display and wire).
+local function sortedExtras(rules)
+    table.sort(rules, function(a, b) return Guild.RuleName(a) < Guild.RuleName(b) end)
+    return rules
+end
+
+--- Pure: "Alchemy to Ann, Enchanting to Bob (gear only when disenchanting pays more), Tank food to Tessa"
+--- / "no rules". `rules`: profession rules, food and potion rules, or both (Guild.AllRules).
 function Guild.RulesText(rules)
     local parts = {}
     for _, r in ipairs(rules or {}) do
-        parts[#parts + 1] = tostring(ns.Routes.ProfessionName(r.profession)) .. " to " .. tostring(r.to)
+        parts[#parts + 1] = Guild.RuleName(r) .. " to " .. tostring(r.to)
             .. (ns.Routes.TakesGear(r) and r.gear == ns.Routes.GEAR_DE and " (gear only when disenchanting pays more)" or "")
     end
     return #parts > 0 and table.concat(parts, ", ") or "no rules"
+end
+
+--- The food and potion rules this character's guild uses, or nil: { rev, from, via, at, rules = { { to,
+--- food (Food.GROUPS) or potions ("healing" / "mana"), cap } } }. On or off with the template (`use`).
+function Guild.Extras()
+    local key = guildKey()
+    local x = key and store("guildExtras")[key]
+    if type(x) ~= "table" then return nil end
+    return x
+end
+
+--- Every rule of the guild's, profession rules first, then the food and potion rules (copies, for
+--- display: the Guild window's rows, the chat lines, the count on the template line).
+function Guild.AllRules()
+    local t, x = Guild.Template(), Guild.Extras()
+    local out = copyRules(t and t.rules)
+    for _, r in ipairs(sortedExtras(copyExtras(x and x.rules))) do out[#out + 1] = r end
+    return out
 end
 
 -- On / off (one press) ----------------------------------------------------------------
@@ -210,11 +309,35 @@ function Guild.Rules(personal)
                 key = "guild|" .. ns.Routes.Key(id, r.to), from = t.from, rev = tonumber(t.rev), guildKey = key }
         end
     end
+    -- The food and potion rules: left out for a kind the player bound themselves and when they name this
+    -- character ("personal wins"). The player's own characters come before them at the scan (Bags' `decide`,
+    -- BestKeep), and the member's level and class are the roster's at each scan (Routes.Active).
+    local x = Guild.Extras()
+    local boundKind = {}
+    for _, r in ipairs(personal or {}) do
+        local what = Guild.ExtraWhat(r)
+        if what then boundKind[what] = true end
+    end
+    for _, r in ipairs(copyExtras(x and x.rules)) do
+        local what = Guild.ExtraWhat(r)
+        if not boundKind[what] and lower(r.to) ~= me then
+            out[#out + 1] = { to = r.to, food = r.food, potions = r.potions, cap = r.cap, scope = "guild",
+                key = "guild|" .. ns.Routes.Key(what, r.to), from = x.from, rev = tonumber(x.rev), guildKey = key }
+        end
+    end
     return out
 end
 
 --- Pure: why a template rule doesn't apply here, or nil (for the friends window and the report).
 function Guild.Why(rule, personal, professions, me)
+    local what = Guild.ExtraWhat(rule)
+    if what then -- a food or potion rule: nothing of this character's professions keeps it
+        for _, r in ipairs(personal or {}) do
+            if Guild.ExtraWhat(r) == what then return "your own binding comes first" end
+        end
+        if lower(rule.to) == lower(me) then return "that's you" end
+        return nil
+    end
     for _, p in ipairs(professions or {}) do
         if tonumber(p.skillLine) == tonumber(rule.profession) then return "you have " .. tostring(p.name) end
     end
@@ -290,43 +413,95 @@ function Guild.DecodePart(rest)
         rule = { profession = profession, to = name, cap = cap, gear = gear } }
 end
 
+--- Pure: the food and potion rules' messages (one per rule; one empty message for none), naming their author.
+function Guild.EncodeExtras(rev, author, rules)
+    rev = math.floor(tonumber(rev) or 0)
+    rules = copyExtras(rules)
+    local head = string.format("C%d|%d|%s|", ns.Comms.VERSION, rev, tostring(author))
+    if #rules == 0 then return { head .. "0/0|" } end
+    local out = {}
+    for i, r in ipairs(rules) do
+        out[i] = head .. string.format("%d/%d|%s=%s:%d", i, #rules, Guild.ExtraWhat(r), tostring(r.to),
+            math.max(0, math.floor(tonumber(r.cap) or 0)))
+    end
+    return out
+end
+
+--- Pure: the body of a "C" message (after "C2|"), or nil: { rev, author, index, count, rule = { to, food or
+--- potions, cap } or nil (none) }. A kind this build doesn't know is refused, like a profession it doesn't.
+function Guild.DecodeExtraPart(rest)
+    local rev, author, index, count, body = tostring(rest):match("^(%d+)|([^|]+)|(%d+)/(%d+)|(.*)$")
+    if not rev or #rev > 10 or #index > 2 or #count > 2 then return nil end
+    author = goodName(author)
+    if not author then return nil end
+    rev, index, count = tonumber(rev), tonumber(index), tonumber(count)
+    if count > Guild.MAX_EXTRAS or index > count then return nil end
+    if count == 0 then
+        if index ~= 0 or body ~= "" then return nil end
+        return { rev = rev, author = author, index = 0, count = 0 }
+    end
+    if index < 1 then return nil end
+    local what, name, cap = body:match("^([%a:]+)=([^:]+):(%d+)$")
+    name = name and goodName(name)
+    if not what or not name or #cap > 9 then return nil end
+    cap = tonumber(cap)
+    local rule = Guild.ExtraRule(what, name, cap > 0 and cap or nil)
+    if not rule then return nil end
+    return { rev = rev, author = author, index = index, count = count, rule = rule }
+end
+
 local function myRev()
     local t = Guild.Template()
     return t and tonumber(t.rev) or 0
 end
 
---- Send the copy of the template this character holds to the guild: anyone who has one may
---- (each receiver checks its author). Throttled unless `force`.
-function Guild.Broadcast(reason, force)
+local function myExtrasRev()
+    local x = Guild.Extras()
+    return x and tonumber(x.rev) or 0
+end
+
+--- Send the copy this character holds to the guild: anyone who has one may (each receiver checks its
+--- author). `which`: "template" (the profession rules), "extras" (the food and potion rules), or nil for
+--- both (Publish). Each is throttled apart unless `force`.
+function Guild.Broadcast(reason, force, which)
     if not Guild.On() then return false end
-    local t = Guild.Template()
-    if not t then return false end
-    if not force and now() - lastAnswer < Guild.ANSWER_THROTTLE then return false end
-    lastAnswer = now()
     local sent = false
-    for _, message in ipairs(Guild.Encode(t.rev, t.from, t.rules)) do sent = ns.Comms.SendGuild(message) or sent end
-    ns.Log.Add("guild", "template sent (%s): %d rule(s) by %s", tostring(reason), #(t.rules or {}), tostring(t.from))
+    local t = Guild.Template()
+    if which ~= "extras" and t and (force or now() - lastAnswer.template >= Guild.ANSWER_THROTTLE) then
+        lastAnswer.template = now()
+        for _, message in ipairs(Guild.Encode(t.rev, t.from, t.rules)) do sent = ns.Comms.SendGuild(message) or sent end
+        ns.Log.Add("guild", "template sent (%s): %d rule(s) by %s", tostring(reason), #(t.rules or {}), tostring(t.from))
+    end
+    local x = Guild.Extras()
+    if which ~= "template" and x and (force or now() - lastAnswer.extras >= Guild.ANSWER_THROTTLE) then
+        lastAnswer.extras = now()
+        local rules = sortedExtras(copyExtras(x.rules))
+        for _, message in ipairs(Guild.EncodeExtras(x.rev, x.from, rules)) do sent = ns.Comms.SendGuild(message) or sent end
+        ns.Log.Add("guild", "food and potion rules sent (%s): %d rule(s) by %s", tostring(reason), #rules, tostring(x.from))
+    end
     return sent
 end
 
---- Ask the guild for a template newer than ours (Q2|<our revision>, 0 = none); 30 s apart.
+--- Ask the guild for a template newer than ours (Q2|<our revision>, 0 = none) and for newer food and
+--- potion rules (D2, the same way); 30 s apart.
 function Guild.Ask(reason)
     if not Guild.On() or call(IsInGuild) ~= true or now() - lastAsk < Guild.ASK_THROTTLE then return false end
     lastAsk = now()
     ns.Log.Add("guild", "asked for the template (%s)", tostring(reason))
-    return ns.Comms.SendGuild(string.format("Q%d|%d", ns.Comms.VERSION, myRev()))
+    local sent = ns.Comms.SendGuild(string.format("Q%d|%d", ns.Comms.VERSION, myRev()))
+    return ns.Comms.SendGuild(string.format("D%d|%d", ns.Comms.VERSION, myExtrasRev())) or sent
 end
 
 -- An ask that our copy answers: wait a moment (a publisher 1 s, anyone else 2-6 s) and send it,
 -- unless someone else sends one at least as new meanwhile: one answer per ask, not the guild's.
-local function answerSoon(asker)
-    if answering then return end
-    answering = true
+local function answerSoon(asker, which)
+    if answering[which] then return end
+    answering[which] = true
     local timer = rawget(_G, "C_Timer")
     local function go()
-        if not answering then return end
-        answering = false
-        Guild.Broadcast("asked by " .. asker)
+        if not answering[which] then return end
+        answering[which] = false
+        Guild.Broadcast("asked by " .. asker, false, which)
     end
     if type(timer) ~= "table" or type(timer.After) ~= "function" then return go() end
     timer.After(Guild.CanPublish() and 1 or (2 + math.random() * 4), function() pcall(go) end)
@@ -341,51 +516,77 @@ local function published(key)
     return Util.Store(MailworthyDB, "guildPublished", key)
 end
 
--- Someone passed on a template in this character's name that it never published: send the
--- real one again with a newer revision, so every copy is replaced.
-local function correct(key, forgedRev, sender)
-    ns.Log.Add("guild", "template in my name I never published (revision %d, from %s): correcting", forgedRev, sender)
+-- The two things a guild shares, each with its own revision, store, parts and words; one set of checks
+-- for both (take, below).
+local SHARED = {
+    template = { field = "guildTemplates", pending = pending, log = "template",
+        copy = function(rules) return sorted(copyRules(rules)) end },
+    extras = { field = "guildExtras", pending = pendingExtras, log = "food and potion rules",
+        copy = function(rules) return sortedExtras(copyExtras(rules)) end },
+}
+
+-- Someone passed on a template (or food and potion rules) in this character's name that it never
+-- published: send the real one again with a newer revision, so every copy is replaced.
+local function correct(which, key, forgedRev, sender)
+    local kind = SHARED[which]
+    ns.Log.Add("guild", "%s in my name I never published (revision %d, from %s): correcting", kind.log, forgedRev, sender)
     if not Guild.CanPublish() then return "forged" end
-    local t = Guild.Template()
+    if which == "template" then Guild.Template() end -- a copy saved by an older build is read as this one reads it
+    local held = store(kind.field)[key]
+    held = type(held) == "table" and held or nil
     local rev = math.max(serverTime(), forgedRev + 1)
-    store("guildTemplates")[key] = { rev = rev, from = ns.PlayerName(), at = serverTime(),
-        rules = copyRules(t and t.rules), use = t and t.use }
+    local mine = { rev = rev, from = ns.PlayerName(), at = serverTime(), rules = kind.copy(held and held.rules) }
+    if which == "template" then mine.use = held and held.use end
+    store(kind.field)[key] = mine
     published(key)[rev] = true
     ns.Print(string.format("%s passed on a guild template in your name that you never published. Your guild "
         .. "got your real one again.", sender))
-    Guild.Broadcast("correction", true)
+    Guild.Broadcast("correction", true, which)
     return "forged"
 end
 
---- Take a complete template copy from `sender`, written by `author`: newer than ours, by a guild
---- master or officer in our roster (the sender just has to be in it); a rule for someone not in
---- the guild is left out. A name the roster doesn't know yet waits for GUILD_ROSTER_UPDATE.
---- Returns "taken", "pending", or why not.
-function Guild.Offer(sender, author, rev, rules)
+-- The player's choice for this guild's rules (the template's `use`) as a newer copy of `which` finds it.
+-- A new template: on stays on; off and not chosen yet both read as not chosen (nil: the player is told a
+-- template arrived, as before the food and potion rules). New food and potion rules: on, off (they are
+-- taken without a word), or nil (not chosen yet, or no template held).
+local function useNow(which, key)
+    local t = store("guildTemplates")[key]
+    if type(t) ~= "table" then return nil end
+    if which == "template" then return t.use or nil end
+    return t.use
+end
+
+-- Take a complete copy of `which` ("template" / "extras") from `sender`, written by `author`: newer than
+-- ours, by a guild master or officer in our roster (the sender just has to be in it); a rule for someone
+-- not in the guild is left out. A name the roster doesn't know yet waits for GUILD_ROSTER_UPDATE.
+-- Returns "taken", "pending", or why not.
+local function take(which, sender, author, rev, rules)
+    local kind = SHARED[which]
     local key = guildKey()
     if not key then return "no guild" end
-    local current = store("guildTemplates")[key]
-    if type(current) == "table" and (tonumber(current.rev) or 0) >= rev then return "not newer" end
+    local current = store(kind.field)[key]
+    current = type(current) == "table" and current or nil
+    if current and (tonumber(current.rev) or 0) >= rev then return "not newer" end
     if rev > serverTime() + Guild.FUTURE then
-        ns.Log.Add("guild", "template from %s dropped: revision in the future", sender)
+        ns.Log.Add("guild", "%s from %s dropped: revision in the future", kind.log, sender)
         return "future"
     end
     local me = lower(ns.PlayerName())
     local authorRank = lower(author) == me and select(2, Guild.Mine()) or Guild.RankOf(author)
     if Guild.RankOf(sender) == nil or authorRank == nil then
-        pending[lower(sender)] = { sender = sender, author = author, rev = rev, rules = rules }
+        kind.pending[lower(sender)] = { sender = sender, author = author, rev = rev, rules = rules }
         ns.Routes.RequestRoster()
         return "pending"
     end
-    pending[lower(sender)] = nil
+    kind.pending[lower(sender)] = nil
     if authorRank > Guild.PUBLISHER_RANK then
-        ns.Log.Add("guild", "template by %s (from %s) dropped: rank %d can't publish", author, sender, authorRank)
+        ns.Log.Add("guild", "%s by %s (from %s) dropped: rank %d can't publish", kind.log, author, sender, authorRank)
         return "rank"
     end
     if lower(author) == me and not published(key)[rev] then
         -- Our own record of what we published decides; with none at all (SavedVariables lost or
         -- reset), the copy is taken back as ours rather than "corrected" to nothing.
-        if next(published(key)) ~= nil then return correct(key, rev, sender) end
+        if next(published(key)) ~= nil then return correct(which, key, rev, sender) end
         published(key)[rev] = true
     end
     local kept = {}
@@ -393,50 +594,77 @@ function Guild.Offer(sender, author, rev, rules)
         if Guild.RankOf(r.to) ~= nil or lower(r.to) == me then
             kept[#kept + 1] = r
         else
-            ns.Log.Add("guild", "rule %s to %s left out: not in the guild", tostring(r.profession), tostring(r.to))
+            ns.Log.Add("guild", "rule %s to %s left out: not in the guild", tostring(Guild.RuleId(r)), tostring(r.to))
         end
     end
-    local use = type(current) == "table" and current.use or nil
-    kept = sorted(copyRules(kept))
+    kept = kind.copy(kept)
     local via = lower(sender) ~= lower(author) and sender or nil
-    store("guildTemplates")[key] = { rev = rev, from = author, via = via, at = serverTime(), rules = kept, use = use }
-    ns.Log.Add("guild", "template by %s (from %s) taken: %s", author, sender, Guild.RulesText(kept))
+    local use = useNow(which, key)
+    -- Food and potion rules that say what the ones held said (every Publish sends them again, with the
+    -- template's new revision): taken, with no second chat line.
+    local same = which == "extras" and Guild.RulesText(kept) == Guild.RulesText(kind.copy(current and current.rules))
+    local taken = { rev = rev, from = author, via = via, at = serverTime(), rules = kept }
+    if which == "template" then taken.use = use end
+    store(kind.field)[key] = taken
+    ns.Log.Add("guild", "%s by %s (from %s) taken: %s", kind.log, author, sender, Guild.RulesText(kept))
     local copy = via and (" (copy from " .. via .. ")") or ""
-    if use == true then
-        ns.Print(string.format("Guild rules updated by %s%s: %s. Turn them off any time with /mw guild.", author, copy,
-            Guild.RulesText(kept)))
-    elseif use == nil then
+    -- The chat line names every rule in force, the profession rules and the food and potion rules.
+    local all = Guild.RulesText(Guild.AllRules())
+    if not same and use == true then
+        ns.Print(string.format("Guild rules updated by %s%s: %s. Turn them off any time with /mw guild.", author, copy, all))
+    elseif not same and use == nil then
         ns.Print(string.format("%s shared a guild template%s (%s). Open Mail routing in Mailworthy settings (/mw guild)"
-            .. " to use it.", author, copy, Guild.RulesText(kept)))
+            .. " to use it.", author, copy, all))
     end
+    -- Food and potion rules with no template to turn on (its messages were missed): ask for it.
+    if which == "extras" and store("guildTemplates")[key] == nil then Guild.Ask("rules without a template") end
     refreshWindows()
     return "taken"
 end
 
---- A decoded "template" or "templateAsk" message from `sender` on `channel` (Comms.Hear).
+--- Take a complete template copy (its profession rules) from `sender`, written by `author` (take, above).
+function Guild.Offer(sender, author, rev, rules)
+    return take("template", sender, author, rev, rules)
+end
+
+--- Take a complete copy of the food and potion rules from `sender`, written by `author` (take, above).
+function Guild.OfferExtras(sender, author, rev, rules)
+    return take("extras", sender, author, rev, rules)
+end
+
+--- A decoded "template" / "templateAsk" or "extras" / "extrasAsk" message from `sender` on `channel`
+--- (Comms.Hear).
 function Guild.Hear(sender, msg, channel)
     if not Guild.On() or channel ~= "GUILD" then return nil end
-    if msg.kind == "templateAsk" then
-        local theirs, mine = tonumber(msg.rev) or 0, myRev()
-        if mine > theirs then answerSoon(sender) end
+    if msg.kind == "templateAsk" or msg.kind == "extrasAsk" then
+        local which = msg.kind == "extrasAsk" and "extras" or "template"
+        local theirs, mine = tonumber(msg.rev) or 0, which == "extras" and myExtrasRev() or myRev()
+        if mine > theirs then answerSoon(sender, which) end
         if theirs > mine then Guild.Ask("newer copy at " .. sender) end
         return nil
     end
     local part = msg.part
-    if part.rev >= myRev() then answering = false end -- someone else is sending one as new: no need
+    local extras = msg.kind == "extras"
+    -- someone else is sending one as new: no need
+    if extras then
+        if part.rev >= myExtrasRev() then answering.extras = false end
+    elseif part.rev >= myRev() then
+        answering.template = false
+    end
     -- Per guild and sender, like Contributions: parts heard in another guild never join.
-    local parts = assemble((guildKey() or "") .. "\n" .. lower(sender),
+    local parts = (extras and assembleExtras or assemble)((guildKey() or "") .. "\n" .. lower(sender),
         table.concat({ part.rev, part.count, part.author }, "|"), part.index, part.count, part.rule)
     if not parts then return nil end
     local rules, seen = {}, {}
     for i = 1, part.count do
         local r = parts[i]
-        if not seen[r.profession] then -- one rule per profession: the first wins
-            seen[r.profession] = true
+        local id = Guild.RuleId(r)
+        if not seen[id] then -- one rule per profession, per kind of eater and per kind of potion: the first wins
+            seen[id] = true
             rules[#rules + 1] = r
         end
     end
-    return Guild.Offer(sender, part.author, part.rev, rules)
+    return take(extras and "extras" or "template", sender, part.author, part.rev, rules)
 end
 
 -- The kinds (Comms.Register). GUILD only, checked in Guild.Hear (a copy on another channel still
@@ -460,10 +688,35 @@ ns.Comms.Register("Q", {
     hear = function(name, msg, channel) return ns.Guild.Hear(name, msg, channel) or nil end,
 })
 
+-- The food and potion rules' two kinds are taken on GUILD only, dropped elsewhere before Comms' copy check:
+-- a copy on another channel can't make the guild's real one a "duplicate" (as G2, Contributions.lua).
+ns.Comms.Register("C", {
+    kind = "extras",
+    module = "Guild",
+    channels = { GUILD = true },
+    decode = function(rest)
+        local part = ns.Guild.DecodeExtraPart(rest)
+        return part and { part = part } or nil
+    end,
+    hear = function(name, msg, channel) return ns.Guild.Hear(name, msg, channel) or nil end,
+})
+ns.Comms.Register("D", {
+    kind = "extrasAsk",
+    module = "Guild",
+    channels = { GUILD = true },
+    decode = function(rest)
+        local rev = rest:match("^(%d*)$")
+        return rev and #rev <= 10 and { rev = tonumber(rev) or 0 } or nil
+    end,
+    hear = function(name, msg, channel) return ns.Guild.Hear(name, msg, channel) or nil end,
+})
+
 -- Editing (guild master / officers) -----------------------------------------------------------
 
---- The rules being edited: a copy of the template until published. Nil outside a guild.
-function Guild.Draft()
+-- The draft of this guild: { rules = profession rules, extras = food and potion rules }, each a copy of
+-- what is published until Publish. A draft saved before the food and potion rules has no `extras`: it
+-- starts from the ones held.
+local function draft()
     local key = guildKey()
     if not key then return nil end
     local drafts = store("guildDrafts")
@@ -471,14 +724,56 @@ function Guild.Draft()
         local t = Guild.Template()
         drafts[key] = { rules = t and copyRules(t.rules) or {} }
     end
-    return Guild.ReadSaved(drafts[key].rules)
+    local d = drafts[key]
+    if type(d.rules) ~= "table" then d.rules = {} end
+    if type(d.extras) ~= "table" then
+        local x = Guild.Extras()
+        d.extras = sortedExtras(copyExtras(x and x.rules))
+    end
+    return d
 end
 
---- The draft differs from the published template.
+--- The profession rules being edited: a copy of the template until published. Nil outside a guild.
+function Guild.Draft()
+    local d = draft()
+    return d and Guild.ReadSaved(d.rules) or nil
+end
+
+--- The food and potion rules being edited (as Guild.Draft). Nil outside a guild.
+function Guild.DraftExtras()
+    local d = draft()
+    return d and d.extras or nil
+end
+
+--- Every rule being edited, the profession rules first (the editor's rows; the same tables as the draft's).
+function Guild.DraftAll()
+    local d = draft()
+    if not d then return nil end
+    local out = {}
+    for _, r in ipairs(Guild.ReadSaved(d.rules)) do out[#out + 1] = r end
+    for _, r in ipairs(d.extras) do out[#out + 1] = r end
+    return out
+end
+
+-- Pure: do two lists of food and potion rules say the same?
+local function sameExtras(a, b)
+    a, b = sortedExtras(copyExtras(a)), sortedExtras(copyExtras(b))
+    if #a ~= #b then return false end
+    for i = 1, #a do
+        if Guild.ExtraWhat(a[i]) ~= Guild.ExtraWhat(b[i]) or lower(a[i].to) ~= lower(b[i].to) or a[i].cap ~= b[i].cap then
+            return false
+        end
+    end
+    return true
+end
+
+--- The draft differs from what is published (the template or the food and potion rules).
 function Guild.DraftChanged()
     local key = guildKey()
     local drafts = key and store("guildDrafts")[key]
     if type(drafts) ~= "table" then return false end
+    local x = Guild.Extras()
+    if type(drafts.extras) == "table" and not sameExtras(drafts.extras, x and x.rules) then return true end
     local t = Guild.Template()
     local a, b = sorted(copyRules(drafts.rules)), sorted(copyRules(t and t.rules))
     if not t then return #a > 0 end
@@ -492,14 +787,36 @@ function Guild.DraftChanged()
     return false
 end
 
---- Add a rule (a profession's materials to a guild member); a rule for the same profession
---- is replaced. Returns the rule and the name it replaced, or nil and why.
-function Guild.DraftAdd(name, profession)
+--- Add a rule: a profession's materials (`what`: its skill line), or a kind of food or of potions
+--- (`what`: Routes.FOOD[group] / Routes.POTIONS[kind]; `class`: the member's class token when it is known,
+--- no Mana potions rule for a warrior or a rogue) to a guild member; a rule for the same profession or
+--- kind is replaced. Returns the rule and the name it replaced, or nil and why.
+function Guild.DraftAdd(name, what, class)
     if not Guild.CanPublish() then return nil, "only the guild master and officers can" end
     name = ns.Routes.Clean(name)
-    profession = tonumber(profession)
     if not name then return nil, "no name" end
     if #name > ns.Comms.MAX_NAME or name:find("[%c=;|:]") then return nil, "not a player name" end
+    local extra = Guild.ExtraRule(what, name, ns.Routes.DEFAULT_CAP)
+    if extra then
+        class = class and ns.Classes.Token(class) or nil
+        if extra.potions and not ns.Potions.Offered(extra.potions, class) then
+            return nil, "a " .. tostring(ns.Classes.Name(class) or class):lower() .. " has no mana"
+        end
+        local rules = Guild.DraftExtras()
+        for i, r in ipairs(rules) do
+            if Guild.ExtraWhat(r) == what then
+                local was = r.to
+                extra.cap = r.cap
+                rules[i] = extra
+                return extra, was
+            end
+        end
+        if #rules >= Guild.MAX_EXTRAS then return nil, "too many rules" end
+        rules[#rules + 1] = extra
+        sortedExtras(rules)
+        return extra
+    end
+    local profession = tonumber(what)
     if not ns.Routes.ProfessionName(profession) then return nil, "not a crafting profession" end
     local rules = Guild.Draft()
     for i, r in ipairs(rules) do
@@ -516,49 +833,64 @@ function Guild.DraftAdd(name, profession)
     return rule
 end
 
-function Guild.DraftRemove(profession)
-    local rules = Guild.Draft() or {}
+-- The draft's list that holds the rule `id` names (Guild.RuleId) and its index there, or nil.
+local function draftFind(id)
+    if id == nil then return nil end
+    local extra = type(id) == "string" and tonumber(id) == nil
+    local rules = (extra and Guild.DraftExtras() or Guild.Draft()) or {}
     for i, r in ipairs(rules) do
-        if tonumber(r.profession) == tonumber(profession) then
-            table.remove(rules, i)
-            return true
-        end
+        if Guild.RuleId(r) == (extra and id or tonumber(id)) then return rules, i, r end
     end
-    return false
+    return nil
 end
 
-function Guild.DraftStepCap(profession, dir)
-    for _, r in ipairs(Guild.Draft() or {}) do
-        if tonumber(r.profession) == tonumber(profession) then r.cap = ns.Routes.NextCap(r.cap, dir) end
-    end
+--- The draft's rule `id` names (Guild.RuleId: a profession's skill line or a kind's name), or nil.
+function Guild.DraftGet(id)
+    local _, _, r = draftFind(id)
+    return r
+end
+
+function Guild.DraftRemove(id)
+    local rules, i = draftFind(id)
+    if not rules then return false end
+    table.remove(rules, i)
+    return true
+end
+
+function Guild.DraftStepCap(id, dir)
+    local _, _, r = draftFind(id)
+    if r then r.cap = ns.Routes.NextCap(r.cap, dir) end
 end
 
 --- Flip the draft's Enchanting rule's Gear switch (Routes.GEAR_DE / every piece). Returns true
 --- when that rule has one.
-function Guild.DraftToggleGear(profession)
-    for _, r in ipairs(Guild.Draft() or {}) do
-        if tonumber(r.profession) == tonumber(profession) and ns.Routes.TakesGear(r) then
-            r.gear = r.gear ~= ns.Routes.GEAR_DE and ns.Routes.GEAR_DE or nil
-            return true
-        end
-    end
-    return false
+function Guild.DraftToggleGear(id)
+    local _, _, r = draftFind(id)
+    if not r or not ns.Routes.TakesGear(r) then return false end
+    r.gear = r.gear ~= ns.Routes.GEAR_DE and ns.Routes.GEAR_DE or nil
+    return true
 end
 
 --- Publish the draft to the guild: a new revision, sent at once; this character's own copy
---- turns on (they made it; one press turns it off). Returns true, or nil and why.
+--- turns on (they made it; one press turns it off). The food and potion rules go with it, in their own
+--- message, once the guild has (or had) any. Returns true, or nil and why.
 function Guild.Publish()
     if not Guild.On() then return nil, "the guild template is switched off (/mw feature guildTemplate)" end
     if not Guild.CanPublish() then return nil, "only the guild master and officers can" end
     local key = guildKey()
     local rules = sorted(copyRules(Guild.Draft()))
-    local current = Guild.Template()
-    local rev = math.max(serverTime(), current and (tonumber(current.rev) or 0) + 1 or 0)
+    local extras = sortedExtras(copyExtras(Guild.DraftExtras()))
+    local current, held = Guild.Template(), Guild.Extras()
+    local rev = math.max(serverTime(), current and (tonumber(current.rev) or 0) + 1 or 0,
+        held and (tonumber(held.rev) or 0) + 1 or 0)
     store("guildTemplates")[key] = { rev = rev, from = ns.PlayerName(), at = serverTime(), rules = rules,
         use = current == nil and true or current.use }
+    if held or #extras > 0 then
+        store("guildExtras")[key] = { rev = rev, from = ns.PlayerName(), at = serverTime(), rules = extras }
+    end
     store("guildDrafts")[key] = nil
     published(key)[rev] = true
-    ns.Log.Add("guild", "published: %s", Guild.RulesText(rules))
+    ns.Log.Add("guild", "published: %s", Guild.RulesText(Guild.AllRules()))
     Guild.Broadcast("published", true)
     refreshWindows()
     return true
@@ -585,6 +917,25 @@ function Guild.ReportLines()
                 tostring(ns.Routes.ProfessionName(r.profession)), tostring(r.to), why) end
         end
     end
+    local x = Guild.Extras()
+    if x then
+        local kept = sortedExtras(copyExtras(x.rules))
+        lines[#lines + 1] = string.format("guild food and potion rules: from %s%s (%s), %s", tostring(x.from),
+            x.via and (", copy from " .. tostring(x.via)) or "", date("%b %d %H:%M", tonumber(x.rev) or 0),
+            Guild.RulesText(kept))
+        local personal = {}
+        for _, r in ipairs(ns.Routes.List()) do if r.scope ~= "guild" then personal[#personal + 1] = r end end
+        for _, r in ipairs(kept) do
+            local why = Guild.Why(r, personal, ns.Characters.Professions(), ns.PlayerName())
+            local level, class, member = ns.Routes.Member(r.to)
+            if why then
+                lines[#lines + 1] = string.format("guild rule left out: %s to %s (%s)", Guild.RuleName(r), tostring(r.to), why)
+            else
+                lines[#lines + 1] = string.format("guild rule %s to %s: roster %s, level %s, class %s", Guild.RuleName(r),
+                    tostring(r.to), member and "yes" or "no", tostring(level), tostring(class))
+            end
+        end
+    end
     if Guild.CanPublish() and Guild.DraftChanged() then lines[#lines + 1] = "guild template: unpublished changes" end
     return lines
 end
@@ -593,6 +944,10 @@ ns.On("GUILD_ROSTER_UPDATE", function()
     for name, p in pairs(pending) do
         pending[name] = nil
         pcall(Guild.Offer, p.sender, p.author, p.rev, p.rules)
+    end
+    for name, p in pairs(pendingExtras) do
+        pendingExtras[name] = nil
+        pcall(Guild.OfferExtras, p.sender, p.author, p.rev, p.rules)
     end
 end)
 
