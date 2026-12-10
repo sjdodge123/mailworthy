@@ -101,7 +101,21 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   2026-11-29: "Yes, all A", pick 2A; replaces "for the visit"): the saved Alt is applied at every scan
   through those same checks, after the visit's pick, so one that can't be honoured leaves the item where
   its own rule puts it; a saved **Here** keeps one material of a profession whose switch is on Alt. A
-  binding picked on the row still lasts one visit.
+  binding picked on the row still lasts one visit. A banked row's switch has a third place, **AH**
+  (`Routes.SellChoice`, `Routes.ToAuction`; operator, 2026-12-10: "I saw it showed BH and there wasnt an easy
+  way to override that and send it to auction", pick 1A on `media/route-override-prototype.html`): it mails
+  the item to the bank alt to be sold, for this visit only (a pick, cleared at MAIL_CLOSED), under Alt's
+  limits and only with a price source: never past a hard keep, item data not loaded yet, a failed price
+  call or a binding naming this character, and only while the bank alt takes this visit's mail; the send
+  switches don't hold the player's press. **One exception to "me first"** (the same day, picks 2B and 3A:
+  "i would like mailworthy to pick up on that spike and recommend selling at those prices"): a material a
+  profession keeps (Here or Alt; never a bank-here pin, a class skill's item or a reagent) goes to that AH
+  place **by itself** while its price is a spike (`Valuation.Spike`): today's or yesterday's scan at least
+  twice the usual price (the 3-day median, or TradeSkillMaster's market value when lower), and selling it
+  now worth at least the usual minimum gain more than buying the same units back at that usual price. It
+  is previewed like anything mailed (the "AH spike" chip, AH lit on its switch), never goes to a binding,
+  and Send: AH off holds it. Here or Alt pressed on its row during the spike is remembered and holds it
+  there through this spike and later ones; AH on that row forgets a Here or Alt saved that way.
 - **Keep my best bandage and potions** (`BestKeep.lua`; operator, 2026-12-06: "keep the highest level
   bandage in the inventory, but V the rest ... most people keep at least 1 stack of the highest level
   bandage they can use"; "the same logic should apply for health and mana potions, if the class of the
@@ -416,7 +430,7 @@ level in the roster, a mana potion for a warrior, a player the roster no longer 
 player outside the roster are never mailed; a lock still wins; off in one press, or with Send food to who eats it off;
 Return to sender still wins; counted for the guild), with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
-left alone, locked), with paying back in kind (This visit to a player owed), with a binding made in the Suggested bindings window that opens at login (Bind by mouse and by controller; left alone or answered Not for, nothing goes to the alt), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a stack something else attaches mid-run in place of one that didn't attach (nothing sent; Send again mails as previewed), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
+left alone, locked), with paying back in kind (This visit to a player owed), with a binding made in the Suggested bindings window that opens at login (Bind by mouse and by controller; left alone or answered Not for, nothing goes to the alt), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with a kept row's AH (by mouse: to the bank alt this visit only, a bank-here pin's row too) and a price spike on a kept material (previewed to the bank alt with no press and sent as previewed; Here holds it the next visit too, AH lets it go; a lock, a skipped bank alt, the bank alt itself and Send: AH off each keep it; by controller, Square goes Here, Alt, AH), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a stack something else attaches mid-run in place of one that didn't attach (nothing sent; Send again mails as previewed), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
 leaves it for the next), with a hunter's
 ammo, with a guild
 template (on and off), with Return to sender (on a main and on the bank alt), with the 5s

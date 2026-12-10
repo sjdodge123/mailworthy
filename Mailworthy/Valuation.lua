@@ -674,7 +674,7 @@ end
 -- Valuation.UnitPrice). The bar (pick 3A): the last scan at least SPIKE_TIMES the usual price, and that
 -- gain clears the usual minimum (Valuation.Threshold of the buy-back cost: 1s and 25%). Only on a scan
 -- from today or yesterday (LONG_SHOT_AGE), never in a glut, after a failed price call or with nothing to
--- call usual (one scanned day alone). The numbers are judgement (docs/ALGORITHM-RESEARCH.md 13).
+-- call usual (one scanned day alone). The numbers are judgement (docs/ALGORITHM-RESEARCH.md 16).
 Valuation.SPIKE_TIMES = 2
 
 --- Pure: a spike on `item` at `price`, or nil: { unit (the last scan's price), usual, times, sale (after

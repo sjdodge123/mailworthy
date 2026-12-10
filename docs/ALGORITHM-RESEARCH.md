@@ -958,3 +958,52 @@ template (hence `C2`); the roster's `level` and `classID`, which `Routes.Candida
 Add a binding list. Carried over from section 14: that food comes in steps of ten levels (MaxDPS's list).
 Judgement: 20 levels ("two steps"), one player per kind, no level rule for skill food, the same 20 for
 potions. Measured: nothing; not seen in game (README "Beta unknowns").
+
+## 16. A kept material and the auction house: a third place on the row, and price spikes (2026-12-10)
+
+Operator: "my druid is a skinner and a leatherworker, so the addon correctly identifies items related to
+leatherworking as BH (bank here), but recently the price of light leather spiked on the AH and was selling
+for 20s a stack, i would like mailworthy to pick up on that spike and recommend selling at those prices. I
+think what happened though is that mailworthy is looking at the individual price of each light leather
+piece ... I saw it showed BH and there wasnt an easy way to override that and send it to auction".
+
+What the rule did, run on the case (20 Light Leather, 15c each at a vendor, about 22c at auction, 1s at
+the last scan; `spec/kept_auction_spec.lua` holds the numbers):
+
+| Who holds it | History | Verdict before |
+|---|---|---|
+| a leatherworker under skill 135 | any | BH. The price was never read: the profession keep comes first |
+| the same, "Sell what I gather" on | 1s today, 22c the four days before | V, "not worth it": valued at the 3-day median |
+| the same | 1s today and yesterday | AH, +14s 80c |
+| the same | 3s today (13 times) | AH, a long shot |
+| no profession, 3 pieces | settled at 1s | AH. Only a single piece fails |
+
+So the guess (one piece priced alone) was not the cause: the rule values the whole count. Two other things
+were: a kept material never read the price, and a spike's first scanned day is valued at the median.
+
+Options and picks are on `media/route-override-prototype.html`. Picked: **1A** (Here | Alt | AH on a kept
+row, AH for the visit), **2B** ("it moves by itself") and **3A** (the bar). Built:
+
+- `Valuation.Spike`: the last scan (today's or yesterday's) at least twice the usual price
+  (`Valuation.UnitPrice`: the 3-day median, TradeSkillMaster's market value when lower), and
+
+      over = sale after the cut - deposit counted - postage - usual price x count
+
+  at least `Valuation.Threshold` of the buy-back cost (1s and 25%). For a material you keep the vendor is the
+  wrong yardstick: selling it means buying it back, so the gain is counted against that. On the case: 19s 00c
+  - 90c - 30c - 4s 40c = **+13s 40c**. At 44c (twice): +2s 76c, it moves. At 35c (1.6 times): +1s 05c, it
+  doesn't. Never in a glut, after a failed price call, or with one scanned day alone (nothing to call usual).
+- A material a profession keeps (Here or Alt) goes to the bank alt for the auction house while that holds,
+  with no press: the one exception to "me first" (AGENTS.md "Safety"). Never to a binding, never a bank-here
+  pin, a class skill's item or a reagent. Here or Alt pressed on its row is remembered and holds it.
+
+What it rests on: the formula's parts (cut, deposit, postage) are the rule's own, measured before; **twice**
+and counting against the usual price are judgement, nothing measured. Auctionator's last scan is the lowest
+buyout it saw, so a spike can be a few units left after a buyout: the operator's remark on pick 4 ("the
+volume that the leather is selling at speaks a lot more about the ability to sell") is about exactly that,
+and pick 4 (how a commodity's first-day price is counted: 4C, 4D or 4E on the sheet) is **open**. Whatever
+is picked there is meant to feed this bar too.
+
+Chosen while building, not picked by the operator, each said in the PR: AH is the last place on the switch
+(after a friend's binding and a guild rule); the switch has five segments (it had four) so none stands for
+two places on a row with all five; the row's chip for a spike reads "AH spike".

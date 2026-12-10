@@ -247,8 +247,15 @@ function UI.PickLines(item, pad, busy)
         lines[#lines + 1] = "Click a place to send it there."
     end
     if not busy then
-        local banked, bound = item.bankRow ~= nil, #choices > 0
-        lines[#lines + 1] = (banked and bound and "Here and Alt are remembered on this character; a friend or the guild is for this visit.")
+        -- What a visit's pick is, by name: a kept row's AH, a binding, or both.
+        local sell, bound = false, false
+        for _, r in ipairs(choices) do
+            if r.ah then sell = true else bound = true end
+        end
+        local banked = item.bankRow ~= nil
+        local visit = (sell and bound and "AH, a friend or the guild is") or (sell and "AH is")
+            or (bound and "a friend or the guild is") or nil
+        lines[#lines + 1] = (banked and visit and ("Here and Alt are remembered on this character; " .. visit .. " for this visit."))
             or (banked and "Remembered on this character until you change it.")
             or "For this visit: cleared when the mailbox closes."
     end
