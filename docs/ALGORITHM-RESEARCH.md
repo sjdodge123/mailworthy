@@ -282,8 +282,8 @@ checked a second time: open a source before leaning on a number from it. 7.5 lis
   uploaded accounting, Auctioneer's BeanCounter). From the last scan, the daily lows and highs and the
   units listed, it cannot be computed.
 - Deposit: 5% of the vendor price per 2 hours listed (2h / 8h / 24h = 5 / 20 / 60%), back on a sale,
-  lost otherwise; Forever's 1s minimum per listing was reported to drop to 1c in mid November 2026
-  (not confirmed here: README "Beta unknowns").
+  lost otherwise; Forever's 1s minimum per listing dropped to 1c with the maintenance of 2026-11-17
+  (section 13; counted here since 2026-12-09).
 
 Sources: [TSM market value](https://support.tradeskillmaster.com/tsm-addon-documentation/auctiondb-market-value),
 [TSM price sources](https://support.tradeskillmaster.com/custom-strings/which-price-sources-can-i-use-and-what-do-they-mean),
@@ -805,9 +805,37 @@ arrived yet (the bank stays unseen), while a client without those calls counts a
 2026-11-22. Which alt should get a bag and whether an alt's upgrade beats a sale are the operator's judgement;
 nothing here is measured. README "Beta unknowns" lists what to check in game.
 
-## 14. Send food to who eats it (2026-12-09)
+## 13. The minimum deposit is 1c again (2026-12-09)
 
-(Section 13, the minimum auction deposit of 1c, is in its own PR of the same day.)
+Operator, 2026-12-09: "do we still have a fixed 1s ah value for all timeslots? check blueposts but that is
+not the current ah setting as of now". It did: `Valuation.MIN_DEPOSIT` was 100, per listing, for 2h, 8h
+and 24h alike, from a player's report of 2026-11-07.
+
+**What Blizzard changed** (read on news sites that quote the notes, not in the game): the hotfix notes of
+2026-11-10 say "Adjusted the minimum deposit amount to 1 copper (was 1 silver)"; the change was pulled
+from that hotfix and went live with the weekly maintenance of 2026-11-17 (US; 11-18 EU). Nothing found
+after it changes the deposit again, and nothing says the formula changed: 5% of the vendor value per 2
+hours listed, as measured on the beta (2026-10-13), so the listing length counts again for a cheap item.
+Whether the 1c is per auction or per stack is not said; it is counted per bag stack as before, which at
+1c makes no difference worth a verdict.
+
+**What it changes**: `MIN_DEPOSIT = 1`. Only items whose 24h deposit, floor(vendor value of the lot x 5%)
+x 12, was under 1s per stack: a lot a vendor buys for less than 1s 80c per stack. Their deposit was
+counted at 1s (50c with the usual half), and is now their own. Minimum gain 1s and 25%, postage 30c:
+
+| Lot | Vendor | Auction | Deposit before, counted | Now, counted | Gain before | Now |
+|---|---|---|---|---|---|---|
+| 10 of a 4c food at 22c | 40c | 2s 9c after the cut | 1s, 50c | 24c, 12c | +89c, V | +1s 27c, AH |
+| 25 Copper Ore (2 stacks) at 50c | 1s 25c | 11s 87c | 2s, 1s | 72c, 36c | +9s 2c, AH | +9s 66c, AH |
+| 20 Linen Cloth at 40c | 2s | 7s 60c | 1s 20c, 60c | the same | +4s 70c | the same |
+| 1 item no vendor buys, at 7s | 0 | 6s 65c | 1s, 50c | 1c, 0 | +5s 85c | +6s 35c |
+
+It only ever raises what a cheap lot is worth at the auction house, by at most 50c a stack with the usual
+half (1s a stack where the deposit counts whole: a glut, a long shot's loss). Rests on: the notes as
+quoted by Wowhead, PC Games and others (read in a source); the formula under the minimum (measured on the
+beta); not measured in game since the change (README "Beta unknowns").
+
+## 14. Send food to who eats it (2026-12-09)
 
 The case: the operator, with two foods in the bags of one character: "add food based routing. I.e this fishing
 food should go to my highest level fishing alt or friend binding." and "Stamina food can go to anyone, but

@@ -35,12 +35,45 @@ describe("valuation", function()
             assert.equal(1200, V.Deposit(100, 20, 3))
         end)
 
-        it("is at least 1s per listing (Forever's minimum), so cheap items pay 1s", function()
-            assert.equal(100, V.Deposit(10, 20, 1), "Linen Bandage x20 on 2h: 10c, raised to 1s")
-            assert.equal(120, V.Deposit(10, 20, 3), "already over the minimum")
-            assert.equal(100, V.Deposit(0, 20, 3), "no vendor value")
-            assert.equal(300, V.Deposit(10, 3, 3, 3), "three stacks, three listings")
-            assert.equal(100, V.Deposit(10, 3, 3, 0))
+        -- Blizzard's hotfix notes of 2026-11-10, live with the maintenance of 11-17: "Adjusted the minimum
+        -- deposit amount to 1 copper (was 1 silver)". Until 2026-12-09 this counted the 1s.
+        it("is at least 1c per listing (Forever's minimum; 1s until 2026-11-17), so a cheap item pays its own 5%", function()
+            assert.equal(1, V.MIN_DEPOSIT)
+            assert.equal(10, V.Deposit(10, 20, 1), "Linen Bandage x20 on 2h: 10c, as measured on the beta")
+            assert.equal(40, V.Deposit(10, 20, 2), "8h")
+            assert.equal(120, V.Deposit(10, 20, 3), "24h")
+            assert.equal(1, V.Deposit(0, 20, 3), "no vendor value: the minimum")
+            assert.equal(1, V.Deposit(4, 1, 3), "floor(4c x 5%) = 0: the minimum, whatever the duration")
+            assert.equal(3, V.Deposit(1, 3, 3, 3), "three stacks, three listings")
+            assert.equal(1, V.Deposit(1, 3, 3, 0))
+        end)
+
+        -- the lot that raised it (operator's screenshot, 2026-12-09): 10 of a food a vendor buys for 4c, 22c
+        -- each at auction. 209 after the cut, postage 30c, vendor 40c: with the 1s minimum (50c counted)
+        -- +89c, under the 1s minimum gain; with its own deposit (24c, 12c counted) +1s 27c.
+        it("a cheap lot the 1s minimum kept for the vendor now goes to the auction house", function()
+            local L = V.Settings(nil, false)
+            L.minGain = 100
+            local food = item({ link = "[Fishing Food]", itemID = 900001, count = 10, vendor = 4, classID = 0 })
+            local r = V.Evaluate(food, { ah = 22, age = 0 }, L)
+            assert.equal(24, r.deposit)
+            assert.equal(12, r.depositCounted)
+            assert.equal(209 - 12 - 30 - 40, r.gain)
+            assert.equal("mail", r.action)
+            assert.equal("ah", r.route)
+            V.MIN_DEPOSIT = 100
+            r = V.Evaluate(food, { ah = 22, age = 0 }, L)
+            assert.equal(209 - 50 - 30 - 40, r.gain, "as it was counted until 2026-12-09")
+            assert.equal("keep", r.action)
+        end)
+
+        it("the listing length counts again for a cheap lot: 2h, 8h and 24h differ", function()
+            S.duration = 1
+            assert.equal(10, V.Evaluate(item(), { ah = 40, age = 0 }, S).deposit)
+            S.duration = 2
+            assert.equal(40, V.Evaluate(item(), { ah = 40, age = 0 }, S).deposit)
+            S.duration = 3
+            assert.equal(120, V.Evaluate(item(), { ah = 40, age = 0 }, S).deposit)
         end)
 
         it("defaults to the 24h listing", function()
@@ -101,8 +134,8 @@ describe("valuation", function()
 
         it("items without a vendor value mail on their AH price alone", function()
             local r = V.Evaluate(item({ count = 1, vendor = 0 }), { ah = 700 }, S)
-            assert.equal(100, r.deposit, "Forever's 1s minimum")
-            assert.equal(665 - 50 - 30, r.gain)
+            assert.equal(1, r.deposit, "Forever's 1c minimum")
+            assert.equal(665 - 0 - 30, r.gain, "half of 1c rounds down to nothing")
             assert.equal("mail", r.action)
         end)
 
@@ -868,7 +901,7 @@ describe("valuation", function()
             assert.equal("bank", r.route)
             assert.equal("ah", r.listRoute)
             assert.equal("bank: enchanting materials sell once raids open (launch day 35)", r.reason)
-            assert.equal(950 - 50 - 30 - 20, r.gain, "the gain it would bring listed today (1s minimum deposit, half)")
+            assert.equal(950 - 6 - 30 - 20, r.gain, "the gain it would bring listed today (half of the 12c deposit)")
             S.serverDay = 34
             assert.equal("bank", V.Evaluate(dust(), { ah = 100 }, S).route)
             S.serverDay = 35

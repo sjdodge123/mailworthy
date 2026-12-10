@@ -7,7 +7,7 @@
 -- An item is every stack of one item link in the bags (so one item never
 -- splits into "mail 20, keep 3"). Measured on Forever (2026-10-13):
 --   deposit = floor(vendor value of the listing x 5%) x 1 / 4 / 12 for 2h / 8h / 24h,
---             at least 1s per listing (Forever's minimum: player report, 2026-11-07)
+--             at least 1c per listing (Forever's minimum since 2026-11-17; 1s before: MIN_DEPOSIT)
 --   postage = 30c per attached stack
 local _, ns = ...
 
@@ -15,11 +15,12 @@ local Valuation = {}
 ns.Valuation = Valuation
 
 Valuation.DEPOSIT_RATE = 0.05
--- Forever's minimum auction deposit (a player on CurseForge, 2026-11-07: "I didn't expect them to
--- make the minimum deposit 1 silver"). Counted per stack in the bags, each stack a listing: the
--- cautious reading while it's unverified whether it is per auction and the same for every
--- duration (README "Beta unknowns").
-Valuation.MIN_DEPOSIT = 100
+-- Forever's minimum auction deposit, per listing: 1c since the weekly maintenance of 2026-11-17 (US;
+-- 11-18 EU). Blizzard's hotfix notes of 2026-11-10: "Adjusted the minimum deposit amount to 1 copper
+-- (was 1 silver)". It was 1s from the beta until then (a player on CurseForge, 2026-11-07), and this
+-- counted 1s until 2026-12-09 (operator: "do we still have a fixed 1s ah value for all timeslots? ...
+-- that is not the current ah setting as of now"). Counted per stack in the bags, each stack a listing.
+Valuation.MIN_DEPOSIT = 1
 Valuation.MEDIAN_DAYS = 3        -- the smoothed price: median of the last 3 scanned days
 Valuation.LAUNCH_EPOCH = 1793833200 -- Forever launch: 2026-11-04 15:00 PST (docs/ALGORITHM-RESEARCH.md)
 Valuation.TRADE_GOODS = 7        -- item class: cloth, ore, herbs, leather, enchanting materials...

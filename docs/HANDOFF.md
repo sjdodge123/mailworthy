@@ -141,7 +141,8 @@ Guard spec `no_gamepad_taint_spec.lua`: Mailworthy may only *read*
   Value column uses it); not yet seen in game (2026-10-22).
 - Postage: **30c per attached item** (30c empty). 12 attachments per mail.
 - AH: modern `C_AuctionHouse`; durations index 1/2/3 = **2 / 8 / 24 hours**;
-  deposit = **floor(vendor value of stack x 5%) x 1 / 4 / 12**, same for commodities
+  deposit = **floor(vendor value of stack x 5%) x 1 / 4 / 12**, at least **1c** per listing (1s from
+  the beta until the maintenance of 2026-11-17; `Valuation.MIN_DEPOSIT`), same for commodities
   and items, computable with the AH closed (0 for uncached items).
   `GetItemCommodityStatus`: 1 = item, 2 = commodity. AH cut assumed **5%** (not yet
   verified; `GetInboxInvoiceInfo` on a sale mail gives `consignment`).
