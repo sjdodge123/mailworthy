@@ -65,7 +65,7 @@ Bags.RECHECK_WORDS = { gone = "the slot is empty", different = "a different item
 ---   read(bag, slot): the slot's GetContainerItemInfo table or nil (default Locks.ItemAt);
 ---   words: check -> text (Bags.RECHECKS; a check without words says its own name);
 ---   looseLink: the link is compared only when both are known (the item ID always is);
----   bound: refuse a soulbound item (mail: never; a vendor buys a vendor-pinned one);
+---   bound: refuse a soulbound item (mail: never; a vendor buys one, so the vendor window doesn't ask);
 ---   noValue: refuse what no vendor buys;
 ---   owed(itemID): true when another player mailed it here and it may go back to them.
 --- Always: gone, a different item, a changed count, in use, conjured, the equipped ranged weapon's

@@ -13,7 +13,7 @@
 -- Safety, in the order a player would worry about it:
 --   * nothing is sold without a press, and only what the dock lists;
 --   * only V verdicts are listed, valued as the tags are (BankAlt.Settings), so what is sold is what is
---     tagged: never a locked item, a soulbound or quest item, a tool, an item a quest or a profession of
+--     tagged: never a locked item, a quest item, a tool, an item a quest or a profession of
 --     this character needs, or one the auction house or disenchanting pays more for (none of those has a V
 --     verdict); an item a friend's binding takes is F, not V, so it is never listed;
 --   * an item another player mailed this character (the mail ledger, Returns.Current) is never sold,
@@ -188,7 +188,13 @@ function Vendor.Items()
             -- surfacing it in the vendor window. so it feels wrong"; "listed apart"; "but i want them to
             -- still function off the same button"): listed under its own heading, sold by Vendor all with
             -- the rest (it asks first: Vendor.Create). Before, only once vendor-pinned.
-            if ns.Valuation.Is(item.result, ns.Valuation.K.soulbound) and not item.locked and not item.noValue
+            -- Never one another player mailed this character, as on the list above (Codex review,
+            -- 2026-12-10: gear mailed here, equipped and taken off again was listed and counted; the sale's
+            -- own re-check refused it, so the count, the total and the question were wrong, never a sale).
+            if owed[item.itemID] and #owed[item.itemID] > 0 then
+                heldForReturn = heldForReturn + #item.slots
+                out.unlisted[#out.unlisted + 1] = { item = item, why = Vendor.OWED }
+            elseif ns.Valuation.Is(item.result, ns.Valuation.K.soulbound) and not item.locked and not item.noValue
                 and (item.vendor or 0) > 0 then
                 out.soulbound[#out.soulbound + 1] = item
             else

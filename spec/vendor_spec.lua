@@ -567,6 +567,25 @@ describe("selling V items at a vendor", function()
             assert.same({ 2589, 2589, 4865, 6125 }, soldIDs(), "a vendor pin is the player's own word: no question")
         end)
 
+        -- Codex review, 2026-12-10: gear another player mailed, equipped and taken off again (soulbound now,
+        -- still owed in the mail ledger) was listed and counted; only the sale's own re-check refused it.
+        it("one another player mailed here is never listed or counted: it is named as left off", function()
+            local owed = ns.Returns.Current
+            ns.Returns.Current = function() return { [6125] = { { from = "Bob Surname", count = 1 } } } end
+            merchant()
+            local listed = ns.Vendor.Listed()
+            assert.equal(0, #listed.soulbound)
+            assert.equal(1, #listed.unlisted)
+            assert.equal(ns.Vendor.OWED, listed.unlisted[1].why)
+            assert.equal("Mailworthy: sell V (3)", _G.MailworthyVendorButton:GetText(), "not counted")
+            assert.equal("Vendor all (3) for 3s 63c", _G.MailworthyVendorSell:GetText())
+            assert.truthy(ns.Vendor.Text():find("1 V stack left off: another player mailed it to you", 1, true), ns.Vendor.Text())
+            _G.MailworthyVendorSell:Click()
+            WowStub.runTimers()
+            assert.same({ 2589, 2589, 4865 }, soldIDs(), "one press (no soulbound item in the run), and the pants stay")
+            ns.Returns.Current = owed
+        end)
+
         it("nothing else to sell: the window lists it and doesn't say nothing is listed", function()
             ns.Locks.ToggleItem(2589, WowStub.link(2589, "Linen Cloth"), "spec")
             ns.Locks.ToggleItem(4865, WowStub.link(4865, "Ruined Pelt"), "spec")
