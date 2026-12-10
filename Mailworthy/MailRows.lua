@@ -24,6 +24,7 @@ local P = ns.Palette
 UI.CHIPS = {
     ah = P.Chip(P.AH),
     longshot = P.Chip(P.AH, "AH long shot"), -- the last scan far over the median (Valuation.LongShot)
+    spike = P.Chip(P.AH, "AH spike"), -- a kept material at a spiking price (Valuation.Spike; 2026-12-10)
     de = P.Chip(P.DE),
     common = P.Chip(P.COMMON),
     bank = P.Chip(P.BA), -- mailed to the bank alt to bank there
@@ -38,6 +39,7 @@ UI.CHIPS = {
 --- The chip for a result: a pinned item's own, else its route's.
 function UI.ChipFor(r)
     return (r.pinned and UI.CHIPS.pinned) or (r.longShot and r.route == "ah" and UI.CHIPS.longshot)
+        or (r.spike and r.route == "ah" and not r.to and UI.CHIPS.spike)
         or UI.CHIPS[r.route] or UI.CHIPS.common
 end
 
@@ -122,10 +124,13 @@ function UI.WhyKept(r)
 end
 
 --- Pure: a player-facing reason for an item that stays; one kept for this character's own crafting
---- says to bank it (operator, 2026-11-11), as the bag tag's B does.
+--- says to bank it (operator, 2026-11-11), as the bag tag's B does. A price spike that a saved Here
+--- holds back is said after it (Bags' `spikeHeld`): its AH is one press away.
 function UI.StayReason(r)
-    if ns.Valuation.BankForCraft(r) then return "bank it: " .. UI.WhyKept(r) end
-    return UI.WhyKept(r)
+    local text = UI.WhyKept(r)
+    if ns.Valuation.BankForCraft(r) then text = "bank it: " .. text end
+    if r.spikeHeld then text = text .. "; AH " .. ns.Valuation.SpikeText(r.spikeHeld) end
+    return text
 end
 
 local function toggleLock(row)
@@ -193,10 +198,11 @@ end
 
 -- The switch: one segment per state, at most UI.SEGMENTS; with more states the last segment stands for
 -- the rest (the lit one of them, else the first), and pressing it while lit moves on among them.
-UI.SEGMENTS = 4
+-- Five since 2026-12-10: Here, Alt, a friend's binding, a guild rule and a kept row's AH each have their own.
+UI.SEGMENTS = 5
 -- A segment is as wide as its label needs (W.Grow; operator, 2026-11-30: "i dont like the ... collapsing
 -- labels"): these are the least it takes, and its width where the client can't measure text.
-local SEG_WIDTH = { Here = 44, Alt = 36, Me = 34, Friend = 52, Guild = 48 }
+local SEG_WIDTH = { Here = 44, Alt = 36, AH = 34, Me = 34, Friend = 52, Guild = 48 }
 local SEG_OTHER = 52 -- a payback's first name
 local SWITCH_ROOM = 110 -- a Mailing row's room for its switch, left of the gain: a wider one takes it from the name
 local NAME_WIDTH, CHIP_WIDTH = 240, 100 -- a Mailing row's item name and its chip
@@ -387,7 +393,7 @@ function UI.PadPick()
     return true
 end
 
--- A row's segments, created at login (hidden): `name`, then `name` .. "S2", "S3", "S4".
+-- A row's segments, created at login (hidden): `name`, then `name` .. "S2" to "S5".
 local function createSwitch(row, parent, name, height)
     row.segs = {}
     for j = 1, UI.SEGMENTS do

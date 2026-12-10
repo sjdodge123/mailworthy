@@ -777,6 +777,60 @@ function Routes.ToBankAlt(item, settings, price)
         vendor = (item.vendor or 0) * (item.count or 1), postage = (settings and settings.postage or 0) * (item.stacks or 1) }
 end
 
+-- A kept row's AH (operator, 2026-12-10, picks 1A and 2B on media/route-override-prototype.html: "I saw
+-- it showed BH and there wasnt an easy way to override that and send it to auction"): a third place on
+-- a banked row's switch, Here | Alt | AH. AH mails the item to the bank alt to be sold, for this visit
+-- only (a pick, like a binding's: cleared at MAIL_CLOSED), where Here and Alt are remembered. On a
+-- material a profession keeps, a price spike (Valuation.Spike) picks it by itself (Bags' `decide`).
+Routes.AH = "ah"
+
+--- Pure: may a banked row's AH (Routes.AH) mail `item` to the bank alt to be sold: a banked verdict
+--- (Routes.BankBase: BH, or a material its profession's switch mails), a price source and a price call
+--- that didn't fail, and a row's Alt's other limits (Routes.AltOffered: a bank alt that takes this visit's
+--- mail, the item's data loaded, never a hard keep or a binding naming this character).
+function Routes.SellOffered(item, verdict, price, settings, routes)
+    if type(price) ~= "table" or price.failed then return false end
+    if not Routes.BankBase(verdict) or (settings and settings.hold) then return false end
+    if ns.Valuation.HardKeep(verdict) or verdict.failed or verdict.forMe then return false end
+    if type(item) ~= "table" or item.vendor == nil then return false end
+    for _, r in ipairs(routes or {}) do
+        if Routes.IsMe((Routes.Recipient(r))) and Routes.Matches(r, item, false) then return false end
+    end
+    return true
+end
+
+--- Pure: the AH place on a banked row's switch (a choice, after the bindings: `ah`, key Routes.AH), or
+--- nil when it isn't offered. `spike`: the price spike on it (Valuation.Spike), only for a material a
+--- profession keeps (never a bank-here pin: the player's own decision).
+function Routes.SellChoice(item, verdict, price, settings, routes)
+    if not Routes.SellOffered(item, verdict, price, settings, routes) then return nil end
+    local crafted = verdict.neededBy ~= nil and not verdict.pinned
+    return { key = Routes.AH, ah = true, scope = "ah", label = "AH",
+        spike = crafted and ns.Valuation.Spike(item, price, settings) or nil }
+end
+
+--- Pure: the verdict that mails `item` to the bank alt to be sold (a row's AH, or a spike's own move):
+--- route "ah". Its figures are the item's own rule's without the profession keep and the bank-here pin
+--- (as Routes.ToBankAlt), or the spike's when there is one (`spike`: today's price, where the rule
+--- counts the median). No gain when the rule has none to stand behind (the row then shows none).
+function Routes.ToAuction(item, settings, price, spike)
+    local plain = ns.Valuation.WithoutProfessions(settings)
+    local unpinned = {}
+    for k, v in pairs(item) do unpinned[k] = v end
+    unpinned.pin = nil
+    local normal = ns.Valuation.Evaluate(unpinned, price, plain)
+    local sells = normal.action == "mail" and normal.route == "ah" and not normal.longShot
+    local r = { action = "mail", route = "ah", sell = true, reason = "auction house: you picked AH",
+        vendor = (item.vendor or 0) * (item.count or 1), postage = (settings and settings.postage or 0) * (item.stacks or 1),
+        ahUnit = normal.ahUnit, deposit = normal.deposit, depositCounted = normal.depositCounted,
+        gain = sells and normal.gain or nil, threshold = normal.threshold }
+    if spike then
+        r.spike, r.ahUnit, r.usual = spike, spike.unit, spike.usual
+        r.deposit, r.depositCounted, r.gain = spike.deposit, spike.depositCounted, spike.gain
+    end
+    return r
+end
+
 --- Pure: where an item's own rule banks it: "here" (BH: Routes.BankHere), Routes.ALT (its profession's
 --- switch sends it to the bank alt to hold: Valuation's `craftBank`), or nil for a row that isn't
 --- banked. Such a row's switch says Here | Alt, and the side that isn't its own rule is saved for this
@@ -839,13 +893,21 @@ function Routes.Choose(item, state, how)
     if type(item) ~= "table" or not item.link then return nil end
     if item.bankRow and (state == Routes.MINE or state == Routes.ALT) then
         local where = state == Routes.ALT and Routes.ALT or Routes.HERE
-        local ok, before = ns.BankWhere.Set(item.itemID, where ~= item.bankRow and where or nil, item.link,
+        -- While a price spike would move it to the auction house by itself (`item.spike`, Bags' `decide`),
+        -- neither side is its own rule: the side pressed is saved, and holds it there through the spike.
+        local own = not item.spike and item.bankRow or nil
+        local ok, before = ns.BankWhere.Set(item.itemID, where ~= own and where or nil, item.link,
             item.bankFor and item.bankFor.id, how or "row")
         if not ok then return nil end
         local dropped = picks[Routes.PickKey(item)]
         if dropped ~= nil then Routes.Pick(Routes.PickKey(item), nil) end
         return { itemID = item.itemID, link = item.link, where = where, before = before, pick = dropped,
             profession = item.bankFor }
+    end
+    -- AH on a banked row: this visit's pick. A side saved to hold it through a spike (the row's own side,
+    -- above) is forgotten with it, so the next spike moves it again; a saved other side stays.
+    if state == Routes.AH and item.bankRow and ns.BankWhere.Get(item.itemID) == item.bankRow then
+        if not ns.BankWhere.Set(item.itemID, nil, item.link, item.bankFor and item.bankFor.id, how or "row") then return nil end
     end
     Routes.Pick(Routes.PickKey(item), state)
     return nil
@@ -863,6 +925,7 @@ function Routes.PickLabel(state, choices, here)
     if state == nil or state == Routes.MINE then return here and "Here" or "Me" end
     for _, r in ipairs(choices or {}) do
         if r.key == state then
+            if r.ah then return "AH" end -- a kept row's way to the auction house (Routes.SellChoice)
             if r.payback then return r.label or "Back" end -- the player paid back's first name (Paybacks.lua)
             if r.handDown then return r.label or "Alt" end -- the alt's first name (HandDown.lua)
             return r.scope == "guild" and "Guild" or "Friend"
