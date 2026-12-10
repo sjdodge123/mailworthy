@@ -861,7 +861,7 @@ function Valuation.Verdict(item, banksHere)
     if Valuation.BankForCraft(r) then return "craft" end
     -- An enchanter's cheap green or blue piece, soulbound or not: disenchant it here (Valuation.DisenchantsHere).
     if r.deHere and r.action == "keep" then return "de" end
-    -- Soulbound, with a vendor price: V (the vendor window sells it only when vendor-pinned).
+    -- Soulbound, with a vendor price: V (the vendor window lists it under its own heading, Vendor.lua).
     if Valuation.Is(r, K.soulbound) and (r.vendor or 0) > 0 then return "v" end
     if r.action == "mail" then
         -- Where the mailbox sends it, as the window does (operator, 2026-11-13: tags that ignored
@@ -962,8 +962,8 @@ function Valuation.Evaluate(item, price, settings)
             vendorPin = true, bound = item.bound or nil })
     end
     -- Soulbound: never mailed. What a vendor buys carries its value, so the bag shows V (operator,
-    -- 2026-11-14: "Soulbound items weren't being tagged as vendor"); the vendor window still sells one
-    -- only when vendor-pinned (above). Never for a quest's item, one in use, a conjured one or a tool.
+    -- 2026-11-14: "Soulbound items weren't being tagged as vendor"); the vendor window lists one under
+    -- its own heading (Vendor.lua, 2026-12-10). Never for a quest's item, one in use, a conjured one or a tool.
     -- On an enchanter, a cheap green or blue piece is tagged DE instead: disenchant it here.
     if item.bound then
         local sellable = not item.quest and not item.questFor and not item.inUse and not Valuation.IsConjured(item)
