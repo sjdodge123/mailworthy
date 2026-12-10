@@ -146,14 +146,17 @@ function Contributions.Migrate(at)
 end
 
 --- Pure: a sent mail's guild rule (the first stack a guild rule routed: Routes.Divert's `guild`)
---- with the stack units those stacks carried, or nil: { key, profession, rev, units }.
+--- with the stack units those stacks carried, or nil: { key, profession or what, rev, units }.
 function Contributions.Tag(mail)
     local tag
     for _, stack in ipairs(type(mail) == "table" and tableOr(mail.attached) or {}) do
         local result = type(stack) == "table" and type(stack.item) == "table" and stack.item.result
         local guild = type(result) == "table" and result.guild
-        if type(guild) == "table" and tonumber(guild.profession) then
-            tag = tag or { key = guild.key, profession = tonumber(guild.profession), rev = tonumber(guild.rev), units = 0 }
+        -- A profession's rule, or a food or potion rule (`what`: "food:tank"; operator, 2026-12-10, pick 6A:
+        -- counted like materials).
+        if type(guild) == "table" and (tonumber(guild.profession) or type(guild.what) == "string") then
+            tag = tag or { key = guild.key, profession = tonumber(guild.profession), what = guild.what,
+                rev = tonumber(guild.rev), units = 0 }
             tag.units = tag.units + (whole(stack.count) or 1)
         end
     end

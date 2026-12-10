@@ -42,7 +42,9 @@ function Ledger.LineText(e)
     local flags = {}
     if e.via == "Mailworthy" then flags[#flags + 1] = "sent by Mailworthy" end
     if e.scope == "guild" and type(e.guild) == "table" then
-        flags[#flags + 1] = "guild rule: " .. tostring(ns.Routes.ProfessionName(e.guild.profession) or e.guild.profession)
+        local extra = type(e.guild.what) == "string" and ns.Guild and ns.Guild.ExtraRule(e.guild.what, "") or nil
+        flags[#flags + 1] = "guild rule: " .. tostring(ns.Routes.ProfessionName(e.guild.profession)
+            or (extra and ns.Guild.RuleName(extra)) or e.guild.profession or e.guild.what)
     end
     if (tonumber(e.cod) or 0) > 0 then flags[#flags + 1] = "COD " .. money(e.cod) end
     if e.returned then flags[#flags + 1] = "returned mail" end

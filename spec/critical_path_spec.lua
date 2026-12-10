@@ -6,8 +6,10 @@
 -- profession's, a rogue's lockboxes, a mage's Comprehension scrolls and a class's reagents to their class's;
 -- a shaman keeps its own Fish Oil; healing potions to a Healing potions binding's player and mana potions
 -- to a Mana potions binding's, the same player or two; the best bandage and potions this character can
--- use stay first, every stack, and the row's switch sends one), with a
--- guild template (its mail tagged in the log and counted for the guild
+-- use stay first, every stack, and the row's switch sends one; a buffed food to the character of this account
+-- it is best for, or kept when that is this one, and a Food binding's player after them), with a
+-- guild template (its rules for food and potions too: to the player the guild named for that kind, by
+-- that player's level and class in the roster, after this account's own; its mail tagged in the log and counted for the guild
 -- contributions, nobody else's, never mail to the player's own characters; guildmates' shared counts
 -- change nothing mailed), without a bank alt or with it skipped for the visit, with
 -- Return to sender (on a main and on the bank alt itself), with a hunter's ammo (the type the equipped
@@ -2824,6 +2826,565 @@ describe("critical path: mailing", function()
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })
         assert.equal(0, #mailsTo(HEIR))
+    end)
+
+    -- Send food to who eats it (Food.lua; operator, 2026-12-09: "add food based routing. I.e this fishing
+    -- food should go to my highest level fishing alt or friend binding", "Stamina food can go to anyone, but
+    -- priority on prot tanks", "I want each category of food to be routed to the optimal alt"; picks: all As
+    -- on media/food-routing-prototype.html). A new recipient kind, so: only one of this account's other
+    -- characters on this realm and faction that logged in with this version, never the bank alt, only for a
+    -- buffed food it is the best one for, shown in the preview like any recipient, never past a lock or
+    -- Return to sender; a Food binding's player only on the press that made it, after the account's own.
+    -- Rule changed on purpose: before, a food followed the price rule like any item.
+    local FISHER, TANK = "Finn Angler", "Tessa Shield"
+    local CATFISH, BISQUE, BOAR_MEAT, ROOT_TEA = 4593, 3729, 2681, 249867
+    local function wellFed(gain)
+        return "Use: Restores 665 health over 24 sec.  Must remain seated while eating. If you spend at least 10 sec "
+            .. "eating, you will become well fed and gain " .. gain .. " for 15 min. Additionally, experience gained "
+            .. "from kills is increased by 5%."
+    end
+    --- This level 8 paladin (no talents: it eats Strength food) holds 10 fishing foods (worth 50s each on the
+    --- auction house), 2 Stamina foods, 5 Strength foods a level 1 can eat and 5 healing teas (3s each). Finn, a level
+    --- 30 mage, has this account's highest Fishing; Tessa, a level 22 warrior, is its Protection tank.
+    local function foods()
+        local S = WowStub.state
+        local function character(name, class, level, more)
+            local c = { name = name, realm = "Classic Beta PvP", faction = "Alliance", class = class, level = level,
+                talents = false, professions = {} }
+            for k, v in pairs(more or {}) do c[k] = v end
+            MailworthyDB.characters[ns.Characters.Key(name, c.realm, c.faction)] = c
+        end
+        local fishing = { { name = "Fishing", rank = 225, maxRank = 300, skillLine = 356 } }
+        local protection = { points = { 5, 0, 31 }, names = { "Arms", "Fury", "Protection" } }
+        character(FISHER, "MAGE", 30, { professions = fishing })
+        character(TANK, "WARRIOR", 22, { talents = protection })
+        -- Never a recipient: the bank alt (a better fisher and tank than both), a character of the other
+        -- faction, and one that hasn't logged in with this version (no talents recorded).
+        character(BANK_ALT, "WARRIOR", 60, { talents = protection,
+            professions = { { name = "Fishing", rank = 300, maxRank = 300, skillLine = 356 } } })
+        character("Grom Other", "WARRIOR", 60, { faction = "Horde", talents = protection, professions = fishing })
+        local old = ns.Characters.Key("Olden Days", "Classic Beta PvP", "Alliance")
+        MailworthyDB.characters[old] = { name = "Olden Days", realm = "Classic Beta PvP", faction = "Alliance",
+            class = "WARRIOR", level = 60, professions = fishing }
+        local function put(slot, id, name, level, gain, count, price)
+            local it = WowStub.item(id, name, { class = 0, subclass = 5, sell = 4, count = count, minLevel = level })
+            WowStub.setBag(0, slot, it)
+            S.tooltipLines[id] = { wellFed(gain) }
+            prices[it.hyperlink] = price
+        end
+        put(13, CATFISH, "Bristle Whisker Catfish", 15, "8 Fishing Skill", 10, 5000)
+        put(14, BISQUE, "Soothing Turtle Bisque", 15, "5 Stamina", 2, 329)
+        put(16, BOAR_MEAT, "Roasted Boar Meat", 1, "1 Strength", 5, 5000)
+        put(17, ROOT_TEA, "Root Tea", 15, "11 Healing Power", 5, 300) -- under a binding's 10s cap
+    end
+    --- Every food on its way to one of this account's characters went to Finn or Tessa, nobody else.
+    local function assertFoodOnlyToThem()
+        for _, it in ipairs(ns.MailWindow.Result().mail) do
+            if it.result.food then
+                assert.is_true(it.result.to == FISHER or it.result.to == TANK, "a food went to " .. tostring(it.result.to))
+            end
+        end
+    end
+
+    it("food to who eats it (mouse): the fisher's and the tank's are previewed to them, this one's stays, as sent", function()
+        foods()
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.equal(FISHER, preview[CATFISH], "to this account's highest Fishing, 50s each or not")
+        assert.equal(TANK, preview[BISQUE], "to this account's Protection tank")
+        assert.is_nil(preview[BOAR_MEAT], "this character is the lowest level that eats Strength food: it stays")
+        assert.equal("food", staying(BOAR_MEAT).result.kind, "kept as its own food (not a hard keep)")
+        assert.equal(BANK_ALT, preview[ROOT_TEA], "nobody of this account heals: the price rule, as before")
+        assertFoodOnlyToThem()
+        local named = {}
+        for _, to in pairs(preview) do named[to] = true end
+        assert.same({ [BANK_ALT] = true, [FISHER] = true, [TANK] = true }, named, "nobody else is ever named")
+        local lines = table.concat(ns.MailWindow.Texts().to, "\n") -- the lines as the window drew them
+        assert.truthy(lines:find("Finn", 1, true), "Finn has no To: line: " .. lines)
+        assert.truthy(lines:find("Tessa", 1, true), "Tessa has no To: line: " .. lines)
+        assert.truthy(lines:find("Fishing food", 1, true), "no To: line says who gets the fishing food: " .. lines)
+        assert.truthy(lines:find("Stamina food", 1, true), "no To: line says who gets the Stamina food: " .. lines)
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [FISHER] = true, [TANK] = true })
+        assert.equal(0, (mailed(BOAR_MEAT)), "the food it eats left the bags")
+        local mails = mailsTo(FISHER)
+        assert.equal(1, #mails)
+        assert.equal("Mailworthy: Fishing food", mails[1].subject)
+        assert.equal(1, mails[1].count, "the one stack of fishing food, nothing else")
+        assert.equal("Mailworthy: Stamina food", mailsTo(TANK)[1].subject)
+    end)
+
+    it("food to who eats it (controller): Square on the row puts it back on its own rule, Cross sends as previewed", function()
+        foods()
+        WowStub.state.gamepadUI = true
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+        local watcher = _G.MailworthyPadWatcher
+        local function tick() watcher.scripts.OnUpdate(watcher, 0.2) end
+        local function press(name)
+            WowStub.state.now = WowStub.state.now + 1
+            _G[name]:Click()
+            tick()
+        end
+        WowStub.state.activeFrame = MailFrame
+        tick()
+        press("MailworthyPadTriangle")
+        assert.equal(FISHER, previewed(ns)[CATFISH], "to the fisher, shown before anything is sent")
+        pageToRow(CATFISH)
+        local row = assert(ns.MailWindow.RowFor(CATFISH), "the food's row isn't shown")
+        local reachable = false
+        for _, c in ipairs(ns.Nav.Candidates()) do reachable = reachable or c.button == row end
+        assert.is_true(reachable, "the food's row isn't a controller target")
+        local item
+        for _, it in ipairs(ns.MailWindow.Result().mail) do
+            if it.itemID == CATFISH then item = it end
+        end
+        assert.equal("Friend", ns.MailWindow.SegmentText(item, item.pickState), "the switch you have: Me | Friend")
+        ns.Nav.Select(row)
+        press("MailworthyPadSquare")
+        local preview = previewed(ns)
+        assert.equal(ns.Routes.MINE, ns.Routes.Picked(ns.Routes.PickKey(item)))
+        assert.equal(BANK_ALT, preview[CATFISH], "Square on the row: Me, its own rule (the auction house)")
+        assert.equal(TANK, preview[BISQUE], "the other food still goes to who eats it")
+        ns.Nav.Select(_G.MailworthyMailSend)
+        press("MailworthyPadCross")
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [TANK] = true })
+        assert.equal(0, #mailsTo(FISHER), "nothing went to the fisher")
+        ns.Fire("MAIL_CLOSED")
+        assert.is_nil(ns.Routes.Picked(ns.Routes.PickKey(item)), "the press lasts one mailbox visit")
+    end)
+
+    --- The friends window's rows for the picked player: the Food row, then the row of a kind of eater.
+    local function foodRow()
+        for i, o in ipairs(ns.RoutesUI.Options(ns.RoutesUI.Picked())) do
+            if o.food then return _G["MailworthyFriendsProfession" .. i] end
+        end
+    end
+    local function eaterRow(group)
+        for i, o in ipairs(ns.RoutesUI.FoodOptions(ns.RoutesUI.Picked())) do
+            if o.foodGroup == group then return _G["MailworthyFriendsProfession" .. i] end
+        end
+    end
+
+    it("a Food binding (mouse): made in the friends window, the friend gets what none of this account's characters eats", function()
+        WowStub.state.guild = { clubId = 7, members = { { name = BOB, level = 30, online = true, classID = 5 } } }
+        foods()
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assert.equal(BANK_ALT, previewed(ns)[ROOT_TEA], "no binding: the price rule")
+        ns.RoutesUI.Show()
+        for _, group in ipairs({ "healer", "tank" }) do
+            _G.MailworthyFriendsAdd:Click()
+            _G.MailworthyFriendsPick2:Click() -- 1 is you
+            foodRow():Click()
+            assert.equal(BOB, ns.RoutesUI.Picked().name, "the Food row asks what Bob eats; nothing is bound yet")
+            eaterRow(group):Click()
+        end
+        assert.equal(2, ns.Routes.Count())
+        ns.RoutesUI.Frame():Hide()
+        ns.MailWindow.Refresh()
+        local preview = previewed(ns)
+        assert.equal(BOB, preview[ROOT_TEA], "Healer food bound: the healing tea goes to the player")
+        assert.equal(TANK, preview[BISQUE], "this account's own tank comes before Bob's Tank food binding")
+        assert.equal(FISHER, preview[CATFISH], "what Bob wasn't bound for goes as before")
+        assert.is_nil(preview[BOAR_MEAT], "and this character's own food still stays")
+        assertFoodOnlyToThem()
+        local shown = {} -- every recipient is on a "To:" line before Send (AGENTS.md Safety)
+        for _, to in ipairs(ns.MailWindow.Result().totals.recipients) do shown[to == "" and BANK_ALT or to] = true end
+        assert.same({ [BANK_ALT] = true, [BOB] = true, [FISHER] = true, [TANK] = true }, shown)
+        local lines = table.concat(ns.MailWindow.Texts().to, "\n")
+        -- (four recipients: the last line names the two it folds, "+ 2 more: Tessa, Bob (see Mailing)")
+        for _, who in ipairs({ "Bob", "Finn", "Tessa" }) do
+            assert.truthy(lines:find(who, 1, true), who .. " is on no To: line: " .. lines)
+        end
+        assert.same({ "Healer food" }, { ns.MailWindow.Result().totals.byRecipient[BOB].what[1] }, "what Bob gets is named")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [FISHER] = true, [TANK] = true })
+    end)
+
+    it("a Food binding (controller): Cross on the Food row, then on what they eat, binds; a locked food never goes", function()
+        WowStub.state.guild = { clubId = 7, members = { { name = BOB, level = 30, online = true, classID = 5 } } }
+        foods()
+        ns.Locks.ToggleItem(ROOT_TEA, WowStub.link(ROOT_TEA, "Root Tea"), "spec")
+        local tea = WowStub.item(249868, "Triage Tea", { class = 0, subclass = 5, sell = 4, count = 5, minLevel = 25 })
+        WowStub.setBag(0, 18, tea)
+        WowStub.state.tooltipLines[249868] = { wellFed("22 Healing Power") }
+        prices[tea.hyperlink] = 300
+        WowStub.state.gamepadUI = true
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+        WowStub.state.activeFrame = MailFrame
+        local watcher = _G.MailworthyPadWatcher
+        local function tick() watcher.scripts.OnUpdate(watcher, 0.2) end
+        local function press(name)
+            WowStub.state.now = WowStub.state.now + 1
+            _G[name]:Click()
+            tick()
+        end
+        tick()
+        press("MailworthyPadTriangle")
+        assert.is_true(previewed(ns)[249868] ~= BOB, "no binding yet")
+        ns.RoutesUI.Show(ns.MailWindow.Frame())
+        tick()
+        ns.Nav.Select(_G.MailworthyFriendsAdd)
+        press("MailworthyPadCross")
+        ns.Nav.Select(_G.MailworthyFriendsPick2)
+        press("MailworthyPadCross")
+        for _, row in ipairs({ assert(foodRow(), "no Food row"), false }) do
+            row = row or assert(eaterRow("healer"), "no Healer food row")
+            local reachable = false
+            for _, c in ipairs(ns.Nav.Candidates()) do reachable = reachable or c.button == row end
+            assert.is_true(reachable, "the row isn't a controller target")
+            ns.Nav.Select(row)
+            press("MailworthyPadCross")
+        end
+        assert.equal(1, ns.Routes.Count(), "Cross on the Food row, then on Healer food, made the binding")
+        assert.same({ "healer", BOB }, { ns.Routes.List()[1].food, ns.Routes.List()[1].to })
+        ns.Nav.Select(_G.MailworthyFriendsDone)
+        press("MailworthyPadCross")
+        tick()
+        local preview = previewed(ns)
+        assert.equal(BOB, preview[249868], "the healing tea: the player")
+        assert.is_nil(preview[ROOT_TEA], "locked: it stays, binding or no binding")
+        ns.Nav.Select(_G.MailworthyMailSend)
+        press("MailworthyPadCross")
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [FISHER] = true, [TANK] = true })
+    end)
+
+    it("food to who eats it: a lock still wins; switched off in Settings, a food follows the price rule as before", function()
+        foods()
+        ns.Routes.Add(BOB, ns.Routes.FOOD.healer)
+        ns.Locks.ToggleItem(BISQUE, WowStub.link(BISQUE, "Soothing Turtle Bisque"), "spec")
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assert.is_nil(previewed(ns)[BISQUE], "locked: it stays, tank or no tank")
+        assert.equal(FISHER, previewed(ns)[CATFISH])
+        assert.equal(BOB, previewed(ns)[ROOT_TEA])
+        ns.SettingsUI.Show()
+        assert.equal("Send food to who eats it: on", _G.MailworthySettingsFood:GetText())
+        _G.MailworthySettingsFood:Click()
+        assert.equal("Send food to who eats it: off", _G.MailworthySettingsFood:GetText())
+        local preview = previewed(ns)
+        assert.equal(BANK_ALT, preview[CATFISH], "off: the fishing food goes to the auction house, as before")
+        assert.equal(BANK_ALT, preview[BOAR_MEAT], "off: this character's food too")
+        assert.equal(BANK_ALT, preview[ROOT_TEA], "off: a Food binding takes nothing")
+        assert.is_nil(preview[BISQUE], "locked: it stays, on or off")
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        assert.equal(0, #mailsTo(FISHER))
+        assert.equal(0, #mailsTo(TANK))
+    end)
+
+    it("Return to sender and food to who eats it: Return to sender wins, the food goes back to who mailed it", function()
+        taken()
+        WowStub.state.inbox = { { sender = MAIN, subject = "for you", daysLeft = 29.9,
+            items = { { itemID = CATFISH, name = "Bristle Whisker Catfish", count = 10 },
+                { itemID = BOAR_MEAT, name = "Roasted Boar Meat", count = 5 } } } }
+        TakeInboxItem(1, 1)
+        ns.Fire("MAIL_SUCCESS", CATFISH)
+        TakeInboxItem(1, 2)
+        ns.Fire("MAIL_SUCCESS", BOAR_MEAT)
+        WowStub.state.inbox = {}
+        WowStub.runTimers(2)
+        foods()
+        WowStub.setBag(0, 14, nil) -- without the Stamina food: one recipient fewer, so each has its own To: line
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assert.equal(FISHER, previewed(ns)[CATFISH], "off: to the fisher")
+        assert.is_nil(previewed(ns)[BOAR_MEAT], "off: this character's own food stays")
+        _G.MailworthyMailReturn:Click()
+        local preview = previewed(ns)
+        assert.equal(MAIN, preview[CATFISH], "on: it goes back to who mailed it, not to the fisher")
+        assert.equal(MAIN, preview[BOAR_MEAT], "on: the food this character eats goes back too (no hard keep)")
+        assertReturnsShown()
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })
+        assert.equal(0, #mailsTo(FISHER))
+    end)
+
+    -- Guild rules for food and potions (Guild.lua, Routes.lua; operator, 2026-12-10, on
+    -- media/guild-food-prototype.html: "As but also i want to factor in the other consumes we've already
+    -- mapped as binding options with this update. the health/mana pots dont have guild equivalents"; picks 1A
+    -- to 7A). A new recipient kind, so: only a player the guild's template names for that kind of food or
+    -- of potion, only once the player turned the guild rules on, only while that player is in this
+    -- character's roster and the food or potion suits their level there, after this account's own
+    -- characters, its best potions and its own bindings, a mana potion never to a warrior, shown in the
+    -- preview like any recipient, never past a lock or Return to sender.
+    -- Rule changed on purpose: before, a Food binding and a potions binding were never a guild rule.
+    local GM, GIL, TARA, HANA, WARR = "Guild Master", "Gil Fisher", "Tara Tank", "Hana Light", "Warr Blade"
+    local MINOR_HEALING, MAJOR_HEALING, MAJOR_MANA = 118, 13446, 13444
+    --- This level 8 paladin's guild: Gil (30) is its fisher, Tara (22) its tank, Hana (60, a priest) gets
+    --- its healer's food and its healing potions, Warr (a warrior) its Strength food and its mana potions,
+    --- and a player who isn't in the roster its Caster food. The bags hold 10 fishing foods, 2 Stamina foods
+    --- a level 15 eats, 5 Strength foods this paladin eats itself, 5 healing teas a level 15 drinks, and
+    --- 5 Major Healing, 5 Minor Healing and 5 Major Mana potions. `use` false: this character holds
+    --- the template but hasn't said whether to use it.
+    local function guildConsumables(use)
+        local S = WowStub.state
+        S.guild = { clubId = 7, name = "Bank Of Azeroth", members = {
+            { name = GM, rank = 0, online = true, level = 60, classID = 2 },
+            { name = BOB, rank = 3, online = true, level = 30, classID = 8 },
+            { name = GIL, rank = 3, online = true, level = 30, classID = 3 },
+            { name = TARA, rank = 3, online = true, level = 22, classID = 1 },
+            { name = HANA, rank = 3, online = false, level = 60, classID = 5 },
+            { name = WARR, rank = 3, online = true, level = 60, classID = 1 } } }
+        local function put(slot, it, price, gain)
+            WowStub.setBag(0, slot, it)
+            if gain then S.tooltipLines[it.itemID] = { wellFed(gain) } end
+            prices[it.hyperlink] = price
+        end
+        local function eat(id, name, level, count) -- (a consumable of the food subclass)
+            return WowStub.item(id, name, { class = 0, subclass = 5, sell = 4, count = count, minLevel = level })
+        end
+        put(13, eat(CATFISH, "Bristle Whisker Catfish", 15, 10), 300, "8 Fishing Skill")
+        put(14, eat(BISQUE, "Soothing Turtle Bisque", 15, 2), 329, "5 Stamina")
+        put(16, eat(BOAR_MEAT, "Roasted Boar Meat", 1, 5), 300, "1 Strength")
+        put(17, eat(ROOT_TEA, "Root Tea", 15, 5), 300, "11 Healing Power")
+        put(18, WowStub.item(MAJOR_HEALING, "Major Healing Potion", { count = 5, sell = 25, class = 0 }), 800)
+        put(19, WowStub.item(MINOR_HEALING, "Minor Healing Potion", { count = 5, sell = 5, class = 0 }), 600)
+        put(20, WowStub.item(MAJOR_MANA, "Major Mana Potion", { count = 5, sell = 25, class = 0 }), 800)
+        local rules = {}
+        for _, r in ipairs({ { "food:fishing", GIL }, { "food:tank", TARA }, { "food:strength", WARR }, { "food:healer", HANA },
+            { "food:caster", "Out Sider" }, { "potions:healing", HANA }, { "potions:mana", WARR } }) do
+            rules[#rules + 1] = ns.Guild.ExtraRule(r[1], r[2], 1000)
+        end
+        -- passed on by a plain member, as any member may; each copy names the guild master as its author
+        local rev = S.serverTime - 60
+        for _, m in ipairs(ns.Guild.Encode(rev, GM, {})) do ns.Fire("CHAT_MSG_ADDON", "Mailworthy", m, "GUILD", BOB) end
+        for _, m in ipairs(ns.Guild.EncodeExtras(rev, GM, rules)) do ns.Fire("CHAT_MSG_ADDON", "Mailworthy", m, "GUILD", BOB) end
+        if use then assert.is_true(ns.Guild.SetUse(true)) end
+    end
+    local GUILD_EATERS = { [GIL] = true, [TARA] = true, [HANA] = true, [WARR] = true, ["Out Sider"] = true, [GM] = true }
+    --- Nothing previewed goes to a guild member (the bank alt and Bob's binding aside).
+    local function assertNothingToTheGuild(preview)
+        for itemID, to in pairs(preview) do
+            assert.is_nil(GUILD_EATERS[to], "item " .. itemID .. " is previewed to " .. tostring(to))
+        end
+    end
+
+    it("guild rules for food and potions (mouse): nothing until the player turns them on, then as previewed", function()
+        guildConsumables(false)
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assertNothingToTheGuild(previewed(ns))
+        assert.equal(BANK_ALT, previewed(ns)[CATFISH], "a template the player hasn't turned on mails nothing")
+        ns.SettingsUI.Show()
+        _G.MailworthySettingsRouting:Click()
+        _G.MailworthyFriendsGuild:Click()
+        _G.MailworthyFriendsGuildRules:Click() -- "Use guild rules"
+        ns.RoutesUI.Frame():Hide()
+        ns.MailWindow.Refresh()
+        local preview = previewed(ns)
+        assert.equal(GIL, preview[CATFISH], "the fishing food: the guild's fisher")
+        assert.equal(TARA, preview[BISQUE], "the Stamina food: the guild's tank, level 22")
+        assert.is_nil(preview[BOAR_MEAT], "this character eats Strength food itself: it stays, guild rule or not")
+        assert.equal("food", staying(BOAR_MEAT).result.kind)
+        assert.equal(BANK_ALT, preview[ROOT_TEA], "a level 15 tea is nothing to the guild's level 60 healer: its own rule")
+        assert.equal(HANA, preview[MAJOR_HEALING], "the healing potion this character can't use yet: the guild's")
+        assert.is_nil(preview[MINOR_HEALING], "the best healing potion it can use stays first")
+        assert.equal(BANK_ALT, preview[MAJOR_MANA], "the guild named a warrior for mana potions: never")
+        local named = {}
+        for _, to in pairs(preview) do named[to] = true end
+        assert.same({ [BANK_ALT] = true, [GIL] = true, [TARA] = true, [HANA] = true }, named,
+            "nobody else is named: not the warrior, not the player outside the roster")
+        local shown = {} -- every recipient is on a "To:" line before Send (AGENTS.md Safety)
+        for _, to in ipairs(ns.MailWindow.Result().totals.recipients) do shown[to == "" and BANK_ALT or to] = true end
+        assert.same(named, shown)
+        local lines = table.concat(ns.MailWindow.Texts().to, "\n")
+        for _, who in ipairs({ "Gil", "Tara", "Hana" }) do
+            assert.truthy(lines:find(who, 1, true), who .. " is on no To: line: " .. lines)
+        end
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [GIL] = true, [TARA] = true, [HANA] = true })
+        assert.equal(0, (mailed(BOAR_MEAT)))
+        assert.equal(0, (mailed(MINOR_HEALING)))
+        assert.equal(0, #mailsTo(WARR))
+        -- counted for the guild like a profession rule's mail (pick 6A): 10 + 2 + 5 units
+        local export = MailworthyAPI.v1.GetGuildExport("Bank Of Azeroth")
+        assert.equal(17, export.givers[1].itemsAllTime)
+    end)
+
+    it("guild rules for food and potions (controller): Square on the row puts it back on its own rule, Cross sends", function()
+        guildConsumables(true)
+        WowStub.state.gamepadUI = true
+        ns.Fire("MAIL_SHOW")
+        mailbox()
+        local watcher = _G.MailworthyPadWatcher
+        local function tick() watcher.scripts.OnUpdate(watcher, 0.2) end
+        local function press(name)
+            WowStub.state.now = WowStub.state.now + 1
+            _G[name]:Click()
+            tick()
+        end
+        WowStub.state.activeFrame = MailFrame
+        tick()
+        press("MailworthyPadTriangle")
+        assert.equal(GIL, previewed(ns)[CATFISH], "to the guild's fisher, shown before anything is sent")
+        pageToRow(CATFISH)
+        local row = assert(ns.MailWindow.RowFor(CATFISH), "the food's row isn't shown")
+        local reachable = false
+        for _, c in ipairs(ns.Nav.Candidates()) do reachable = reachable or c.button == row end
+        assert.is_true(reachable, "the food's row isn't a controller target")
+        local item
+        for _, it in ipairs(ns.MailWindow.Result().mail) do
+            if it.itemID == CATFISH then item = it end
+        end
+        assert.equal("Guild", ns.MailWindow.SegmentText(item, item.pickState), "the switch you have: Me | Guild")
+        ns.Nav.Select(row)
+        press("MailworthyPadSquare")
+        local preview = previewed(ns)
+        assert.equal(ns.Routes.MINE, ns.Routes.Picked(ns.Routes.PickKey(item)))
+        assert.equal(BANK_ALT, preview[CATFISH], "Square on the row: Me, its own rule")
+        assert.equal(TARA, preview[BISQUE], "the other food still follows the guild's rule")
+        ns.Nav.Select(_G.MailworthyMailSend)
+        press("MailworthyPadCross")
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [TARA] = true, [HANA] = true })
+        assert.equal(0, #mailsTo(GIL), "nothing went to the fisher")
+    end)
+
+    it("guild rules for food and potions: a lock wins; a member the roster no longer lists or gives no level for gets nothing", function()
+        guildConsumables(true)
+        ns.Locks.ToggleItem(BISQUE, WowStub.link(BISQUE, "Soothing Turtle Bisque"), "spec")
+        local members = WowStub.state.guild.members
+        for i = #members, 1, -1 do
+            if members[i].name == GIL then table.remove(members, i) end -- Gil left the guild
+            if members[i] and members[i].name == HANA then members[i].level = nil end -- the roster gives no level
+        end
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.is_nil(preview[BISQUE], "locked: it stays, guild rule or not")
+        assert.equal(BANK_ALT, preview[CATFISH], "its player left the guild: the food's own rule")
+        assert.equal(BANK_ALT, preview[MAJOR_HEALING], "no level in the roster: the potion's own rule")
+        assertNothingToTheGuild(preview)
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+    end)
+
+    it("guild rules for food and potions: off in one press, or Send food to who eats it off, and nothing of it goes", function()
+        guildConsumables(true)
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assert.equal(GIL, previewed(ns)[CATFISH])
+        ns.SettingsUI.Show()
+        _G.MailworthySettingsFood:Click() -- "Send food to who eats it: off"
+        assert.equal(BANK_ALT, previewed(ns)[CATFISH], "food off: no food rule takes anything")
+        assert.equal(HANA, previewed(ns)[MAJOR_HEALING], "the potions rule is no food rule")
+        _G.MailworthySettingsFood:Click()
+        ns.SettingsUI.Frame():Hide()
+        assert.equal(GIL, previewed(ns)[CATFISH])
+        _G.MailworthyMailGuildRules:Click() -- "Guild rules: on" -> off
+        local preview = previewed(ns)
+        assertNothingToTheGuild(preview)
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+    end)
+
+    it("the guild master's own rules (mouse, then controller): made in the Guild window, published, mailed as previewed", function()
+        guildConsumables(false)
+        WowStub.state.guild.rank = 0 -- this character is the guild master now
+        MailworthyDB.guildTemplates, MailworthyDB.guildExtras = nil, nil -- and nobody published anything yet
+        table.remove(WowStub.state.guild.members) -- (without Warr: the members fit one page of step 1)
+        local function memberRow(name)
+            local at
+            for i, c in ipairs(ns.RoutesUI.Candidates()) do if c.name == name then at = i end end
+            assert(at and at <= ns.RoutesUI.CANDIDATE_ROWS, name .. " isn't on the first page")
+            return _G["MailworthyFriendsPick" .. at]
+        end
+        local function optionRow(field, value)
+            for i, o in ipairs(ns.RoutesUI.Options(ns.RoutesUI.Picked(), true)) do
+                if o[field] == value then return _G["MailworthyFriendsProfession" .. i] end
+            end
+        end
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assertNothingToTheGuild(previewed(ns))
+        -- mouse: Fishing food to Gil
+        ns.RoutesUI.ShowGuild(ns.MailWindow.Frame())
+        _G.MailworthyFriendsAdd:Click()
+        memberRow(GIL):Click()
+        assert(optionRow("food", true), "no Food row for a guild rule"):Click()
+        assert(eaterRow("fishing"), "no Fishing food row"):Click()
+        assert.equal(0, ns.Routes.Count(), "a draft mails nothing")
+        -- controller: Healing potions to Hana
+        WowStub.state.gamepadUI = true
+        ns.Fire("MAIL_SHOW")
+        WowStub.state.activeFrame = MailFrame
+        local watcher = _G.MailworthyPadWatcher
+        local function tick() watcher.scripts.OnUpdate(watcher, 0.2) end
+        local function press(name)
+            WowStub.state.now = WowStub.state.now + 1
+            _G[name]:Click()
+            tick()
+        end
+        tick()
+        for _, button in ipairs({ _G.MailworthyFriendsAdd, memberRow, optionRow }) do
+            if button == memberRow then button = memberRow(HANA) end
+            if button == optionRow then button = assert(optionRow("potions", "healing"), "no Healing potions row") end
+            local reachable = false
+            for _, c in ipairs(ns.Nav.Candidates()) do reachable = reachable or c.button == button end
+            assert.is_true(reachable, tostring(button:GetText()) .. " isn't a controller target")
+            ns.Nav.Select(button)
+            press("MailworthyPadCross")
+        end
+        assert.equal("Fishing food to Gil Fisher, Healing potions to Hana Light", ns.Guild.RulesText(ns.Guild.DraftExtras()))
+        assert.equal(0, ns.Routes.Count(), "still a draft")
+        ns.Nav.Select(_G.MailworthyFriendsPublish)
+        press("MailworthyPadCross") -- "Sure?"
+        assert.equal(0, ns.Routes.Count())
+        press("MailworthyPadCross")
+        assert.equal(2, ns.Routes.Count(), "published: the author's own copy is on")
+        ns.Nav.Select(_G.MailworthyFriendsDone)
+        press("MailworthyPadCross")
+        tick()
+        local preview = previewed(ns)
+        assert.equal(GIL, preview[CATFISH])
+        assert.equal(HANA, preview[MAJOR_HEALING])
+        assert.equal(BANK_ALT, preview[BISQUE], "no rule for it: its own rule")
+        ns.Nav.Select(_G.MailworthyMailSend)
+        press("MailworthyPadCross")
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [GIL] = true, [HANA] = true })
+    end)
+
+    it("Return to sender and guild rules for food and potions: Return to sender wins", function()
+        taken()
+        WowStub.state.inbox = { { sender = MAIN, subject = "for you", daysLeft = 29.9,
+            items = { { itemID = CATFISH, name = "Bristle Whisker Catfish", count = 10 },
+                { itemID = MAJOR_HEALING, name = "Major Healing Potion", count = 5 } } } }
+        TakeInboxItem(1, 1)
+        ns.Fire("MAIL_SUCCESS", CATFISH)
+        TakeInboxItem(1, 2)
+        ns.Fire("MAIL_SUCCESS", MAJOR_HEALING)
+        WowStub.state.inbox = {}
+        WowStub.runTimers(2)
+        guildConsumables(true)
+        WowStub.setBag(0, 14, nil) -- without the Stamina food: one recipient fewer on the To: lines
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        assert.equal(GIL, previewed(ns)[CATFISH], "off: to the guild's fisher")
+        assert.equal(HANA, previewed(ns)[MAJOR_HEALING], "off: to the guild's healer")
+        _G.MailworthyMailReturn:Click()
+        local preview = previewed(ns)
+        assert.equal(MAIN, preview[CATFISH], "on: it goes back to who mailed it, not to the guild")
+        assert.equal(MAIN, preview[MAJOR_HEALING], "on: the potion too")
+        assertReturnsShown()
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })
+        assert.equal(0, #mailsTo(GIL))
+        assert.equal(0, #mailsTo(HANA))
     end)
 
     it("Return to sender and a bank pin: Return to sender wins, the pinned item goes back to who mailed it", function()

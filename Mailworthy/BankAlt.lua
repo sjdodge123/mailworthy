@@ -357,6 +357,10 @@ local function tagText(verdict, item, settings)
         -- A spare bag handed down to an alt (HandDown.lua) shares the F tag: no binding sends it.
         return string.format("Goes to %s, your alt, at the mailbox: %s (Settings > Hand down bags).", tostring(r.to),
             ns.HandDown.ToText({ to = r.to, beats = r.handDown.beats, where = r.handDown.where }))
+    elseif verdict == "friend" and r.food then
+        -- A food going to the character of this account it is best for (Food.lua) shares the F tag.
+        return string.format("Goes to %s, your character, at the mailbox: %s (Settings > Send food to who eats it).",
+            tostring(r.to), tostring(r.reason))
     elseif verdict == "friend" then
         return string.format("Goes to %s at the mailbox: %s.", tostring(r.to),
             r.what and (tostring(r.what) .. " binding") or "a binding")

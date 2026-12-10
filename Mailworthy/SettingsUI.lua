@@ -44,7 +44,7 @@ local choiceRows = {}
 local sendButtons = {} -- verdict tag ("ah", "de", "b", "v") -> its Send switch
 local amountLabel, pctLabel, disenchantButton, minimapButton, tagsButton, glowButton, hereButton
 local professionRows, professionNone = {}, nil -- a row per profession: { label, buttons = { here, alt, off } }
-local gatherButton, bestButton, handButton, locksButton, pinButton, tooltipButton, pinWarningButton, pinnedButton
+local gatherButton, bestButton, handButton, foodButton, locksButton, pinButton, tooltipButton, pinWarningButton, pinnedButton
 local suggestButton, needsButton
 local summaryButton, reportButton, routingButton, setupButton
 local tabButtons = {}
@@ -307,6 +307,13 @@ local function createMailing()
         if ns.BankAlt then ns.BankAlt.Redraw() end
     end, function() return UI.HandDownTip(ns.Config.Get(ns.HandDown.SETTING)) end), HALF)
     row("mailing", ROW + 4, { { handButton, LEFT, 0 } })
+    -- Send food to who eats it (Food.lua; operator, 2026-12-09, pick 8A): this character's own, on by
+    -- default (off on the bank alt until it is set there). It grows with its label, and the window too.
+    foodButton = W.AutoGrow(toggle("mailing", HALF, "Food", function()
+        ns.Config.Set(ns.Food.SETTING, not ns.Config.Get(ns.Food.SETTING))
+        if ns.BankAlt then ns.BankAlt.Redraw() end
+    end, function() return UI.FoodTip(ns.Config.Get(ns.Food.SETTING), ns.Config.IsBankAltHere()) end), HALF)
+    row("mailing", ROW + 4, { { foodButton, LEFT, 0 } })
     -- What Send takes of the bank alt's share, by verdict (Bags.ApplySendSwitches): one switch per tag.
     local send = views.Add("mailing", W.Label(frame, "GameFontHighlight"))
     send:SetText("Send by tag")
@@ -623,6 +630,8 @@ local function fillMain(bankAlt, here, choices)
     W.SetToggled(bestButton, v.keepBest == true)
     handButton:SetText(UI.HandDownText(v[ns.HandDown.SETTING]))
     W.SetToggled(handButton, v[ns.HandDown.SETTING] == true)
+    foodButton:SetText(UI.FoodText(v[ns.Food.SETTING]))
+    W.SetToggled(foodButton, v[ns.Food.SETTING] == true)
     for tag, b in pairs(sendButtons) do
         local on = v[ns.Valuation.SEND[tag]] == true
         b:SetText(ns.Valuation.SEND_TAG[tag] .. ": " .. (on and "on" or "off")) -- the bag tag's own letters
@@ -689,6 +698,22 @@ function UI.HandDownTip(on)
         .. "the highest-level alt that could use it, whatever its price; one no alt could use is valued like any "
         .. "item. Until this character has opened its bank once, such a bag stays. An alt counts once it has logged "
         .. "in with this version. A row's switch, a pin and Return to sender still move one."
+end
+
+--- Pure: the Send food to who eats it button (Food.lua).
+function UI.FoodText(on)
+    return "Send food to who eats it: " .. (on and "on" or "off")
+end
+
+--- Pure: its explanation. `bankAlt`: this character is the bank alt, where it starts off.
+function UI.FoodTip(on, bankAlt)
+    return UI.FoodText(on) .. ". On: a food with a Well Fed bonus goes to the character of yours it is best for: "
+        .. "Fishing and Herbalism food to your highest skill, Stamina food to your tank, Strength, Agility, spell "
+        .. "and healing food to who uses that (class, then talents), the lowest level that can eat it first, "
+        .. "whatever its price. When that is this character, it stays. Then a Food binding's player (Mail "
+        .. "routing), then its own rule. A character counts once it has logged in with this version; never your "
+        .. "bank alt. A row's switch, a pin and Return to sender still move one."
+        .. (bankAlt and " It starts off on your bank alt, which holds food to sell." or "")
 end
 
 --- Pure: the Item tooltips button, for Config.Tooltips' `size` (U8: short; UI.TooltipsTip says more).
@@ -764,7 +789,8 @@ function UI.Refresh()
         end
     end
     -- Wider with its longest row, never narrower (the Hand down bags button starts in the same column).
-    frame:SetWidth(UI.WidthFor(math.max(W.WidthOf(bestButton, FULL), W.WidthOf(handButton, HALF))))
+    frame:SetWidth(UI.WidthFor(math.max(W.WidthOf(bestButton, FULL), W.WidthOf(handButton, HALF),
+        W.WidthOf(foodButton, HALF))))
     win.Finish(bottom, (view == "pick" and markedPick) or (view ~= "pick" and markedMain))
 end
 

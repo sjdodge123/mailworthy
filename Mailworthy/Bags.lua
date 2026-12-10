@@ -370,6 +370,9 @@ local function scanContext(settings)
     end
     -- The ammo the equipped ranged weapon fires stays (Ammo.lua): the slot is read once per scan.
     ctx.fires = ns.Ammo.Equipped()
+    -- Send food to who eats it (Food.lua): this account's characters a food could be for, read once per
+    -- scan; a consumable's tooltip is read only then. Food bindings count while the switch is on.
+    ctx.food = ns.Food.On(settings) and ns.Food.Who() or nil
     return ctx
 end
 
@@ -415,6 +418,12 @@ local function gatherFacts(item, ctx)
     item.conjured = ns.Conjured.Is(item.itemID)
     item.classID, item.subclassID = ns.Prices.ClassID(item.link)
     item.ammo = ns.Ammo.Matches(item.classID, item.subclassID, ctx.fires)
+    -- A buffed food (Food.lua; operator, 2026-12-09): its kind, and the character of this account it is
+    -- best for (`to`: mailed there; `keep`: this one, it stays). Never a conjured one (a hard keep).
+    item.food = nil
+    if ctx.food and item.classID == ns.Food.CONSUMABLE and not item.conjured then
+        item.food = ns.Food.Fact(item.itemID, ctx.food)
+    end
     -- A recipe this character already knows (Recipes.lua): no binding naming this character takes it.
     item.known = ns.Valuation.RecipeProfession(item) and ns.Recipes.Known(item.itemID) or nil
     item.vendor = item.noValue and 0 or ns.Prices.Vendor(item.link)
@@ -441,7 +450,7 @@ local function decide(item, ctx)
     -- the item's own rule now (BH): bindings leave it (me first) and its Alt goes back to the profession's.
     local base = ns.Routes.BankBase(own)
     if base == ns.Routes.ALT and item.where == ns.Routes.HERE then own = ns.Routes.ToBankHere(item, settings, price) end
-    local diverted, capped, past, beaten = ns.Routes.Divert(item, own, price, settings, routes)
+    local diverted, capped, past, beaten, levelOff = ns.Routes.Divert(item, own, price, settings, routes)
     -- A spare bag an alt could use (HandDown.lua; operator, 2026-12-06): handed down to it when no binding
     -- took it, whatever its price (pick "To the alt, any price"). `item.handDown` is the plan's place for
     -- these stacks (planBags): { to, ... } goes to that alt; a kept one's `alt` is who the row's switch
@@ -451,10 +460,31 @@ local function decide(item, ctx)
     local handTo = hand and ns.Routes.Divertible(own, price) and not own.neededBy
         and ns.HandDown.Choice(hand.to and hand or hand.alt) or nil
     if not diverted and handTo and hand.to then diverted = ns.HandDown.Result(item, handTo, settings) end
+    -- A buffed food one of this account's other characters is best for (Food.lua; operator, 2026-12-09:
+    -- "I want each category of food to be routed to the optimal alt"; pick 5A: this character, its
+    -- account's characters, then the bindings): mailed to it whatever its price (pick 7A), before a
+    -- friend's binding; only a binding naming this character keeps it here first (`forMe`). A Stamina or
+    -- Armor food with no tank ("can go to anyone", `why` "anyone") goes to a binding first. Never past
+    -- what a binding may not take (Routes.Divertible), nor what this character's own professions keep.
+    local food = type(item.food) == "table" and item.food or nil
+    local foodTo = food and food.to and ns.Routes.Divertible(own, price) and not own.neededBy
+        and ns.Food.Choice(food) or nil
+    if foodTo and not (diverted and diverted.forMe) and (not diverted or food.why ~= "anyone") then
+        diverted = ns.Food.Result(item, foodTo, settings)
+    end
+    -- The same food with this character as the anyone (`keepLast`): it stays when no binding took it.
+    if not diverted and food and food.keepLast then
+        local mine = copy(item)
+        mine.food = copy(food)
+        mine.food.keep = true
+        own = ns.Valuation.Evaluate(mine, price, settings)
+    end
     local result = diverted
     if not diverted then
         result = copy(own)
         result.capped, result.pastFor, result.gearBeaten = capped, past, beaten
+        -- A guild food or potion rule that left it off for its member's level (Routes.GuildFits), for the workings.
+        result.levelOff = levelOff and { to = levelOff.to, level = levelOff.level, what = ns.Routes.What(levelOff) } or nil
     end
     -- A binding naming this character keeps it here: that is its own verdict now, and no pick moves
     -- it (Routes.Divertible; Codex review, 2026-11-14: "Me" mailed it to the bank alt).
@@ -464,6 +494,8 @@ local function decide(item, ctx)
     -- row's own rule is "Here", and Alt mails it to the bank alt (Routes.AltOffered).
     local choices = ns.Routes.Choices(item, own, price, settings, routes)
     if handTo then choices[#choices + 1] = handTo end -- the alt's segment on the row's switch, after the bindings
+    -- A food's own character: its segment ("Friend") before the bindings', as it comes before them.
+    if foodTo and not own.forMe then table.insert(choices, 1, foodTo) end
     -- A payback (Paybacks.lua): something this character made that a player it owes could use, offered after
     -- the bindings; off until picked (operator, 2026-11-22). The targets are read once a scan.
     if ns.Paybacks and ns.Paybacks.On() then
@@ -504,6 +536,8 @@ local function decide(item, ctx)
                     result = ns.Paybacks.Result(item, r, settings)
                 elseif r.handDown then
                     result = ns.HandDown.Result(item, r, settings)
+                elseif r.foodTo then
+                    result = ns.Food.Result(item, r, settings)
                 else
                     result = ns.Routes.Force(item, r, (ns.Routes.Units(item, price, settings)), settings)
                 end
@@ -898,6 +932,11 @@ local function workings(item, settings)
         parts[#parts + 1] = string.format("not to %s: their %s (%s) is past it", tostring(r.pastFor.to),
             tostring(ns.Routes.ProfessionName(r.pastFor.profession)), tostring(r.pastFor.skill))
     end
+    if r.levelOff then
+        parts[#parts + 1] = string.format("not to %s (the guild's %s rule): %s", tostring(r.levelOff.to),
+            tostring(r.levelOff.what), r.levelOff.level and ("not for level " .. tostring(r.levelOff.level))
+                or "the roster doesn't say their level")
+    end
     if r.outgrown then
         parts[#parts + 1] = string.format("your %s (%s) is past it", r.outgrown.name, tostring(r.outgrown.skill))
     end
@@ -992,6 +1031,7 @@ function Bags.SettingsLine(s, opts)
     parts[#parts + 1] = "profession materials " .. Bags.ProfessionMatsText(s)
     parts[#parts + 1] = "best bandage and potions " .. (ns.BestKeep.On(s) and "kept" or "not kept")
     parts[#parts + 1] = "hand down bags " .. (ns.HandDown.On(s) and "on" or "off")
+    parts[#parts + 1] = "food to who eats it " .. (ns.Food.On(s) and "on" or "off")
     return "settings: " .. table.concat(parts, ", ")
 end
 

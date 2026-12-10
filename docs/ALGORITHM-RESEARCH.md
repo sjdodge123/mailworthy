@@ -834,3 +834,127 @@ It only ever raises what a cheap lot is worth at the auction house, by at most 5
 half (1s a stack where the deposit counts whole: a glut, a long shot's loss). Rests on: the notes as
 quoted by Wowhead, PC Games and others (read in a source); the formula under the minimum (measured on the
 beta); not measured in game since the change (README "Beta unknowns").
+
+## 14. Send food to who eats it (2026-12-09)
+
+The case: the operator, with two foods in the bags of one character: "add food based routing. I.e this fishing
+food should go to my highest level fishing alt or friend binding." and "Stamina food can go to anyone, but
+priority on prot tanks". The foods: 10 Bristle Whisker Catfish (8 Fishing Skill, level 15; vendor 4c, auction
+22c, 5 days old) and 2 Soothing Turtle Bisque (5 Stamina, level 15; vendor 3s, auction 3s 29c). Before, no rule
+looked at what a food does: the catfish went to the bank alt for the auction house (+1s 27c at a 1c minimum
+deposit; kept for the vendor, +89c, at the 1s one) and the Bisque stayed for the vendor (6s; 4s 15c net at
+auction). A first sheet (Fishing and Stamina food only, a switch reading "Me | Fisheralt") got: "I want to
+expand this though instead of just for fishing and stamina food. I want each category of food to be routed to
+the optimal alt. Additionally, the me/fisheralt me/tankalt buttons should instead just be consistent with the
+existing ui options we already have. Me/Friend/Guild", and "do some research and find key words".
+
+The key words: every buffed food's "Use:" text ends with one sentence, "... you will become well fed and gain
+8 Fishing Skill for 15 min. Additionally, experience gained from kills is increased by 5%." The words between
+the number and "for 15 min" are the food's kind. 118 buffed foods, 12 kinds: Stamina 24, Intellect 17, Strength
+15, Agility 14, Spell Damage 9, Attack Power 7, Healing Power 6 (and one "Healing done"), Fishing Skill 6,
+Spirit 6, Critical Strike chance 2, Armor 1, Herbalism skill 1; 5 foods name two stats, 2 a zone's movement
+speed, 2 are feasts.
+
+Picks (operator, 2026-12-09: "All As, build it", on `media/food-routing-prototype.html`):
+
+- **1A Which foods: every buffed food, by its key words.** Zone-only speed foods and the feasts follow the
+  rule they had, as does a food whose words aren't known. Not picked: plain food and water too (much more mail
+  for a few copper each).
+- **2A How alts get it: with no press**, like Hand down bags, worked out at each scan and shown before Send.
+  An alt counts once it has logged in with this version. Not picked: bindings suggested at login.
+- **3A Which of several: fit first, then the lowest level that can eat it** (food comes in steps, level 1, 5,
+  15, 25, 35, 45, 55, and a higher character has a stronger one); a skill food by the highest skill. The 5
+  Stamina Bisque goes to a level 22 tank, not a level 48 one, who can eat 20 Stamina. Not picked: the highest
+  level (as Hand down bags); this character whenever it fits.
+- **4A A tank, a healer, a caster: class, then the talent tree with the most points**, recorded at each login.
+  Warrior: Protection tank, else Strength. Paladin: Protection tank, Holy healer, else Strength. Rogue, hunter:
+  Agility. Priest: Shadow caster, else healer. Shaman: Enhancement Strength, Elemental caster, Restoration
+  healer. Druid: Feral Agility (a tank only with no other), Balance caster, Restoration healer. Mage, warlock:
+  caster. No points spent: the class's first. Not picked: class only (a Fury warrior gets Stamina food); a
+  role switch per character.
+- **5A Friends: a Food binding**, one row in Mail routing that asks what the player eats: Tank, Strength,
+  Agility, Caster, Healer, Fishing, Herbalism food. A friend's talents and skill can't be known, so the
+  binding says it. Order: this character, the account's characters, then the player's bindings. Not picked: a
+  friend's binding before the account's own characters; no friend bindings.
+- **6A Guild: not in this build.** A guild food rule changes what guild members' Mailworthys send each other
+  (an older one drops a template with a rule it doesn't know): its own sheet and PR.
+- **7A Price: like a profession's materials.** To the account's own characters whatever the price (the
+  catfish, +1s 27c at auction, goes to the fisher); to a friend under the binding's cap. Not picked: price
+  rules first (the catfish is auctioned, the Bisque goes to the tank).
+- **8A Words:** "Send food to who eats it"; "Fishing food: Fisheralt has your highest Fishing (225)",
+  "Stamina food: Tankalt is your Protection warrior", "your Protection warrior eats it".
+
+Mine, following the picks: which kind goes to which role (Stamina and Armor: tank; Strength; Agility; attack
+power and critical strike: Strength or Agility; spell damage: caster; Intellect: caster, then healer; Spirit:
+healer, then caster; healing: healer); a food naming several stats goes by the first ("25 Strength and 10
+Stamina": Strength), and one naming an attack and a spell bonus is a feast (not routed); this character is in
+the running like any other and wins a tie, so a food it is the best for stays, with no tag, before any binding
+(a character that fits keeps its food rather than auctioning it: the Settings switch, a bank pin or the row's
+switch are the ways out). "Stamina food can go to anyone": with no tank, a Tank food binding's player first,
+then any of the account's characters by the same lowest level, this one included. The bank alt is never a
+food's recipient (a level 1 bank alt would be the lowest level for every starter food) and the switch starts
+off there, as Keep my best bandage and potions does. Two food bindings that both take a food (Intellect: a
+Caster food and a Healer food binding): the one whose kind of eater comes first for it. The seven kinds of
+eater are rows of the step that already lists what a player can get, the likely one lit from the class, not a
+seven-segment switch (it doesn't fit the window). The row's switch reads Me | Friend | Guild as for any
+binding: one of the account's characters is "Friend", as it already is when a saved binding names it; the
+name is on the "To:" line, the chip and the switch's tooltip.
+
+What it rests on. Read: the sentence and the key words, in Forever's own item text as Wowhead's tooltip data
+gives it (18 foods fetched 2026-12-09 in English; 13 in German, French, Spanish, Portuguese and Russian, the
+words written as those texts have them); the counts, from MaxDPS's list built from the game files of the same
+day; that tanks eat Stamina and Armor, Strength and Agility classes their stat, casters spell damage and
+Intellect, healers healing and Spirit, agrees with Method's and Rankedboost's "best food by role" tables; the
+talents call, in Blizzard's Forever source. Judgement: the class and tree to role table, the lowest-level
+rule, and that an alt's meal beats a sale. Measured: nothing; not seen in game (README "Beta unknowns").
+
+## 15. Guild rules for food and potions (2026-12-10)
+
+The question (operator, 2026-12-10, on `media/guild-food-prototype.html`, after "Yes, draft it" to a sheet
+for the food routing sheet's pick 6A): "As but also i want to factor in the other consumes we've already
+mapped as binding options with this update. the health/mana pots dont have guild equivalents". So: every A,
+and the Healing potions and Mana potions bindings become guild rules in the same build.
+
+The picks, with the two foods that raised food routing (10 Bristle Whisker Catfish: vendor 4c each, auction
+22c each, +1s 27c at the auction house; Soothing Turtle Bisque x2: vendor 3s each, 4s 15c net at auction),
+on a member with no tank and no fisher of their own:
+
+- **1A One player per kind**: the seven kinds of eater a Food binding has, and (the operator's addition) the
+  two kinds of potion. Not picked: up to three players per kind with the lowest level first (1B), one
+  quartermaster for all food (1C).
+- **2A The guild's tank before the account's non-tanks** for Stamina and Armor food, as a friend's Tank food
+  binding already is. Not picked: any of your characters first (2B: the Bisque stays whatever the tank's
+  level).
+- **3A By the member's level in the roster**: old enough to eat it, and less than 20 levels past it; Fishing
+  and Herbalism food: old enough is enough; a level the roster doesn't give: nothing. The Bisque (level 15):
+  to a level 22 tank, not to a level 60 one. Not picked: old enough only (3B: the level 60 tank gets every
+  Stamina food in the guild), a stepper per rule (3C).
+- **4A The rule's cap** (10s each until the guild master changes it): the catfish at 22c goes to the guild's
+  fisher. Not picked: only what you wouldn't auction (4B: the catfish is auctioned).
+- **5A Under "Guild rules: on"**, with the chat line that names every rule. Not picked: a second switch.
+- **6A Counted for the guild** like materials; the exported template lists profession rules only.
+- **7A Words**: "Tank food to Tessa"; the row "Stamina food: the guild's Tank food rule"; the window "Guild
+  rules".
+
+For potions too: the 20 levels of 3A. The sheet's numbers were food's, so it was asked after the build
+("Should guild potion rules use the same 20-level rule as food?") with the numbers below; the operator,
+2026-12-10: "Yes, keep 20 levels".
+With Classic's potion levels (healing 1, 3, 12, 21, 35, 45; mana 5, 14, 22, 31, 41, 49) a level 60 member
+gets Major Healing (45), Superior Mana (41) and Major Mana (49) by the rule, not Superior Healing (35); a
+level 30 member gets Healing (12) and Greater Healing (21), Lesser Mana (14) and Mana (22). The other
+reading, old enough only, would mail a level 60 healer every healing potion in the guild. It is one number
+(`Routes.GUILD_SPAN`) and a row's Guild sends what it leaves off. A mana potion for a member whose class the
+roster doesn't give: not sent (it can't be checked), where a friend's binding with no class known takes it.
+
+What the order is, and why nothing else moved: this account's characters (a food one of them is best for),
+the best potion this character can use, the player's own bindings, then the guild's rule (the operator's
+"me first, then friends, then the guild" of 2026-11-14). One thing changed for a Food binding too: of an own
+binding and a guild rule for the same food the own one goes first even when the guild's kind of eater fits
+the food better (before, with no guild food rules, only the best-fitting kind was kept).
+
+What it rests on. Read in the code: `Guild.DecodePart` refuses a rule whose skill line isn't a crafting
+profession and a ninth rule, so a food rule inside `T2` would cost a member on an older Mailworthy the whole
+template (hence `C2`); the roster's `level` and `classID`, which `Routes.Candidates` already reads for the
+Add a binding list. Carried over from section 14: that food comes in steps of ten levels (MaxDPS's list).
+Judgement: 20 levels ("two steps"), one player per kind, no level rule for skill food, the same 20 for
+potions. Measured: nothing; not seen in game (README "Beta unknowns").

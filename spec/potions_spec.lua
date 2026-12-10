@@ -499,19 +499,27 @@ describe("potions bindings", function()
         assert.is_nil(find(result.mail, GREATER_HEALING).result.to, "and the healing potions follow the normal rule")
     end)
 
-    it("never a guild rule, never a suggested binding (4A)", function()
+    -- Rule changed on purpose (operator, 2026-12-10: "the health/mana pots dont have guild equivalents"):
+    -- before, "never a guild rule" (4A): the guild editor had no potions row and no member could draft one.
+    -- A guild's potions rule travels in its own message (spec/guild_consumables_spec.lua), never in the
+    -- template's, and still only a guild master or an officer makes one.
+    it("never a suggested binding (4A); a guild rule only in its own message, only by the guild master or an officer", function()
         for _, what in pairs(ns.Routes.POTIONS) do
             assert.same({ nil, "not a crafting profession" }, { ns.Routes.AddTemp(BOB, what, "visit") })
-            assert.is_nil(ns.Guild.DraftAdd(BOB, what))
+            assert.is_nil(ns.Guild.DraftAdd(BOB, what), "not in a guild")
         end
-        assert.is_nil(ns.Guild.DecodePart("100|Guild Master|1/1|potions:mana=Bob Surname:1000"), "no such rule on the wire")
-        assert.is_nil(ns.Guild.DecodePart("100|Guild Master|1/1|potions=Bob Surname:1000"), "no such rule on the wire")
+        assert.is_nil(ns.Guild.DecodePart("100|Guild Master|1/1|potions:mana=Bob Surname:1000"), "no such rule in the template's message")
+        assert.is_nil(ns.Guild.DecodePart("100|Guild Master|1/1|potions=Bob Surname:1000"), "no such rule in the template's message")
         WowStub.state.guild = { clubId = 7, name = "Bank Of Azeroth", members = {
             { name = "Guild Master", rank = 0, online = true }, { name = BOB, rank = 3, online = true } } }
-        WowStub.state.guildRank = 0
-        for _, what in pairs(ns.Routes.POTIONS) do assert.is_nil(ns.Guild.DraftAdd(BOB, what)) end
+        for _, what in pairs(ns.Routes.POTIONS) do assert.is_nil(ns.Guild.DraftAdd(BOB, what), "a plain member can't") end
+        local kinds = {}
         for _, o in ipairs(ns.RoutesUI.Options({ name = BOB, class = "PALADIN", professions = {} }, true)) do
-            assert.is_nil(o.potions, "the guild editor has no potions row")
+            if o.potions then kinds[#kinds + 1] = o.potions end
+        end
+        assert.same({ "healing", "mana" }, kinds, "the guild editor has a row for each kind")
+        for _, o in ipairs(ns.RoutesUI.Options({ name = BOB, class = "ROGUE", professions = {} }, true)) do
+            assert.is_true(o.potions ~= "mana", "no Mana potions row for a rogue, in the guild editor neither")
         end
         -- a personal potions binding leaves every guild rule in force
         for _, m in ipairs(ns.Guild.Encode(WowStub.state.serverTime - 60, "Guild Master", { { profession = 171, to = BOB } })) do
@@ -532,15 +540,17 @@ describe("potions bindings", function()
         assert.equal("healing", options[2].potions)
         assert.equal("Mana potions", options[3].text)
         assert.equal("mana", options[3].potions)
-        assert.equal("Alchemy (herbs, recipes)", options[4].text)
-        assert.equal(11, #options)
+        assert.is_true(options[4].food, "then the Food row (Food.lua, 2026-12-09)")
+        assert.equal("Alchemy (herbs, recipes)", options[5].text)
+        assert.equal(12, #options)
         assert.equal(ns.RoutesUI.PROFESSION_ROWS, #options, "a row for each")
         options = ns.RoutesUI.Options({ name = BOB, class = "WARRIOR", professions = {} })
         assert.equal("Healing potions", options[2].text)
-        assert.equal("Alchemy (herbs, recipes)", options[3].text, "a warrior: no Mana potions row")
-        assert.equal(10, #options)
+        assert.is_true(options[3].food, "a warrior: no Mana potions row")
+        assert.equal("Alchemy (herbs, recipes)", options[4].text)
+        assert.equal(11, #options)
         options = ns.RoutesUI.Options({ name = BOB, class = "ROGUE", professions = {} })
-        assert.equal("Alchemy (herbs, recipes)", options[3].text, "a rogue neither")
+        assert.is_true(options[3].food, "a rogue neither")
         options = ns.RoutesUI.Options({ name = BOB, professions = {} })
         assert.equal("Healing potions", options[1].text, "class unknown: first, and both")
         assert.equal("Mana potions", options[2].text)
@@ -555,8 +565,9 @@ describe("potions bindings", function()
         _G.MailworthyFriendsPick2:Click() -- 1 is you
         assert.equal(BOB, ns.RoutesUI.Picked().name)
         assert.equal("Healing potions", _G.MailworthyFriendsProfession2:GetText())
-        assert.equal("Alchemy (herbs, recipes)", _G.MailworthyFriendsProfession3:GetText(), "Bob is a warrior")
-        assert.is_false(_G.MailworthyFriendsProfession11:IsShown())
+        assert.equal("Alchemy (herbs, recipes)", _G.MailworthyFriendsProfession4:GetText(),
+            "Bob is a warrior: no Mana potions row (the Food row is the third, 2026-12-09)")
+        assert.is_false(_G.MailworthyFriendsProfession12:IsShown())
         assert.is_false(ns.Widgets.IsToggled(_G.MailworthyFriendsProfession2), "not a suggestion: no green fill")
         _G.MailworthyFriendsProfession2:Click()
         local r = ns.Routes.List()[1]
@@ -575,7 +586,7 @@ describe("potions bindings", function()
         assert.equal(CAROL, ns.RoutesUI.Picked().name)
         assert.equal("Healing potions", _G.MailworthyFriendsProfession2:GetText())
         assert.equal("Mana potions", _G.MailworthyFriendsProfession3:GetText())
-        assert.is_true(_G.MailworthyFriendsProfession11:IsShown(), "eleven rows: class, two potions, eight professions")
+        assert.is_true(_G.MailworthyFriendsProfession12:IsShown(), "twelve rows: class, two potions, Food, eight professions")
         _G.MailworthyFriendsProfession3:Click()
         assert.truthy(table.concat(WowStub.printed, "\n"):find("Mana potions now go to Carol Healer. Remove it any time", 1, true))
         assert.equal(2, ns.Routes.Count())

@@ -337,6 +337,27 @@ end
 --- This character's professions right now: { { name, rank, maxRank, skillLine }, ... }.
 function Characters.Professions() return professions() end
 
+Characters.MAX_TREES = 5 -- talent trees asked for (three on Forever)
+
+--- This character's talent trees right now, for Food.lua (who eats what: the tree with the most points):
+--- { points = { n, ... }, names = { the game's name of each tree, ... } }, or false on a client that
+--- doesn't give them (the class alone decides then).
+--- `C_SpecializationInfo.GetSpecializationInfo(index)` -> specId, name, description, icon, role,
+--- primaryStat, pointsSpent (Blizzard_DeprecatedSpecialization/Deprecated_Specialization_Vanilla.lua in
+--- Ketho/wow-ui-source-forever: GetTalentTabInfo is that call; read 2026-12-09, not seen in game).
+function Characters.Talents()
+    local spec = rawget(_G, "C_SpecializationInfo")
+    if type(spec) ~= "table" or type(spec.GetSpecializationInfo) ~= "function" then return false end
+    local points, names = {}, {}
+    for i = 1, Characters.MAX_TREES do
+        local ok, _, name, _, _, _, _, spent = pcall(spec.GetSpecializationInfo, i)
+        if not ok or (name == nil and spent == nil) then break end -- past the last tree (an error there too)
+        points[i], names[i] = math.max(0, math.floor(tonumber(spent) or 0)), type(name) == "string" and name or ""
+    end
+    if #points == 0 then return false end
+    return { points = points, names = names }
+end
+
 function Characters.Describe(entry)
     local profs = {}
     for _, p in ipairs(entry.professions or {}) do
@@ -354,6 +375,9 @@ function Characters.Record()
     local entry = {
         name = name, realm = realm, faction = faction, class = class, level = call(UnitLevel, "player"),
         professions = professions(), lastSeen = ns.Util.Now(),
+        -- Its talent trees (Food.lua: a food goes to the character it is best for). Recorded from this
+        -- version on: a record without the field is a character that hasn't logged in with it yet.
+        talents = Characters.Talents(),
     }
     -- Where the realm came from (Characters.Realm): `server` is the GUID's server ID when the game
     -- named the realm for this character (now or before), else what the record already said;
@@ -390,3 +414,19 @@ ns.On("PLAYER_LOGIN", function()
     Characters.ReleaseRealm()
     Characters.Record()
 end)
+
+-- A point spent, a respec or a new level: the record's talents and level follow (Food.lua reads them from
+-- this account's other characters). Both events are in Forever's PaperDollFrame (Blizzard_UIPanels_Game/
+-- Camelot); a client without one never fires it, and the next login records them.
+local function talentsChanged()
+    if type(MailworthyDB) ~= "table" or type(MailworthyDB.characters) ~= "table" then return end
+    local name, realm, faction = Characters.Current()
+    local entry = name and realm and faction and MailworthyDB.characters[Characters.Key(name, realm, faction)] or nil
+    if type(entry) ~= "table" then return end
+    entry.talents = Characters.Talents()
+    entry.level = call(UnitLevel, "player") or entry.level
+    if ns.Bags then ns.Bags.InputsChanged("talents", true) end
+end
+ns.On("CHARACTER_POINTS_CHANGED", talentsChanged)
+ns.On("PLAYER_TALENT_UPDATE", talentsChanged)
+ns.On("PLAYER_LEVEL_UP", function() ns.Util.After(0, talentsChanged) end)

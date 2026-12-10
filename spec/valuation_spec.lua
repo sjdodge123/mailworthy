@@ -1145,7 +1145,7 @@ describe("valuation", function()
             assert.same({ duration = 3, relistFactor = 0.5, cut = 0.05, postage = 30, minGain = 500, minGainPct = 0.25,
                 maxAgeDays = 7, disenchant = false, keepProfessionMats = true, matsToBankAlt = false, sellGathered = false,
                 sendAuction = true, sendDisenchant = true, sendBank = true, sendVendor = false, keepBest = true,
-                handDownBags = true }, S)
+                handDownBags = true, sendFood = true }, S)
         end)
 
         it("disenchant follows Disenchantry until the player sets it", function()

@@ -69,6 +69,10 @@ Valuation.DEFAULTS = {
     -- Hand down bags (HandDown.lua; operator, 2026-12-06): a spare bag bigger than one this character uses
     -- stays, one that isn't goes to an alt that could use it. Per character.
     handDownBags = true,
+    -- Send food to who eats it (Food.lua; operator, 2026-12-09): a buffed food goes to the character of this
+    -- account it is best for, or stays when that is this one. Per character; Config.Values turns it off on
+    -- the bank alt until it is set there.
+    sendFood = true,
     -- What Send takes of the bank alt's share, by verdict (Valuation.SEND; applied by Bags.ApplySendSwitches):
     sendAuction = true,    -- items for the auction house (the AH tag)
     sendDisenchant = true, -- items to disenchant (DE)
@@ -716,6 +720,7 @@ Valuation.KINDS = {
     profession = { text = "your %s needs it" },
     best = { text = "the best %s" }, -- "... bandage you can use (First Aid 225)" (BestKeep.Text)
     spareBag = { text = "%s" }, -- "bigger than your 10-slot bag" / "open your bank once ..." (HandDown.KeepText)
+    food = { text = "%s" }, -- "your Protection warrior eats it" / "you have your highest Fishing (225)" (Food.KeepText)
     deHere = { text = "disenchant it here: your Enchanting levels on it" },
     notWorth = { text = "not worth it" },
     forMe = { text = "%s are for this character" }, -- a binding naming this character (Routes.Force)
@@ -992,6 +997,15 @@ function Valuation.Evaluate(item, price, settings)
     if type(item.handDown) == "table" and item.handDown.keep then
         if item.vendor == nil or item.handDown.keep == ns.HandDown.UNKNOWN then return keep(K.notLoaded) end
         return keep(K.spareBag, { spareBag = item.handDown.keep }, ns.HandDown.KeepText(item.handDown))
+    end
+    -- A buffed food this character is the best one of its account for (item.food, set by Bags from
+    -- Food.lua; operator, 2026-12-09: "I want each category of food to be routed to the optimal alt", and
+    -- that is this one): it stays in the bags, with no tag (it is eaten from there), before any binding
+    -- (Routes.Divert); the row's switch, a pin and Return to sender still move it. Past every hard keep and
+    -- pin above, and past a profession that uses it.
+    if type(item.food) == "table" and item.food.keep then
+        if item.vendor == nil then return keep(K.notLoaded) end
+        return keep(K.food, { food = item.food.kind }, ns.Food.KeepText(item.food))
     end
     local r = evaluate(item, price, settings)
     -- Level my professions (operator, 2026-11-14: "when i see something with low sale price like that and

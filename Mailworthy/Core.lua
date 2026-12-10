@@ -63,6 +63,9 @@ ns.Features = { DEFAULTS = {
     keepBest = true, -- BestKeep.lua: the best bandage, healing potion and mana potion this character can use stay
     -- HandDown.lua: a spare bag bigger than one this character uses stays; one that isn't goes to an alt that could use it
     handDown = true,
+    -- Food.lua: a buffed food goes to the character of this account it is best for (or stays on this one),
+    -- and a Food binding's player gets the kind they eat
+    food = true,
 } }
 
 function ns.Features.Describe()

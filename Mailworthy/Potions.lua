@@ -10,7 +10,10 @@
 --   2A  like a profession's materials: whatever the price, under the binding's cap;
 --   3A  nothing keeps a potion for this character but the lock, as before;
 --   4A  never a guild template rule (an older Mailworthy drops a rule whose skill line it doesn't know
---       and then never completes the template: Guild.DecodePart, Comms.Assembler);
+--       and then never completes the template: Guild.DecodePart, Comms.Assembler). Replaced on
+--       2026-12-10 (operator: "the health/mana pots dont have guild equivalents"): a guild's template
+--       names a player for each kind, in a message of its own (Guild.lua, "C2"), by that player's level
+--       and class in the roster (Routes.GuildFits);
 --   5A  the row under the class row.
 -- Two bindings, one per kind (operator, 2026-12-04: "i want separate bindings for healing and mana
 -- potions"; picks: "Two rows replace it", "Split it in two", "No Mana row for them", "Healing potions /
