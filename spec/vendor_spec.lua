@@ -28,6 +28,11 @@ describe("selling V items at a vendor", function()
         ns.Fire("MERCHANT_SHOW")
     end
 
+    --- A soulbound green a vendor pays 3s for, in bag 0 slot 5.
+    local function pants()
+        put(0, 5, WowStub.item(6125, "Brawler's Pants", { bound = true, quality = 2, sell = 300, class = 4 }))
+    end
+
     before_each(function()
         ns = loadAddon()
         ns.Fire("PLAYER_LOGIN")
@@ -38,7 +43,8 @@ describe("selling V items at a vendor", function()
         put(0, 2, item(2770, "Copper Ore", { count = 20, sell = 5, class = 7, subclass = 7 }), 174)      -- AH
         put(0, 3, item(2589, "Linen Cloth", { count = 20, sell = 13, class = 7, subclass = 5 }), 14)      -- V
         put(0, 4, item(4865, "Ruined Pelt", { quality = 0, sell = 12, class = 15 }))                      -- V (junk)
-        put(0, 5, item(6125, "Brawler's Pants", { bound = true, quality = 2, sell = 300, class = 4 }))    -- soulbound
+        -- (0, 5): free. A soulbound item a vendor buys is put there by the specs about it (`pants`): since
+        -- 2026-12-10 it is listed and Vendor all asks before a run with one, which the rest don't test.
         put(0, 6, item(5022, "Bundle of Letters", { quest = true, class = 12 }))                          -- quest
         put(0, 7, item(2775, "Silver Ore", { count = 5, sell = 75, class = 7, subclass = 7 }), 76)        -- V, but locked
         put(0, 8, item(2901, "Mining Pick", { sell = 16, class = 2, subclass = 14 }), 17)                 -- tool
@@ -224,33 +230,40 @@ describe("selling V items at a vendor", function()
                 V.VisitText({ sell = {}, unlisted = { 1, 2 }, notLoaded = 1 }, "nothing to sell"))
         end)
 
-        it("a visit that opens it, and one with nothing to sell but a soulbound V: both say so", function()
+        it("a visit that opens it, one with nothing to sell, and one with only a soulbound V: each says so", function()
             assert.is_nil(visit())
             assert.truthy(ns.Report.Build():find("last merchant visit: none this session", 1, true))
             merchant()
             assert.is_true(ns.Vendor.Frame():IsShown())
-            assert.equal("3 stacks to sell, 1 tagged V not listed: opened", visit())
-            assert.is_true(logged("[vendor] merchant visit 1: 3 stacks to sell, 1 tagged V not listed: opened"))
+            assert.equal("3 stacks to sell: opened", visit())
+            assert.is_true(logged("[vendor] merchant visit 1: 3 stacks to sell: opened"))
             MerchantFrame:Hide()
             ns.Fire("MERCHANT_CLOSED")
             ns.Locks.ToggleItem(2589, WowStub.link(2589, "Linen Cloth"), "spec")
             ns.Locks.ToggleItem(4865, WowStub.link(4865, "Ruined Pelt"), "spec")
             merchant()
-            assert.is_false(ns.Vendor.Frame():IsShown(), "the soulbound pants are tagged V, and it lists nothing")
-            assert.equal("0 stacks to sell, 1 tagged V not listed: nothing to sell", visit())
-            assert.truthy(ns.Report.Build():find("last merchant visit: 0 stacks to sell, 1 tagged V not listed: nothing to sell", 1, true))
+            assert.is_false(ns.Vendor.Frame():IsShown())
+            assert.equal("0 stacks to sell: nothing to sell", visit())
+            assert.truthy(ns.Report.Build():find("last merchant visit: 0 stacks to sell: nothing to sell", 1, true))
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            -- Since 2026-12-10 (pick 5C) a soulbound item a vendor buys is listed: it opens for that one too.
+            pants()
+            merchant()
+            assert.is_true(ns.Vendor.Frame():IsShown(), "the soulbound pants are tagged V, and listed")
+            assert.equal("1 stack to sell (1 soulbound): opened", visit())
         end)
 
         it("switched off, left folded, and a merchant window that comes up late or not at all", function()
             ns.Config.SetOpens("vendor", false)
             merchant()
-            assert.equal("3 stacks to sell, 1 tagged V not listed: \"Open at a merchant\" is off (Quick setup)", visit())
+            assert.equal("3 stacks to sell: \"Open at a merchant\" is off (Quick setup)", visit())
             MerchantFrame:Hide()
             ns.Fire("MERCHANT_CLOSED")
             ns.Config.SetOpens("vendor", true)
             MailworthyDB.features.vendorDock = false
             merchant()
-            assert.equal("3 stacks to sell, 1 tagged V not listed: switched off (/mw feature vendorDock on)", visit())
+            assert.equal("3 stacks to sell: switched off (/mw feature vendorDock on)", visit())
             MerchantFrame:Hide()
             ns.Fire("MERCHANT_CLOSED")
             MailworthyDB.features.vendorDock = nil
@@ -262,30 +275,30 @@ describe("selling V items at a vendor", function()
             merchant()
             assert.is_false(ns.Vendor.Frame():IsShown())
             assert.is_true(ns.Widgets.Folded(ns.Vendor.Frame()))
-            assert.equal("3 stacks to sell, 1 tagged V not listed: opened folded, as you left it", visit())
+            assert.equal("3 stacks to sell: opened folded, as you left it", visit())
             ns.Widgets.Unfold(ns.Vendor.Frame(), "spec")
             MerchantFrame:Hide()
             ns.Fire("MERCHANT_CLOSED")
             -- the event before the window
             ns.Fire("MERCHANT_SHOW")
-            assert.equal("3 stacks to sell, 1 tagged V not listed: waiting for the merchant window", visit())
+            assert.equal("3 stacks to sell: waiting for the merchant window", visit())
             MerchantFrame:Show()
             WowStub.runTimers(0)
-            assert.equal("3 stacks to sell, 1 tagged V not listed: opened once the merchant window was up", visit(),
+            assert.equal("3 stacks to sell: opened once the merchant window was up", visit(),
                 "the counts stay (Codex review, 2026-12-10)")
             MerchantFrame:Hide()
             ns.Fire("MERCHANT_CLOSED")
             -- no merchant window at all
             ns.Fire("MERCHANT_SHOW")
             WowStub.runTimers()
-            assert.equal("3 stacks to sell, 1 tagged V not listed: opened without a merchant window (none came up)", visit())
+            assert.equal("3 stacks to sell: opened without a merchant window (none came up)", visit())
             MerchantFrame:Hide()
             ns.Fire("MERCHANT_CLOSED")
             -- switched off while it waited for the window
             ns.Fire("MERCHANT_SHOW")
             ns.Config.SetOpens("vendor", false)
             WowStub.runTimers(0)
-            assert.equal("3 stacks to sell, 1 tagged V not listed: \"Open at a merchant\" was switched off while it waited"
+            assert.equal("3 stacks to sell: \"Open at a merchant\" was switched off while it waited"
                 .. " for the merchant window", visit())
         end)
 
@@ -305,7 +318,7 @@ describe("selling V items at a vendor", function()
             frame.Raise = function() error("raise broke") end
             merchant()
             frame.Raise = raise
-            assert.equal("3 stacks to sell, 1 tagged V not listed: opening it didn't finish: see the log's error line", visit())
+            assert.equal("3 stacks to sell: opening it didn't finish: see the log's error line", visit())
             assert.same({}, soldIDs())
             -- (both were on purpose: after_each reads the log for any other)
             for i = #MailworthyDB.log, 1, -1 do
@@ -321,7 +334,7 @@ describe("selling V items at a vendor", function()
             end
             merchant()
             _G.GetItemInfo = getInfo
-            assert.equal("1 stack to sell, 1 tagged V not listed, 1 not loaded yet: opened", visit())
+            assert.equal("1 stack to sell, 1 not loaded yet: opened", visit())
         end)
 
         it("MERCHANT_CLOSED with the merchant window still up a frame later is said, and reopens nothing", function()
@@ -330,7 +343,7 @@ describe("selling V items at a vendor", function()
             ns.Fire("MERCHANT_CLOSED") -- the window stays: the game hides it from another event
             assert.is_false(ns.Vendor.Frame():IsShown(), "the dock closes with the event, as before")
             WowStub.runTimers(0)
-            assert.equal("3 stacks to sell, 1 tagged V not listed: opened; then MERCHANT_CLOSED came with the merchant window still up",
+            assert.equal("3 stacks to sell: opened; then MERCHANT_CLOSED came with the merchant window still up",
                 visit())
             assert.is_true(logged("MERCHANT_CLOSED, and the merchant window is still up a frame later"))
             assert.is_false(ns.Vendor.AtMerchant(), "no merchant by the event: nothing may be sold")
@@ -342,7 +355,7 @@ describe("selling V items at a vendor", function()
             ns.Fire("MERCHANT_CLOSED")
             ns.Fire("MERCHANT_CLOSED")
             WowStub.runTimers(0)
-            assert.equal("3 stacks to sell, 1 tagged V not listed: opened", visit())
+            assert.equal("3 stacks to sell: opened", visit())
             assert.same({}, soldIDs())
         end)
     end)
@@ -377,7 +390,7 @@ describe("selling V items at a vendor", function()
             assert.is_false(s.quest, "sold a quest item")
             assert.is_false(ns.Locks.IsItemLocked(s.itemID), "sold a locked item")
         end
-        for _, at in ipairs({ { 0, 1 }, { 0, 2 }, { 0, 5 }, { 0, 6 }, { 0, 7 }, { 0, 8 }, { 0, 9 } }) do
+        for _, at in ipairs({ { 0, 1 }, { 0, 2 }, { 0, 6 }, { 0, 7 }, { 0, 8 }, { 0, 9 } }) do
             assert.truthy(WowStub.state.bags[at[1]][at[2]], "bag " .. at[1] .. " slot " .. at[2] .. " is still there")
         end
         assert.truthy(WowStub.printed[#WowStub.printed]:find("Sold 3 stacks for 3s 63c", 1, true))
@@ -468,46 +481,102 @@ describe("selling V items at a vendor", function()
 
     -- Operator, 2026-12-06: "Why are items showing as V (vendor) in his bags but not showing in the vendor
     -- window's list?" (the window said "Nothing in your bags is tagged V." beside two V tags).
-    it("an item tagged V that isn't listed is named, with why: a soulbound one is sold once vendor-pinned", function()
-        merchant()
-        local unlisted = ns.Vendor.Listed().unlisted
-        assert.equal(1, #unlisted)
-        assert.equal(6125, unlisted[1].item.itemID)
-        assert.equal("soulbound", unlisted[1].why)
-        local text = ns.Vendor.Text()
-        assert.truthy(text:find("Tagged V, not listed: Brawler's Pants (soulbound).", 1, true), text)
-        assert.truthy(text:find("sold here only once you vendor-pin it: Ctrl+Alt+click", 1, true), text)
-        _G.MailworthyVendorSell:Click()
-        WowStub.runTimers()
-        for _, id in ipairs(soldIDs()) do assert.are_not.equal(6125, id, "Vendor all never sells it") end
-        -- nothing left to sell: the window no longer says nothing is tagged V
-        text = ns.Vendor.Text()
-        assert.truthy(text:find("Nothing listed to sell.", 1, true), text)
-        assert.is_nil(text:find("Nothing in your bags is tagged V.", 1, true), text)
-        -- /mw report names it too
-        local report = table.concat(ns.Vendor.ReportLines(), "\n")
-        assert.truthy(report:find("not listed: Brawler's Pants x1: soulbound (kind soulbound, bound true", 1, true), report)
-        -- vendor-pinned, it is listed like any V item, and the line is gone
-        ns.Pins.Set(6125, WowStub.link(6125, "Brawler's Pants"), ns.Pins.VENDOR, "spec")
-        ns.Vendor.Refresh()
-        assert.equal(6125, ns.Vendor.Listed().sell[1].itemID)
-        assert.equal(0, #ns.Vendor.Listed().unlisted)
-        assert.is_nil(ns.Vendor.Text():find("not listed", 1, true))
-    end)
+    -- Rule changed on purpose (operator, 2026-12-10, pick 5C on media/route-override-prototype.html: "why does a
+    -- soulbound V item not appear? if its marked as V it should appear no?"; "5C: listed apart"; "but i want
+    -- them to still function off the same button"). Before: tagged V, named under the list as not listed, and
+    -- sold only once vendor-pinned.
+    describe("a soulbound item a vendor buys", function()
+        before_each(pants)
 
-    -- Codex review, 2026-12-06: the advice said to press twice; a soulbound item with a bank pin is one
-    -- press from the vendor pin, and a second took the pin off again.
-    it("a soulbound item with a bank pin: one press makes it a vendor pin, and it is listed", function()
-        ns.Pins.Set(6125, WowStub.link(6125, "Brawler's Pants"), ns.Pins.BANK, "spec")
-        merchant()
-        assert.equal(6125, ns.Vendor.Listed().unlisted[1].item.itemID, "a bank pin doesn't list it")
-        assert.is_nil(ns.Vendor.Text():find("twice", 1, true), "no count of presses: it depends on the pin it has")
-        assert.truthy(ns.Vendor.Text():find("changes its pin (bank alt, then vendor, then none)", 1, true), ns.Vendor.Text())
-        WowStub.setBag(0, 5, WowStub.state.bags[0][5])
-        ns.Pins.Toggle(0, 5, "spec") -- the one press the line describes
-        ns.Vendor.Refresh()
-        assert.equal(ns.Pins.VENDOR, ns.Pins.Kind(6125))
-        assert.equal(0, #ns.Vendor.Listed().unlisted)
+        it("is listed under its own heading, counted by the button and the total", function()
+            merchant()
+            local listed = ns.Vendor.Listed()
+            assert.equal(1, #listed.soulbound)
+            assert.equal(6125, listed.soulbound[1].itemID)
+            assert.equal(0, #listed.unlisted, "no longer named as not listed")
+            for _, it in ipairs(listed.sell) do assert.are_not.equal(6125, it.itemID, "apart: not under To sell") end
+            local text = ns.Vendor.Text()
+            assert.truthy(text:find("Soulbound  |cffaaaaaaonly a vendor buys it; 1 stack|r", 1, true), text)
+            assert.is_nil(text:find("not listed", 1, true), text)
+            assert.truthy(text:find("The vendor pays 6s 63c for 4 stacks.", 1, true), text)
+            assert.equal("Mailworthy: sell V (4)", _G.MailworthyVendorButton:GetText())
+            assert.equal("Vendor all (4) for 6s 63c", _G.MailworthyVendorSell:GetText())
+            assert.is_true(ns.Vendor.RowFor(6125):IsShown())
+            assert.truthy(ns.Widgets.TipText(ns.Vendor.RowFor(6125)):find("soulbound: it can't be mailed, only a vendor buys it", 1, true))
+            local report = table.concat(ns.Vendor.ReportLines(), "\n")
+            assert.truthy(report:find("tagged V: 2 listed to sell, 1 soulbound listed apart, 0 not listed", 1, true), report)
+            assert.same({}, soldIDs(), "listing sells nothing")
+        end)
+
+        it("Vendor all asks first, then sells it with the rest; within the Buyback tab too", function()
+            merchant()
+            _G.MailworthyVendorSell:Click()
+            assert.equal("Sell 4 (1 soulbound)?", _G.MailworthyVendorSell:GetText(), "one press asks")
+            WowStub.runTimers(0)
+            assert.same({}, soldIDs(), "nothing sold on the first press")
+            _G.MailworthyVendorSell:Click()
+            WowStub.runTimers()
+            assert.same({ 2589, 2589, 4865, 6125 }, soldIDs(), "the second press sells every listed stack")
+            assert.truthy(WowStub.printed[#WowStub.printed]:find("Sold 4 stacks for 6s 63c", 1, true))
+        end)
+
+        it("past the Buyback tab the question says both", function()
+            assert.equal("Sell 14 (1 soulbound)? Buyback keeps the last 12", ns.Vendor.ConfirmText(14, 1, 2))
+            assert.equal("Sell 4 (1 soulbound)?", ns.Vendor.ConfirmText(4, 1, 0))
+            assert.equal("Sell 13? Buyback keeps the last 12", ns.Vendor.ConfirmText(13, 0, 1))
+            assert.equal("Sell 13? Buyback keeps the last 12", ns.Vendor.ConfirmText(13))
+        end)
+
+        it("its row's Sell sells just that one, with no question; a press on its row keeps it, out of Vendor all", function()
+            merchant()
+            ns.Vendor.RowFor(6125, "sell"):Click()
+            WowStub.runTimers()
+            assert.same({ 6125 }, soldIDs())
+            WowStub.state.sold = {}
+            pants()
+            ns.Fire("BAG_UPDATE_DELAYED")
+            ns.Vendor.RowFor(6125):Click()
+            assert.is_true(ns.Locks.IsItemLocked(6125), "kept: a Mailworthy lock")
+            assert.equal(0, #ns.Vendor.Listed().soulbound)
+            assert.equal(6125, ns.Vendor.Listed().kept[1].itemID)
+            _G.MailworthyVendorSell:Click()
+            WowStub.runTimers()
+            assert.same({ 2589, 2589, 4865 }, soldIDs(), "no soulbound item in the run: one press, and the pants stay")
+            ns.Vendor.RowFor(6125):Click()
+            assert.is_false(ns.Locks.IsItemLocked(6125))
+            assert.equal(1, #ns.Vendor.Listed().soulbound, "put back: listed again")
+        end)
+
+        it("never one a quest needs or with no vendor price; a bank pin changes nothing; a vendor pin: under To sell", function()
+            put(0, 10, WowStub.item(6948, "Hearthstone", { bound = true, sell = 0, class = 15 }))
+            put(0, 11, WowStub.item(5022, "Bundle of Letters", { bound = true, quest = true, sell = 40, class = 12 }))
+            ns.Pins.Set(6125, WowStub.link(6125, "Brawler's Pants"), ns.Pins.BANK, "spec")
+            merchant()
+            local listed = ns.Vendor.Listed()
+            assert.equal(1, #listed.soulbound, "only the pants")
+            assert.equal(6125, listed.soulbound[1].itemID)
+            ns.Pins.Set(6125, WowStub.link(6125, "Brawler's Pants"), ns.Pins.VENDOR, "spec")
+            ns.Vendor.Refresh()
+            listed = ns.Vendor.Listed()
+            assert.equal(0, #listed.soulbound)
+            local found = false
+            for _, it in ipairs(listed.sell) do found = found or it.itemID == 6125 end
+            assert.is_true(found, "vendor-pinned: under To sell, as before")
+            _G.MailworthyVendorSell:Click()
+            WowStub.runTimers()
+            assert.same({ 2589, 2589, 4865, 6125 }, soldIDs(), "a vendor pin is the player's own word: no question")
+        end)
+
+        it("nothing else to sell: the window lists it and doesn't say nothing is listed", function()
+            ns.Locks.ToggleItem(2589, WowStub.link(2589, "Linen Cloth"), "spec")
+            ns.Locks.ToggleItem(4865, WowStub.link(4865, "Ruined Pelt"), "spec")
+            merchant()
+            assert.is_true(ns.Vendor.Frame():IsShown(), "it opens for a soulbound V alone")
+            local text = ns.Vendor.Text()
+            assert.is_nil(text:find("Nothing listed to sell.", 1, true), text)
+            assert.is_nil(text:find("Nothing in your bags is tagged V.", 1, true), text)
+            assert.equal("Vendor all (1) for 3s", _G.MailworthyVendorSell:GetText())
+        end)
     end)
 
     -- Codex review, 2026-12-06: a row press locked an item while the mailer was sending it.
@@ -533,12 +602,11 @@ describe("selling V items at a vendor", function()
 
     it("the unlisted line (pure): up to three names, then how many more; what was mailed here has its own line", function()
         local function u(name, why) return { item = { link = WowStub.link(1, name) }, why = why } end
-        assert.is_nil(ns.Vendor.UnlistedText({}, "pin"))
-        assert.is_nil(ns.Vendor.UnlistedText({ u("Cloth", "owed") }, "pin"))
-        assert.equal("Tagged V, not listed: A (soulbound), B (soulbound), C (soulbound), +1 more. A soulbound item is"
-            .. " sold here only once you vendor-pin it: PIN on it changes its pin (bank alt, then vendor, then none).",
-            ns.Vendor.UnlistedText({ u("A", "soulbound"), u("B", "soulbound"), u("C", "soulbound"), u("D", "soulbound") }, "PIN"))
-        assert.equal("Tagged V, not listed: A (not known).", ns.Vendor.UnlistedText({ u("A", "other") }, "PIN"))
+        assert.is_nil(ns.Vendor.UnlistedText({}))
+        assert.is_nil(ns.Vendor.UnlistedText({ u("Cloth", "owed") }))
+        assert.equal("Tagged V, not listed: A (no vendor buys it), B (not known), C (not known), +1 more.",
+            ns.Vendor.UnlistedText({ u("A", "noPrice"), u("B", "other"), u("C", "other"), u("D", "other") }))
+        assert.equal("Tagged V, not listed: A (not known).", ns.Vendor.UnlistedText({ u("A", "other") }))
     end)
 
     it("Vendor all's second press sells what its question named; a list that changed takes the question back (Codex review)", function()

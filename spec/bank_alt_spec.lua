@@ -573,9 +573,11 @@ describe("vendor tags on a main after sending", function()
         send()
         assert.equal("V", tagOf(combined.Items[5]))
         assert.is_nil(tagOf(combined.Items[4]))
-        local listed = false
-        for _, s in ipairs(ns.Vendor.Stacks()) do listed = listed or s.itemID == 6125 end
-        assert.is_false(listed, "the vendor window still sells soulbound only when vendor-pinned")
+        -- Since 2026-12-10 (operator, pick 5C: "if its marked as V it should appear") the vendor window lists
+        -- it, under its own heading; before, only once vendor-pinned.
+        local apart = ns.Vendor.Items().soulbound
+        assert.equal(1, #apart)
+        assert.equal(6125, apart[1].itemID)
     end)
 
     it("the tags after a send survive a /reload", function()

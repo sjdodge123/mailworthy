@@ -954,8 +954,10 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   bags but not showing in the vendor window's list?": a soulbound item a vendor buys is tagged V but listed
   only when vendor-pinned, and the window said "Nothing in your bags is tagged V." beside it. Now what is
   tagged V and not listed is named under the list with why (`Vendor.Items().unlisted`, `UnlistedText`), and
-  `/mw report` has a line for each. Not picked yet (asked, no answer): whether soulbound V items should be
-  listed (apart, one at a time; like any V item; as is; or lose the tag), and one name for the lock
+  `/mw report` has a line for each. Picked 2026-12-10 (5C on `media/route-override-prototype.html`: "listed
+  apart", "but i want them to still function off the same button"): soulbound V items are listed under their
+  own heading, Soulbound, and Vendor all sells them with the rest, asking first when its run has one. Not
+  picked yet: one name for the lock
   ("Locked" in the mail window, "Kept" in the docks): both left as they were. Codex review (three
   findings, all fixed): a vendor row press changes no lock while a send runs (the bank dock's row already
   had the guard); the two headings stay short (what Sell / Bank does is on the button and in the row's

@@ -92,7 +92,9 @@ describe("D-pad reach in every view", function()
             { 2835, "Rough Stone" }, { 4306, "Silk Cloth" }, { 2318, "Light Leather" } }) do
             WowStub.setBag(0, slot, WowStub.item(it[1], it[2], { count = 10, sell = 5 }))
         end
-        WowStub.setBag(0, 7, WowStub.item(6948, "Hearthstone", { bound = true }))
+        -- (no vendor buys a Hearthstone: with the stub's default price it would be a soulbound V item,
+        -- which the vendor dock lists since 2026-12-10)
+        WowStub.setBag(0, 7, WowStub.item(6948, "Hearthstone", { bound = true, sell = 0 }))
     end)
 
     after_each(function()
@@ -531,6 +533,12 @@ describe("D-pad reach in every view", function()
         ns.Vendor.RowFor(4866):Click()
         assert.equal(1, #ns.Vendor.Listed().kept)
         assertNavigable("vendor dock, a kept row", 2)
+        -- A soulbound item a vendor buys, under its own heading (2026-12-10): a row and its Sell button.
+        WowStub.setBag(0, 8, WowStub.item(6125, "Brawler's Pants", { bound = true, quality = 2, sell = 300, class = 4 }))
+        ns.Vendor.Refresh()
+        assert.truthy(ns.Vendor.RowFor(6125, "sell"), "the soulbound row has its Sell button")
+        assertNavigable("vendor dock, a soulbound row", 2)
+        WowStub.setBag(0, 8, nil)
         WowStub.state.numSlots[1] = 16
         for i = 4, 16 do
             WowStub.setBag(1, i - 3, WowStub.item(4865 + i, "Junk " .. i, { quality = 0, sell = 12, class = 15 }))
