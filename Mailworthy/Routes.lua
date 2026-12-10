@@ -38,6 +38,14 @@
 -- character but the lock (3A); never a guild rule or a suggestion (4A). The one binding for both kinds
 -- that 0.51 and 0.52 saved (`potions = true`) becomes the two at login (Routes.MigratePotions).
 --
+-- A food binding (Food.lua; operator, 2026-12-09, pick 5A on media/food-routing-prototype.html), one per
+-- kind of eater: { to, food = "tank" / "strength" / "agility" / "caster" / "healer" / "fishing" /
+-- "herbalism", toClass }. It takes the buffed foods that kind of eater is best served by (Food.TierFor: a
+-- Tank food binding the Stamina and Armor foods), like a profession's materials: whatever their price,
+-- under the cap. The mail goes to the player named: they eat it. This account's own characters come
+-- first (Bags' `decide`: a food one of them is best for never reaches a binding); never a guild rule or a
+-- suggestion (pick 6A).
+--
 -- Who can be bound: the party / raid (unit tokens), the guild (C_Club member
 -- info, which carries each member's two professions and presence, as Blizzard's
 -- Communities roster reads it on Forever; GetGuildRosterInfo as the fallback),
@@ -66,6 +74,9 @@ Routes.TEMP = { visit = "this visit", group = "while grouped" }
 Routes.ROUTE = "friend"     -- the verdict route of a diverted item
 -- What Routes.Add takes for a potions binding, by kind, and its key's first part.
 Routes.POTIONS = { healing = "potions:healing", mana = "potions:mana" }
+-- What Routes.Add takes for a food binding, by kind of eater (Food.GROUPS), and its key's first part.
+Routes.FOOD = {}
+for _, group in ipairs(ns.Food.GROUPS) do Routes.FOOD[group] = "food:" .. group end
 
 -- Verdicts a binding never overrides (AGENTS safety: never a locked item, and nothing the game
 -- wouldn't let us attach): the kinds flagged `hard` in Valuation.KINDS (Valuation.HardKeep).
@@ -179,8 +190,11 @@ end
 function Routes.What(route)
     if route.payback then return "Made for them" end -- a payback pick (Paybacks.lua)
     if route.handDown then return "A bigger bag for them" end -- a spare bag to an alt (HandDown.lua)
+    if route.foodTo then return ns.Food.NAMES[route.kind] or "Food" end -- a food to an own character (Food.lua)
     local potions = Routes.PotionsKind(route)
     if potions then return ns.Potions.NAMES[potions] end
+    local food = Routes.FoodGroup(route)
+    if food then return ns.Food.GROUP_NAMES[food] end
     if route.class then return (ns.Classes.Name(route.class) or tostring(route.class)) .. " items" end
     return (Routes.ProfessionName(route.profession) or "?") .. " materials"
 end
@@ -194,7 +208,31 @@ end
 function Routes.KeyOf(r)
     local potions = Routes.PotionsKind(r)
     if potions then return Routes.Key(Routes.POTIONS[potions], r.to) end
+    local food = Routes.FoodGroup(r)
+    if food then return Routes.Key(Routes.FOOD[food], r.to) end -- "food:tank|bob"
     return Routes.Key(r.class and ("class:" .. tostring(r.class)) or r.profession, r.to)
+end
+
+--- Pure: the kind of eater a record is a food binding for ("tank", "fishing", ...: Food.GROUPS), or nil:
+--- `food` exactly one of them, and neither a profession, a class nor potions (as Routes.PotionsKind: a
+--- record with a profession and a stray `food` is its profession's binding).
+function Routes.FoodGroup(route)
+    if type(route) ~= "table" or route.profession ~= nil or route.class ~= nil or route.potions ~= nil then return nil end
+    local group = route.food
+    return type(group) == "string" and Routes.FOOD[group] ~= nil and group or nil
+end
+
+--- Pure: is this record a food binding?
+function Routes.IsFood(route)
+    return Routes.FoodGroup(route) ~= nil
+end
+
+--- Pure: the kind of eater that `what`, as Routes.Add takes it, names, or nil.
+function Routes.FoodWhat(what)
+    for group, name in pairs(Routes.FOOD) do
+        if what == name then return group end
+    end
+    return nil
 end
 
 --- Pure: the kind of potions a record is a binding for, "healing" or "mana", or nil: `potions` exactly
@@ -251,6 +289,12 @@ function Routes.Matches(route, item, tiers, priceOf)
     -- whose class, as known when bound, has mana.
     local potions = Routes.PotionsKind(route)
     if potions then return ns.Potions.Takes(item.itemID, potions, route.toClass) end
+    -- A food binding: the buffed foods its kind of eater is best served by (item.food, Bags from Food.lua;
+    -- operator, 2026-12-09, pick 5A).
+    local food = Routes.FoodGroup(route)
+    if food then
+        return type(item.food) == "table" and ns.Food.TierFor(item.food.kind, food) ~= nil
+    end
     if route.class then -- a class binding: what only that class may use, and this character can't
         return Routes.SkillItem(route, item) ~= nil
             or ns.Classes.ForOther(item.classes, route.class, item.myClass) == true
@@ -284,6 +328,7 @@ end
 function Routes.Crafter(route, peer)
     if route.class then return route.to, false end -- the player named: they're the class
     if Routes.IsPotions(route) then return route.to, false end -- the player named: they drink them
+    if Routes.IsFood(route) or route.foodTo then return route.to, false end -- the player named: they eat it (Food.lua)
     if route.payback then return route.to, false end -- a payback (Paybacks.lua): the character who mailed us
     if route.handDown then return route.to, false end -- a spare bag (HandDown.lua): the alt that could use it
     if not peer or has(peer.professions, route.profession) then return route.to, false end
@@ -360,7 +405,7 @@ end
 --- grows, so the highest is the latest. `cache` (optional, a table): keeps the guild roster between
 --- calls (Routes.Active passes one per scan).
 function Routes.Skill(route, cache)
-    if route.class or Routes.IsPotions(route) then return nil end
+    if route.class or Routes.IsPotions(route) or Routes.IsFood(route) then return nil end
     local to = Routes.Recipient(route)
     local profession = tonumber(route.profession)
     local best
@@ -411,6 +456,10 @@ function Routes.Divert(item, verdict, price, settings, routes)
     -- A spare bag this character could put on (Valuation's `spareBag` keep, HandDown.lua; operator,
     -- 2026-12-06, pick "It stays": before any binding). The row's button still sends it.
     if verdict and verdict.spareBag then return nil end
+    -- A buffed food this character is the best of its account for (Valuation's `food` keep, Food.lua;
+    -- operator, 2026-12-09: this character, its account's characters, then the bindings). The row's button
+    -- still sends it.
+    if verdict and verdict.food then return nil end
     local unit, capUnit = Routes.Units(item, price, settings)
     -- A recipe this character already knows (item.known, Recipes.lua; operator, 2026-11-14: "already
     -- known crafting recipes should continue down regular routing rules"): a binding naming this
@@ -452,6 +501,24 @@ function Routes.Takers(item, verdict, price, unit, routes, tiers, priceOf, notMe
         if matches and notMe and Routes.IsMe((Routes.Recipient(r))) then matches = false end
         if past then outgrown = outgrown or r end
         if matches then list[#list + 1] = r end
+    end
+    -- Food bindings: only the ones the food fits best (Food.TierFor: Intellect food to a Caster food
+    -- binding before a Healer food one), whoever made them.
+    local kind = type(item.food) == "table" and item.food.kind or nil
+    if kind then
+        local best
+        for _, r in ipairs(list) do
+            local tier = ns.Food.TierFor(kind, Routes.FoodGroup(r))
+            if tier and (not best or tier < best) then best = tier end
+        end
+        if best then
+            local kept = {}
+            for _, r in ipairs(list) do
+                local tier = ns.Food.TierFor(kind, Routes.FoodGroup(r))
+                if not tier or tier == best then kept[#kept + 1] = r end
+            end
+            list = kept
+        end
     end
     return list, outgrown
 end
@@ -714,7 +781,7 @@ end
 local function withKeys(list, scope)
     local out = {}
     for _, r in ipairs(list) do
-        if type(r) == "table" and r.to and (r.profession or r.class or Routes.IsPotions(r)) then
+        if type(r) == "table" and r.to and (r.profession or r.class or Routes.IsPotions(r) or Routes.IsFood(r)) then
             local copy = {}
             for k, v in pairs(r) do copy[k] = v end
             copy.scope, copy.key = scope, Routes.KeyOf(r)
@@ -806,7 +873,8 @@ function Routes.Get(key)
 end
 
 --- Add a binding. `what`: a crafting profession's skill line ID, a class token ("MAGE") for
---- a class binding, or Routes.POTIONS.healing / Routes.POTIONS.mana for a potions binding. opts: scope
+--- a class binding, Routes.POTIONS.healing / Routes.POTIONS.mana for a potions binding, or Routes.FOOD[group]
+--- for a food binding (Food.GROUPS). opts: scope
 --- ("account" default / "character"), cap (copper; false = none), gear (an Enchanting binding's Gear
 --- switch: nil = on, Routes.NewGear; false = every piece), class (a potions binding: the bound player's
 --- class when it is known, saved as `toClass`: no Mana potions binding for a warrior or a rogue).
@@ -821,8 +889,12 @@ function Routes.Add(name, what, opts)
     -- characters" the others mail them here. Not for a class: this character's class items are its own.
     local toSelf = Routes.IsMe(name)
     local profession, class, potions = tonumber(what), nil, Routes.PotionsWhat(what)
+    local food = Routes.FoodWhat(what)
     local toClass
-    if potions then
+    if food then
+        profession = nil -- (a binding to yourself: your other characters mail that kind of food here)
+        toClass = toSelf and ns.Classes.Mine() or (opts.class and ns.Classes.Token(opts.class)) or nil
+    elseif potions then
         profession = nil -- (a binding to yourself: your other characters mail their potions here)
         toClass = toSelf and ns.Classes.Mine() or (opts.class and ns.Classes.Token(opts.class)) or nil
         -- No Mana potions binding for a warrior or a rogue (operator, 2026-12-04: "No Mana row for them").
@@ -839,6 +911,7 @@ function Routes.Add(name, what, opts)
     local route = { to = name, profession = profession, class = class,
         cap = opts.cap == nil and Routes.DEFAULT_CAP or (opts.cap or nil), at = Util.Now() }
     if potions then route.potions, route.toClass = potions, toClass end
+    if food then route.food, route.toClass = food, toClass end
     if opts.gear ~= false then route.gear = Routes.NewGear(profession) end
     local key = Routes.KeyOf(route)
     if find(key) then return nil, "already bound" end

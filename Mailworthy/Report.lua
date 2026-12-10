@@ -137,6 +137,9 @@ function Report.Build()
     -- Hand down bags (HandDown.lua): what this client answers about the bags, and each alt's as recorded.
     local okHand, hand = pcall(ns.HandDown.ReportLines)
     for _, l in ipairs(okHand and hand or { "hand down bags: error: " .. tostring(hand) }) do lines[#lines + 1] = l end
+    -- Send food to who eats it (Food.lua): the talents call, who counts as what, each food in the bags.
+    local okFood, food = pcall(ns.Food.ReportLines)
+    for _, l in ipairs(okFood and food or { "food routing: error: " .. tostring(food) }) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Ammo.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.TierCheck.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Ledger.ReportLines()) do lines[#lines + 1] = l end

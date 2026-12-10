@@ -68,6 +68,10 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
         where = where .. " Hand down bags: " .. ns.HandDown.ToText({ to = r.to, beats = r.handDown.beats,
             where = r.handDown.where }) .. "."
     end
+    -- A food going to the character of this account it is best for (Food.lua): why that one.
+    if r.food and r.to then
+        where = where .. " " .. tostring(r.reason) .. "."
+    end
     -- A long shot (Valuation.LongShot): both prices, and what it costs if it doesn't sell.
     if r.longShot and not r.to then
         local shot = r.longShot
@@ -209,6 +213,9 @@ function UI.PickLines(item, pad, busy)
         elseif r.handDown then -- HandDown.lua: a spare bag an alt could use
             line(r.key, string.format("%s: to %s, your alt (%s)", ns.Routes.PickLabel(r.key, choices), S.firstName(r.to),
                 ns.HandDown.ToText(r)))
+        elseif r.foodTo then -- Food.lua: the character of this account the food is best for
+            line(r.key, string.format("%s: to %s, your character (%s)", ns.Routes.PickLabel(r.key, choices),
+                S.firstName(r.to), ns.Food.ToText(r)))
         else
             line(r.key, string.format("%s: to %s (%s)", ns.Routes.PickLabel(r.key, choices), S.firstName(ns.Routes.Recipient(r)),
                 ns.Routes.Describe(r)))
