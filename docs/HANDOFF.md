@@ -908,8 +908,8 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   potions bindings: one player per kind of eater and per kind of potion (1A); the guild's tank before the
   account's non-tanks for Stamina and Armor food (2A); only what suits the member's level in the roster:
   old enough, less than 20 levels past it, Fishing and Herbalism food old enough only (3A; **the sheet
-  gave this for food: applying the same 20 levels to potions is the builder's reading**, flagged to the
-  operator); under the rule's cap (4A); under "Guild rules: on", with the chat line (5A); counted for the
+  gave this for food; for potions the operator picked the same 20 levels the same day: "Yes, keep 20
+  levels"**); under the rule's cap (4A); under "Guild rules: on", with the chat line (5A); counted for the
   guild (6A); "Tank food to Tessa", the row "Stamina food: the guild's Tank food rule", the window "Guild
   rules" (7A). They replace "never a guild template rule" for potions (that sheet's 4A) and for food (the
   food sheet's 6A). `Guild.lua` holds them apart from the profession rules (`guildExtras`, own revision,

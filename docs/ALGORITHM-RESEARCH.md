@@ -910,7 +910,9 @@ on a member with no tank and no fisher of their own:
 - **7A Words**: "Tank food to Tessa"; the row "Stamina food: the guild's Tank food rule"; the window "Guild
   rules".
 
-Applied to potions by the builder, not on the sheet (the sheet's numbers were food's): the 20 levels of 3A.
+For potions too: the 20 levels of 3A. The sheet's numbers were food's, so it was asked after the build
+("Should guild potion rules use the same 20-level rule as food?") with the numbers below; the operator,
+2026-12-10: "Yes, keep 20 levels".
 With Classic's potion levels (healing 1, 3, 12, 21, 35, 45; mana 5, 14, 22, 31, 41, 49) a level 60 member
 gets Major Healing (45), Superior Mana (41) and Major Mana (49) by the rule, not Superior Healing (35); a
 level 30 member gets Healing (12) and Greater Healing (21), Lesser Mana (14) and Mana (22). The other

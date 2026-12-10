@@ -334,7 +334,9 @@ end
 
 -- A guild food or potion rule takes a food or a potion only while its member is less than this many
 -- levels past it (operator, 2026-12-10, media/guild-food-prototype.html pick 3A: "within two steps of
--- their level": food comes in steps of ten levels). Judgement, not measured; docs/ALGORITHM-RESEARCH.md 15.
+-- their level": food comes in steps of ten levels). For potions too (operator, the same day, asked "Should
+-- guild potion rules use the same 20-level rule as food?": "Yes, keep 20 levels"). Judgement, not measured;
+-- docs/ALGORITHM-RESEARCH.md 15.
 Routes.GUILD_SPAN = 20
 
 --- Pure: may a guild food or potion rule (`route`: scope "guild", with `member`, `level` and `toClass`
