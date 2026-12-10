@@ -546,6 +546,8 @@ end
 -- (the long shot's own depth formula, Valuation.LongShot part 4, without its chance: a commodity sells at
 -- the market's price). 20 Light Leather, usual 22c, last scan 1s: 5 listed, 30c; 40 listed, 60c; 400
 -- listed, 93c. Without a count of units listed (TradeSkillMaster alone gives none) nothing changes.
+-- It starts from TradeSkillMaster's market value when that is the usual price, and can count above it
+-- (operator, the same day, asked whether it may: "Yes, allow it").
 -- Auctionator's count is the highest it saw that day, so a buyout since can overstate it: said in the
 -- README. The numbers are judgement (docs/ALGORITHM-RESEARCH.md 17).
 

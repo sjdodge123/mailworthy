@@ -254,7 +254,7 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   (`Valuation.DepthPrice`, in `Valuation.UnitPrice`: the verdict, a binding's cap and the spike on a kept
   material read that one price), so a deep market's new price counts on its first day and a few units left
   after a buyout count for little; above TradeSkillMaster's market value too, which is the usual price it
-  starts from. With no count of units listed nothing changes; never in a glut. With TradeSkillMaster installed, beside Auctionator
+  starts from (operator, the same day: "Yes, allow it"). With no count of units listed nothing changes; never in a glut. With TradeSkillMaster installed, beside Auctionator
   or alone, its other numbers go into every auction verdict (`Prices.TSMSignals`, `Valuation.TSM`; operator,
   2026-11-30: "can we build out the tsm data integrations so that our recommendations are more accurate?", pick
   "Every AH verdict"): its market value caps the price like the median does (only while its realm data is within

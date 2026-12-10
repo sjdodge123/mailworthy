@@ -1050,7 +1050,8 @@ long shot no longer runs for an item priced this way (it would be the same price
   against `price.day`: Auctionator's newest history row can be older than the scan its price is from).
 - It can count a trade good above TradeSkillMaster's market value, which until now capped every price:
   that value is a 14-day weighted average and would hold a real first-day move down like the median does.
-  Not discussed with the operator: said in the PR.
+  Put to the operator as its own question ("Should a trade good's depth price be allowed above
+  TradeSkillMaster's market value?"), 2026-12-10: "Yes, allow it".
 
 What it rests on: the formula is section 7.5's (judgement, from sell-through against price). Auctionator's
 `available` for a day is the **highest** count it saw that day (7.6), so after a buyout later the same day
