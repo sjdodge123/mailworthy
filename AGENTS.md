@@ -375,8 +375,12 @@ release break some functionality. I want to setup some institutional guard rails
   it is an error, not the line's wording (`spec/guard_rails_spec.lua` fails a `Log.Add` that does).
   `spec/support/load_addon.lua` raises on each in the spec it happens in, and `spec/support/helper.lua`
   fails the spec when it ends for one a `pcall` swallowed. A spec that breaks something on purpose sets
-  `WowStub.expectErrors = true` first. Never set it to get a spec to pass; never catch an error without
-  `Log.Caught`. What it can't see: an error caught and not logged at all. In game the first caught error
+  `WowStub.expectErrors = true` first. Never set it to get a spec to pass; never catch an error of
+  Mailworthy's own without `Log.Caught` (a `pcall` around our own code that drops the error is a bug: the
+  guard can't see what was never logged, and only a reviewer finds it). What the game or another addon
+  refuses (a hook that won't install, a frame that won't anchor, an addon message's result code) is no
+  error of ours and stays a plain `Log.Add` line; the source check in `guard_rails_spec` knows only the
+  usual wording ("... error: %s"), so which call a new line uses is the author's call. In game the first caught error
   of a session prints one chat line (`Log.ERROR_NOTE`; operator, 2026-12-10, pick 6A on
   `media/route-override-prototype.html`), so a player can tell a broken window from one with nothing to show.
 - **A window that opens by itself says why it did or didn't.** One log line per opening event with what it
@@ -386,8 +390,9 @@ release break some functionality. I want to setup some institutional guard rails
   window that opens by itself gets its line with it.
 - **One way to build each thing is checked, not remembered.** `spec/guard_rails_spec.lua` lists the buttons
   not built by `Widgets` and why; the list only gets shorter. A new exception is added there on purpose,
-  and the PR description says so. It reads `CreateFrame` calls: the frame type is always written out as a
-  string (a variable fails it), and no frame comes from XML. It checks buttons only; the other helpers
+  and the PR description says so. It reads `CreateFrame` where it is called or handed to `pcall`: the frame
+  type is always written out as a string (a variable fails it), and no frame comes from XML. It reads
+  text, not Lua (a `CreateFrame` reached another way passes). It checks buttons only; the other helpers
   (`Shell`, `SetToggled`, `ConfirmButton`, `Tip`) are still a reviewer's job.
 - **A behaviour only the specs have exercised is not known to work in game.** It goes under "Beta unknowns"
   in README.md with what to check ("Windows and labels" says the same of layouts), and the PR description

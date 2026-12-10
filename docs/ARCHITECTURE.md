@@ -650,7 +650,9 @@ against them.
 - **Guard rails** (AGENTS.md "Stability"): `spec/support/load_addon.lua` makes every error the addon catches
   (`Log.Caught`) fail the spec it happens in, unless the spec set `WowStub.expectErrors = true` first;
   `spec/support/helper.lua` (busted's `helper`, `.busted`) fails a spec at its end for one a `pcall`
-  swallowed (`WowStub.caught`). `guard_rails_spec` tests that, fails a caught error logged with `Log.Add`,
+  swallowed (`WowStub.caught`; also at the next spec's start and a file's end, for one caught in an
+  `after_each`). An error caught and never logged is outside it. `guard_rails_spec` tests that, fails the
+  usual wording of a caught error ("... error: %s") logged with `Log.Add`,
   and holds the list of the buttons not built by `Widgets` (rows, the buttons under Blizzard's windows, the
   minimap's, PadKey's hidden ones), which only gets shorter.
 - **Folding windows**: `fold_spec` (every window, the remembered folds at the merchant, the bank and the mailbox, the

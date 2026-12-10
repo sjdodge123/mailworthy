@@ -862,6 +862,8 @@ ns.On("MERCHANT_SHOW", function()
         end
         if wanted and not frame:IsShown() and (last or Vendor.Host()) then
             local host = Vendor.Host() ~= nil
+            -- (as at the event: what stops the opening from here on is said; Codex review, 2026-12-10)
+            lastVisit = Vendor.VisitText(visitItems or {}, "opening it didn't finish: see the log's error line")
             local how = show("the merchant opening", true)
             note(string.format("%s %s", how == "folded" and "opened folded, as you left it" or "opened",
                 host and "once the merchant window was up" or "without a merchant window (none came up)"))

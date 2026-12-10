@@ -55,6 +55,32 @@ describe("guard rails", function()
             WowStub.caught = {} -- (left there, helper.lua fails this spec: checked by hand when it was written)
         end)
 
+        -- Codex review, 2026-12-10 (second pass): these caught an error of Mailworthy's own and said nothing.
+        it("the needs note, the mail hooks and a fold bar's title no longer drop an error unsaid", function()
+            local ns = loadAddon()
+            ns.Fire("PLAYER_LOGIN")
+            WowStub.expectErrors = true
+            local function caughtBy(fn)
+                local before = ns.Log.CaughtCount()
+                fn()
+                return ns.Log.CaughtCount() - before
+            end
+            local needs = ns.Paybacks.MyNeeds
+            ns.Paybacks.MyNeeds = function() error("needs broke") end
+            assert.equal(1, caughtBy(function()
+                ns.Paybacks.AfterSend({ other = "Bob Surname", items = { { itemID = 2589 } }, at = 1, counted = true,
+                    dir = "sent" })
+            end))
+            ns.Paybacks.MyNeeds = needs
+            local crafters = ns.Routes.AltCrafters
+            ns.Routes.AltCrafters = function() error("crafters broke") end
+            assert.equal(1, caughtBy(function() assert.same({}, ns.SetupUI.Suggestions()) end))
+            ns.Routes.AltCrafters = crafters
+            local frame = ns.Vendor.Frame()
+            ns.Widgets.FoldOptions(frame, { title = function() error("title broke") end })
+            assert.equal(1, caughtBy(function() ns.Widgets.FoldSummary(frame) end))
+        end)
+
         it("every place that catches an error logs it through Log.Caught", function()
             for line in io.lines("Mailworthy/Mailworthy.toc") do
                 if line ~= "" and not line:match("^##") then
@@ -169,7 +195,7 @@ describe("guard rails", function()
         -- multi-line call passed the first version).
         local function frames(code)
             local found = { buttons = 0, unknown = {} }
-            for arg in code:gmatch("CreateFrame%s*%(%s*([^,%)]*)") do
+            local function read(arg)
                 arg = arg:gsub("%s+$", "")
                 local kind = arg:match('^"([^"]*)"$') or arg:match("^'([^']*)'$")
                 if not kind then
@@ -178,6 +204,10 @@ describe("guard rails", function()
                     found.buttons = found.buttons + 1
                 end
             end
+            -- called, or handed to pcall / a guarded call with its arguments after it (Widgets' own idiom;
+            -- Codex review, 2026-12-10)
+            for arg in code:gmatch("CreateFrame%s*%(%s*([^,%)]*)") do read(arg) end
+            for arg in code:gmatch("CreateFrame%s*,%s*([^,%)]*)") do read(arg) end
             return found
         end
 
@@ -187,6 +217,9 @@ describe("guard rails", function()
             assert.equal(1, frames('local b = CreateFrame(\n    "Button",\n    name)').buttons)
             assert.equal(0, frames('CreateFrame("Frame", "A", UIParent, "BackdropTemplate")').buttons)
             assert.same({ "kind" }, frames('local kind = "Button"\nCreateFrame(kind, name)').unknown)
+            assert.equal(1, frames('local ok, b = pcall(CreateFrame, "Button", name, UIParent)').buttons)
+            assert.equal(0, frames('pcall(CreateFrame, "Frame", name, UIParent, "BackdropTemplate")').buttons)
+            assert.same({ "kind" }, frames("call(CreateFrame, kind)").unknown)
         end)
 
         it("only Widgets builds one, but for the rows and host buttons listed here", function()
