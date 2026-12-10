@@ -28,8 +28,10 @@ describe("a kept material and the auction house", function()
         for k, v in pairs(o or {}) do t[k] = v end
         return t
     end
+    -- No count of units listed unless a spec gives one (`available`): the last scan is then read as it is,
+    -- as pick 3A was built; with one, a trade good is counted by its depth (pick 4D, below).
     local function at(price, o)
-        local p = { ah = price, age = 0, history = hist(price, 22, 20, 22, 23), available = 40 }
+        local p = { ah = price, age = 0, history = hist(price, 22, 20, 22, 23) }
         for k, v in pairs(o or {}) do p[k] = v end
         return p
     end
@@ -101,6 +103,98 @@ describe("a kept material and the auction house", function()
         end)
     end)
 
+    -- Operator, 2026-12-10, pick 4D: "the price of a commodity like leather is a lot more solid ... the volume
+    -- that the leather is selling at speaks a lot more about the ability to sell". The numbers are the option
+    -- sheet's: 20 Light Leather, usual 22c, last scan 1s.
+    describe("a trade good's price by depth (Valuation.DepthPrice, pick 4D)", function()
+        local function listed(n, o)
+            local p = { ah = 100, age = 0, history = hist(100, 22, 20, 21, 20), available = n }
+            for k, v in pairs(o or {}) do p[k] = v end
+            return p
+        end
+
+        it("is between the usual price and the last scan, by the units listed against ours", function()
+            local counted, depth = V.DepthPrice(leather(), listed(40), 22)
+            assert.equal(60, counted)
+            assert.same({ usual = 22, last = 100, listed = 40 }, depth)
+            assert.equal(30, (V.DepthPrice(leather(), listed(5), 22)))
+            assert.equal(93, (V.DepthPrice(leather(), listed(400), 22)))
+            assert.equal(28, (V.DepthPrice(leather({ count = 200 }), listed(40), 22)),
+                "200 of ours against 40 listed: 22c x (100 / 22) ^ (40 / 240), the last scan counts for less")
+        end)
+
+        it("only for a trade good with a count of units listed, on a scan from today or yesterday, above the usual price", function()
+            local function same(item, price) return select(2, V.DepthPrice(item, price, 22)) == nil end
+            assert.is_true(same(leather({ classID = 15 }), listed(40)), "not a trade good: the long shot's business")
+            assert.is_true(same(leather(), listed(nil)), "no count (TradeSkillMaster alone gives none)")
+            assert.is_true(same(leather(), listed(0)))
+            assert.is_true(same(leather(), listed(40, { age = 2 })))
+            assert.is_true(same(leather(), listed(40, { ah = 22 })), "at the usual price")
+            assert.is_true(same(leather(), listed(40, { ah = 18 })), "under it: the last scan already won")
+            assert.is_true(same(leather(), { failed = true }))
+            assert.is_true(same(leather(), nil))
+            assert.equal(56, (V.DepthPrice(leather(), listed(40, { exact = false }), 22)),
+                "an inexact price: its 10% haircut first, 90c at the last scan")
+        end)
+
+        it("the verdict: a first-day spike on a commodity goes to the auction house at that price, a thin one for little", function()
+            local S = V.Settings(nil, false)
+            local function verdict(n) return V.Evaluate(leather(), listed(n), S) end
+            local none = verdict(nil)
+            assert.equal("keep", none.action, "no count: the 3-day median, as before")
+            assert.equal(22, none.ahUnit)
+            local thin, some, deep = verdict(5), verdict(40), verdict(400)
+            assert.same({ "ah", 30, 150 }, { thin.route, thin.ahUnit, thin.gain })
+            assert.same({ "ah", 60, 720 }, { some.route, some.ahUnit, some.gain })
+            assert.same({ "ah", 93, 1347 }, { deep.route, deep.ahUnit, deep.gain })
+            assert.same({ usual = 22, last = 100, listed = 40 }, some.depth)
+            local two = verdict(2)
+            assert.equal("keep", two.action, "2 listed: 25c, 55c over a vendor")
+            assert.is_nil(two.longShot, "and no long shot on top: that is the same price with a chance taken off")
+        end)
+
+        it("never in a glut, and never above the last scan or under the usual price", function()
+            local S = V.Settings(nil, false)
+            for _, n in ipairs({ 1, 7, 40, 5000 }) do
+                local unit = V.DepthPrice(leather(), listed(n), 22)
+                assert.is_true(unit >= 22 and unit <= 100, tostring(n))
+            end
+            local unit, _, _, _, _, depth = V.UnitPrice(listed(40), "minSeen", leather())
+            assert.equal(22, unit)
+            assert.is_nil(depth, "a glut's floor price is never raised")
+            assert.equal(22, (V.UnitPrice(listed(40))), "and without the item: the usual price, as every caller had it")
+            assert.equal(60, (V.UnitPrice(listed(40), nil, leather())))
+            assert.equal("ah", V.Evaluate(leather(), listed(40), S).route)
+        end)
+
+        it("TradeSkillMaster's market value is the usual price it starts from", function()
+            local p = listed(40, { tsm = { market = 15, current = true } })
+            local unit, _, _, _, cap, depth = V.UnitPrice(p, nil, leather())
+            assert.equal(15, cap.market, "under the 3-day median's 22c: it is the usual price")
+            assert.equal(15, depth.usual)
+            assert.equal(53, unit, "15c x (100 / 15) ^ (40 / 60)")
+        end)
+
+        it("a binding's cap reads the same price as the verdict", function()
+            local unit, capUnit = ns.Routes.Units(leather(), listed(40), V.Settings(nil, false))
+            assert.equal(60, unit)
+            assert.equal(60, capUnit)
+        end)
+
+        it("the spike on a kept material is counted by it too: a few units left after a buyout move nothing", function()
+            local S = V.Settings(nil, false)
+            assert.is_nil(V.Spike(leather(), listed(5), S), "5 listed: 30c, 1.4 times the usual price")
+            local s = V.Spike(leather(), listed(40), S)
+            assert.equal(60, s.unit)
+            assert.equal(580, s.over, "1140 - 90 - 30 - 440")
+            assert.equal(720, s.gain)
+            assert.equal("1s each today (40 listed: counted at 60c), usually 22c", V.SpikeText(s))
+            assert.equal(1207, V.Spike(leather(), listed(400), S).over)
+            assert.equal(1340, V.Spike(leather(), listed(nil), S).over, "no count of units listed: the last scan, as pick 3A")
+            assert.equal(1340, V.Spike(leather({ classID = 15 }), listed(5), S).over, "not a trade good: the last scan too")
+        end)
+    end)
+
     describe("the AH place (Routes, pick 1A)", function()
         local craft = { action = "keep", kind = "profession", reason = "your Leatherworking needs it", neededBy = "Leatherworking",
             neededID = 165 }
@@ -169,9 +263,10 @@ describe("a kept material and the auction house", function()
             end
             return table.concat(out, "\n")
         end
-        local function prices(today, usual)
+        local function prices(today, usual, listed)
             link = WowStub.link(LEATHER, "Light Leather")
-            local rows = { { rawDay = 9, maxSeen = today }, { rawDay = 8, maxSeen = usual }, { rawDay = 7, maxSeen = usual } }
+            local rows = { { rawDay = 9, maxSeen = today, available = listed }, { rawDay = 8, maxSeen = usual },
+                { rawDay = 7, maxSeen = usual } }
             _G.Auctionator = { API = { v1 = {
                 GetAuctionPriceByItemLink = function(_, l) return l == link and today or nil end,
                 GetAuctionAgeByItemLink = function() return 0 end,
@@ -315,6 +410,40 @@ describe("a kept material and the auction house", function()
             assert.is_nil(find(scan.mail, LEATHER).result.gain)
             assert.equal(0, scan.totals.unpriced, "it has a price: the total doesn't say 'no price yet'")
             assert.is_nil(ns.Mailer.GainOf(find(scan.mail, LEATHER), 20, 1, scan.settings), "and no gain is claimed for a part of it")
+        end)
+
+        -- Pick 4D (2026-12-10): with a count of units listed, a trade good is counted by its depth.
+        it("with units listed: the spike is counted by depth, and the row and the bag tooltip say how", function()
+            prices(100, 22, 40)
+            local item = find(ns.Bags.Evaluate().mail, LEATHER)
+            assert.equal(60, item.result.ahUnit, "40 listed against our 20: 60c, not the last scan's 1s")
+            assert.equal("+7s 20c", ns.MailWindow.GainText(item.result))
+            local where = ns.MailWindow.TooltipLines(item, false, false, "Roknua Themicrulah", false)
+            assert.truthy(where:find("A price spike: 1s each today (40 listed: counted at 60c), usually 22c. Sold now, that is"
+                .. " 5s 80c more than buying it back later at the usual price.", 1, true), where)
+            prices(100, 22, 5)
+            assert.truthy(find(ns.Bags.Evaluate().keep, LEATHER), "5 listed: a few units left, the leather stays")
+        end)
+
+        it("with units listed, on a character that doesn't keep it: AH on the spike's first day, at the depth price", function()
+            ns.Config.SetProfessionMode(165, "off", "spec")
+            prices(100, 22)
+            local before = ns.Bags.Evaluate()
+            local plain = find(before.keep, LEATHER) or find(before.mail, LEATHER)
+            assert.equal(22, plain.result.ahUnit, "no count of units listed: valued at the 3-day median, as before")
+            assert.is_nil(plain.result.depth)
+            prices(100, 22, 40)
+            local scan = ns.Bags.Evaluate()
+            local item = find(scan.mail, LEATHER)
+            assert.equal("ah", item.result.route)
+            assert.equal(60, item.result.ahUnit)
+            assert.equal(720, item.result.gain)
+            assert.is_nil(item.result.longShot)
+            assert.equal("AH", ns.MailWindow.ChipFor(item.result)[1]:sub(1, 2))
+            local tip = bagTip(item)
+            assert.truthy(tip:find("Auction price today: 60c each (the last scan says 1s with 40 listed; usually 22c)", 1, true), tip)
+            local report = ns.Bags.Report(scan)
+            assert.truthy(report:find("AH 60c each (counted by depth: last scan 1s with 40 listed, usually 22c)", 1, true), report)
         end)
 
         it("the AH place on a row with no spike: a press mails it, with no gain claimed when the rule has none", function()

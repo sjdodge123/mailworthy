@@ -306,6 +306,12 @@ local function tagText(verdict, item, settings)
         basis = string.format(" (TradeSkillMaster's market value%s)", p.ah and unit and p.ah > unit
             and ("; the last scan says " .. money(p.ah)) or "")
     end
+    -- A trade good counted by its depth (Valuation.DepthPrice, pick 4D): between its usual price and the last
+    -- scan, by the units listed.
+    if r.depth then
+        basis = string.format(" (the last scan says %s with %d listed; usually %s)", money(r.depth.last), r.depth.listed,
+            money(r.depth.usual))
+    end
     -- ... and its sale rate decided how much of the deposit to count: said after the verdict's sentence.
     local sells = r.saleRate and string.format(" TradeSkillMaster: about %d%% of postings sell.",
         math.max(1, math.floor(r.saleRate * 100 + 0.5))) or ""

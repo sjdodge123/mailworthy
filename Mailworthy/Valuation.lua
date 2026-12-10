@@ -535,19 +535,58 @@ function Valuation.TSM(price)
     return { market = market, saleRate = rate }
 end
 
+-- A commodity's price by depth (operator, 2026-12-10, pick 4D on media/route-override-prototype.html: "the
+-- longshot rule moreso applies to a piece of gear that might or might not sell. the price of a commodity
+-- like leather is a lot more solid and doesnt swing around like a random piece of gear would. the volume
+-- that the leather is selling at speaks a lot more about the ability to sell"). The median keeps one
+-- overpriced listing from emptying the bags; for a trade good, how many units are listed says whether
+-- the last scan is one listing or the market. So a trade good whose last scan (today's or yesterday's)
+-- is above its usual price is counted between the two, by the units listed against ours:
+--     counted = usual x (last / usual) ^ (listed / (listed + count))
+-- (the long shot's own depth formula, Valuation.LongShot part 4, without its chance: a commodity sells at
+-- the market's price). 20 Light Leather, usual 22c, last scan 1s: 5 listed, 30c; 40 listed, 60c; 400
+-- listed, 93c. Without a count of units listed (TradeSkillMaster alone gives none) nothing changes.
+-- Auctionator's count is the highest it saw that day, so a buyout since can overstate it: said in the
+-- README. The numbers are judgement (docs/ALGORITHM-RESEARCH.md 17).
+
+--- Pure: the unit price a trade good is counted at when its last scan is above `usual` (Valuation.UnitPrice's:
+--- the median, or TradeSkillMaster's market value), and { usual, last, listed } saying so; `usual` and nil
+--- for anything else (not a trade good, no price or a failed call, a scan older than yesterday, no count of
+--- units listed, a last scan at or under the usual price).
+function Valuation.DepthPrice(item, price, usual)
+    if type(item) ~= "table" or item.classID ~= Valuation.TRADE_GOODS then return usual, nil end
+    if type(price) ~= "table" or price.failed or price.ah == nil or not usual or usual <= 0 then return usual, nil end
+    local age = tonumber(price.age)
+    if age == nil or age > Valuation.LONG_SHOT_AGE then return usual, nil end
+    local listed = tonumber(price.available)
+    if not listed or listed <= 0 then return usual, nil end
+    local last = price.ah
+    if price.exact == false then last = math.floor(last * (1 - Valuation.INEXACT_HAIRCUT)) end
+    if last <= usual then return usual, nil end
+    local n = math.max(1, tonumber(item.count) or 1)
+    local counted = math.floor(usual * (last / usual) ^ (listed / (listed + n)) + 0.5)
+    if counted <= usual then return usual, nil end
+    return counted, { usual = usual, last = last, listed = listed }
+end
+
 --- Pure: the unit price an item is valued at, everywhere a rule reads one (the verdict, a binding's cap,
 --- the Gear switch, disenchant-here): Valuation.SmoothedPrice, then TradeSkillMaster's market value when
 --- that is lower (Codex review, 2026-11-30: capped in the verdict only, a binding's cap and its Gear
---- switch read two different prices for one item). Returns SmoothedPrice's four, then { market, was }
---- when TSM's value lowered it.
-function Valuation.UnitPrice(price, field)
+--- switch read two different prices for one item), then, with `item` (a trade good: its count says how
+--- deep the market is against it), Valuation.DepthPrice. Returns SmoothedPrice's four, then { market, was }
+--- when TSM's value lowered it, then DepthPrice's { usual, last, listed } when the depth raised it.
+--- `field` "minSeen" (a glut: the floor of the market) is never raised.
+function Valuation.UnitPrice(price, field, item)
     local unit, scans, over, overDays = Valuation.SmoothedPrice(price, field)
     if unit == nil then return nil, scans end
     local tsm = Valuation.TSM(price)
+    local cap
     if tsm and tsm.market and tsm.market < unit then
-        return tsm.market, scans, over, overDays, { market = tsm.market, was = unit }
+        unit, cap = tsm.market, { market = tsm.market, was = unit }
     end
-    return unit, scans, over, overDays
+    local depth
+    if item ~= nil and field == nil then unit, depth = Valuation.DepthPrice(item, price, unit) end
+    return unit, scans, over, overDays, cap, depth
 end
 
 --- Pure: this account's own chance of selling an item, from its finished auctions (operator, 2026-12-03:
@@ -618,6 +657,9 @@ end
 --- tsmDays (the days TSM's market value counted against it) }, or nil.
 function Valuation.LongShot(item, price, r, settings)
     if type(price) ~= "table" or price.failed or price.ah == nil or type(r) ~= "table" then return nil end
+    -- A trade good already counted by its depth (Valuation.DepthPrice, pick 4D): that is this rule's own
+    -- price for it, with no chance taken off. What didn't clear the minimum there can't here.
+    if r.depth then return nil end
     if ((r.scans or 1) < 2 and not r.tsmCap) or (r.ahUnit or 0) <= 0 or r.deposit == nil then return nil end
     if r.liquidity and r.liquidity.glut then return nil end
     local age = tonumber(price.age)
@@ -680,7 +722,8 @@ Valuation.SPIKE_TIMES = 2
 --- Pure: a spike on `item` at `price`, or nil: { unit (the last scan's price), usual, times, sale (after
 --- the cut), deposit, depositCounted, postage, back (buying the units back at `usual`), over (the gain
 --- over buying back: what the bar reads), gain (over the vendor, as every other verdict counts it),
---- threshold, scans, tsmCap, own (Valuation.Own, when this account's own auctions lowered it) }.
+--- threshold, scans, tsmCap, own (Valuation.Own, when this account's own auctions lowered it), depth
+--- (Valuation.DepthPrice's, when `unit` is the price counted by depth, not the last scan's) }.
 --- Decides nothing itself: Routes.SellChoice offers it on a kept row, and
 --- Bags' `decide` moves a profession's material on it (pick 2B).
 function Valuation.Spike(item, price, settings)
@@ -693,8 +736,16 @@ function Valuation.Spike(item, price, settings)
     if Valuation.Liquidity(price, n).glut then return nil end
     local usual, scans, _, _, tsmCap = Valuation.UnitPrice(price)
     if not usual or usual <= 0 or ((scans or 1) < 2 and not tsmCap) then return nil end
-    local last = price.ah
-    if price.exact == false then last = math.floor(last * (1 - Valuation.INEXACT_HAIRCUT)) end
+    -- A trade good with a count of units listed is counted by its depth here too (pick 4D: "feed the same
+    -- price into 2B's bar"): 5 units left at 1s after a buyout are 30c against our 20, no spike. Without
+    -- that count (or for a material that is no trade good) the last scan itself, as pick 3A was built.
+    local last, depth = Valuation.DepthPrice(item, price, usual)
+    if not depth then
+        local known = item.classID == Valuation.TRADE_GOODS and (tonumber(price.available) or 0) > 0
+        if known then return nil end -- counted, and not above the usual price
+        last = price.ah
+        if price.exact == false then last = math.floor(last * (1 - Valuation.INEXACT_HAIRCUT)) end
+    end
     if last < usual * Valuation.SPIKE_TIMES then return nil end
     local tsm = Valuation.TSM(price)
     local postage = (settings.postage or 0) * (item.stacks or 1)
@@ -721,11 +772,17 @@ function Valuation.Spike(item, price, settings)
     if over < threshold then return nil end
     return { unit = last, usual = usual, times = last / usual, sale = sale, deposit = deposit, depositCounted = counted,
         postage = postage, back = back, over = over, gain = gain,
-        threshold = threshold, scans = scans, tsmCap = tsmCap, own = own }
+        threshold = threshold, scans = scans, tsmCap = tsmCap, own = own, depth = depth }
 end
 
---- Pure: a spike in words: "1s each today, usually 22c".
+--- Pure: a spike in words: "1s each today, usually 22c"; counted by depth (Valuation.DepthPrice), with the
+--- last scan and the units listed, as a long shot's line says it: "1s each today (40 listed: counted at
+--- 60c), usually 22c".
 function Valuation.SpikeText(spike)
+    if spike.depth then
+        return string.format("%s each today (%d listed: counted at %s), usually %s", Valuation.Money(spike.depth.last),
+            spike.depth.listed, Valuation.Money(spike.unit), Valuation.Money(spike.usual))
+    end
     return string.format("%s each today, usually %s", Valuation.Money(spike.unit), Valuation.Money(spike.usual))
 end
 
@@ -1158,8 +1215,8 @@ evaluate = function(item, price, settings)
         r.liquidity = Valuation.Liquidity(price, n)
         -- TradeSkillMaster's numbers, when it has them (Valuation.TSM): its market value caps the price
         -- like the median does (Valuation.UnitPrice), and its sale rate says how much of the deposit to count.
-        r.ahUnit, r.scans, r.median, r.medianDays, r.tsmCap = Valuation.UnitPrice(price,
-            r.liquidity.glut and "minSeen" or nil)
+        r.ahUnit, r.scans, r.median, r.medianDays, r.tsmCap, r.depth = Valuation.UnitPrice(price,
+            r.liquidity.glut and "minSeen" or nil, item)
         local tsm = Valuation.TSM(price)
         r.saleRate = tsm and tsm.saleRate or nil
         r.deposit = Valuation.Deposit(item.vendor, n, settings.duration, item.stacks)

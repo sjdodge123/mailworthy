@@ -1010,3 +1010,45 @@ is picked there is meant to feed this bar too.
 Chosen while building, not picked by the operator, each said in the PR: AH is the last place on the switch
 (after a friend's binding and a guild rule); the switch has five segments (it had four) so none stands for
 two places on a row with all five; the row's chip for a spike reads "AH spike".
+
+## 17. A commodity's price by depth (2026-12-10)
+
+Pick 4 of `media/route-override-prototype.html`, on a first-day spike of something the character doesn't
+keep (section 16's second row: "not worth it" at the 3-day median). The sheet offered the rule as it was
+with the price shown (4A) or a looser long shot (4B). The operator took neither: "this is a little trickier
+with a commodity like leather. the longshot rule moreso applies to a piece of gear that might or might not
+sell. the price of a commodity like leather is a lot more solid and doesnt swing around like a random piece
+of gear would. the volume that the leather is selling at speaks a lot more about the ability to sell."
+
+Three rules were then put with numbers on the same case (20 Light Leather, usual 22c, last scan 1s):
+
+| Units listed | Before | 4C: deep market only (10x ours) | 4D: by depth | 4E: always the last scan |
+|---|---|---|---|---|
+| 5 | V | V | AH at 30c, +1s 50c | AH, +14s 80c |
+| 40 | V | V | AH at 60c, +7s 20c | AH, +14s 80c |
+| 400 | V | AH, +14s 80c | AH at 93c, +13s 47c | AH, +14s 80c |
+
+Picked: **4D** ("4D: by depth"). Built as `Valuation.DepthPrice`, inside `Valuation.UnitPrice`:
+
+    counted = usual x (last / usual) ^ (listed / (listed + count))
+
+for a trade good (item class 7) whose last scan, today's or yesterday's, is above its usual price (the
+3-day median, or TradeSkillMaster's market value when lower), with `listed` the units the price source
+counted and `count` ours. It is the long shot's own depth step (7.5, part 4) without the chance taken off:
+a commodity sells at the market's price, so the question is only whether the last scan is the market. The
+long shot no longer runs for an item priced this way (it would be the same price with a chance off it).
+
+- One price for the item: the verdict, a binding's cap (`Routes.Units`) and the spike bar of section 16 all
+  read it. For the spike that means 5 units left at 1s (30c, 1.4 times usual) move nothing, 40 listed move
+  it at 60c (+5s 80c over buying back), 400 at 93c (+12s 07c).
+- With no count of units listed (TradeSkillMaster alone gives none) nothing changes: the median for the
+  verdict, the last scan for the spike bar as pick 3A was built.
+- Never in a glut (valued at the floor), never above the last scan, never under the usual price.
+- It can count a trade good above TradeSkillMaster's market value, which until now capped every price:
+  that value is a 14-day weighted average and would hold a real first-day move down like the median does.
+  Not discussed with the operator: said in the PR.
+
+What it rests on: the formula is section 7.5's (judgement, from sell-through against price). Auctionator's
+`available` for a day is the **highest** count it saw that day (7.6), so after a buyout later the same day
+it overstates the depth and the price counts higher than it should: the cost of that is the postage of a
+lot that comes back valued at the usual price. Nothing measured.

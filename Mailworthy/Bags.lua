@@ -861,7 +861,11 @@ local function workings(item, settings)
     end
     if p and p.ah then
         local text = "AH " .. money(r.ahUnit or p.ah) .. " each"
-        if r.tsmCap then
+        if r.depth then
+            -- A trade good counted by its depth (Valuation.DepthPrice): neither the median nor the last scan.
+            text = text .. string.format(" (counted by depth: last scan %s with %d listed, usually %s)", money(r.depth.last),
+                r.depth.listed, money(r.depth.usual))
+        elseif r.tsmCap then
             -- TSM's market value is the price: never presented as the median (Codex review, 2026-11-30).
             text = text .. string.format(" (TSM's market value; last scan %s%s)", money(p.ah),
                 (r.scans or 1) > 1 and string.format(", %d-day median %s", r.scans, money(r.tsmCap.was)) or "")
