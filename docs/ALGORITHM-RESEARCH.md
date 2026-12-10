@@ -910,8 +910,6 @@ rule, and that an alt's meal beats a sale. Measured: nothing; not seen in game (
 
 ## 15. Guild rules for food and potions (2026-12-10)
 
-(Sections 13 and 14 are in PRs #154 and #155.)
-
 The question (operator, 2026-12-10, on `media/guild-food-prototype.html`, after "Yes, draft it" to a sheet
 for the food routing sheet's pick 6A): "As but also i want to factor in the other consumes we've already
 mapped as binding options with this update. the health/mana pots dont have guild equivalents". So: every A,
