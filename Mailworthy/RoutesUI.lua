@@ -483,9 +483,8 @@ local function fillListLines(y)
     y = y - 22
     local on = ns.Guild.On()
     local template = on and ns.Guild.Template() or nil
-    local extras = on and ns.Guild.Extras() or nil
     local text, toggle = UI.GuildLineText(on, on and ns.Guild.Mine() or nil, template,
-        template and withMark(template.from) or nil, extras and #(extras.rules or {}) or 0)
+        template and withMark(template.from) or nil, on and #ns.Guild.ExtraRules() or 0)
     guildLine:SetText(text)
     at(guildLine, 28, y - 4)
     at(guildButton, -24, y, "TOPRIGHT")
@@ -536,9 +535,9 @@ local function fillGuildHead(canPublish)
     elseif not name then
         text = "Not in a guild (or the game hasn't said which yet)."
     else
-        local template, extras = ns.Guild.Template(), ns.Guild.Extras()
+        local template = ns.Guild.Template()
         text, toggle = UI.GuildText(template, canPublish, template and withMark(template.from) or nil,
-            extras and #(extras.rules or {}) or 0)
+            #ns.Guild.ExtraRules())
     end
     guildLabel:SetText(text)
     at(guildLabel, 28, GUILD_LINE - 4)

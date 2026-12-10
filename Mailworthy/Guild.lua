@@ -241,6 +241,18 @@ local function sortedExtras(rules)
     return rules
 end
 
+-- Pure: do two lists of food and potion rules say the same (kind, player and cap)?
+local function sameExtras(a, b)
+    a, b = sortedExtras(copyExtras(a)), sortedExtras(copyExtras(b))
+    if #a ~= #b then return false end
+    for i = 1, #a do
+        if Guild.ExtraWhat(a[i]) ~= Guild.ExtraWhat(b[i]) or lower(a[i].to) ~= lower(b[i].to) or a[i].cap ~= b[i].cap then
+            return false
+        end
+    end
+    return true
+end
+
 --- Pure: "Alchemy to Ann, Enchanting to Bob (gear only when disenchanting pays more), Tank food to Tessa"
 --- / "no rules". `rules`: profession rules, food and potion rules, or both (Guild.AllRules).
 function Guild.RulesText(rules)
@@ -259,6 +271,13 @@ function Guild.Extras()
     local x = key and store("guildExtras")[key]
     if type(x) ~= "table" then return nil end
     return x
+end
+
+--- The food and potion rules held, as this build reads them (sorted copies; none: an empty list). What
+--- the windows count and list: a damaged saved entry is no rule.
+function Guild.ExtraRules()
+    local x = Guild.Extras()
+    return sortedExtras(copyExtras(x and x.rules))
 end
 
 --- Every rule of the guild's, profession rules first, then the food and potion rules (copies, for
@@ -512,8 +531,17 @@ local function refreshWindows()
     if ns.RoutesUI and ns.RoutesUI.RefreshIfShown then ns.RoutesUI.RefreshIfShown() end
 end
 
-local function published(key)
-    return Util.Store(MailworthyDB, "guildPublished", key)
+-- The revisions this account published, per guild: the template's, and apart from them the food and
+-- potion rules' (Codex review, 2026-12-10: with one record for both, a revision this character published
+-- a template at let a forged copy of the other kind in its name through; the real one, at the same
+-- revision, was then "not newer").
+local function published(key, which)
+    return Util.Store(MailworthyDB, which == "extras" and "guildPublishedExtras" or "guildPublished", key)
+end
+
+-- This account has a record of publishing anything for this guild (none at all: its saved data was lost).
+local function publishedAny(key)
+    return next(published(key)) ~= nil or next(published(key, "extras")) ~= nil
 end
 
 -- The two things a guild shares, each with its own revision, store, parts and words; one set of checks
@@ -538,7 +566,7 @@ local function correct(which, key, forgedRev, sender)
     local mine = { rev = rev, from = ns.PlayerName(), at = serverTime(), rules = kind.copy(held and held.rules) }
     if which == "template" then mine.use = held and held.use end
     store(kind.field)[key] = mine
-    published(key)[rev] = true
+    published(key, which)[rev] = true
     ns.Print(string.format("%s passed on a guild template in your name that you never published. Your guild "
         .. "got your real one again.", sender))
     Guild.Broadcast("correction", true, which)
@@ -583,11 +611,11 @@ local function take(which, sender, author, rev, rules)
         ns.Log.Add("guild", "%s by %s (from %s) dropped: rank %d can't publish", kind.log, author, sender, authorRank)
         return "rank"
     end
-    if lower(author) == me and not published(key)[rev] then
-        -- Our own record of what we published decides; with none at all (SavedVariables lost or
-        -- reset), the copy is taken back as ours rather than "corrected" to nothing.
-        if next(published(key)) ~= nil then return correct(which, key, rev, sender) end
-        published(key)[rev] = true
+    if lower(author) == me and not published(key, which)[rev] then
+        -- Our own record of what we published decides, each kind's its own; with none at all, of either
+        -- kind (SavedVariables lost or reset), the copy is taken back as ours rather than "corrected" to nothing.
+        if publishedAny(key) then return correct(which, key, rev, sender) end
+        published(key, which)[rev] = true
     end
     local kept = {}
     for _, r in ipairs(rules) do
@@ -601,8 +629,9 @@ local function take(which, sender, author, rev, rules)
     local via = lower(sender) ~= lower(author) and sender or nil
     local use = useNow(which, key)
     -- Food and potion rules that say what the ones held said (every Publish sends them again, with the
-    -- template's new revision): taken, with no second chat line.
-    local same = which == "extras" and Guild.RulesText(kept) == Guild.RulesText(kind.copy(current and current.rules))
+    -- template's new revision): taken, with no second chat line. A cap that changed is a change (Codex
+    -- review, 2026-12-10: compared by their text, which has no caps, a new cap applied without a word).
+    local same = which == "extras" and sameExtras(kept, current and current.rules)
     local taken = { rev = rev, from = author, via = via, at = serverTime(), rules = kept }
     if which == "template" then taken.use = use end
     store(kind.field)[key] = taken
@@ -729,6 +758,10 @@ local function draft()
     if type(d.extras) ~= "table" then
         local x = Guild.Extras()
         d.extras = sortedExtras(copyExtras(x and x.rules))
+    else
+        -- Saved data: an entry that is no rule is dropped before anything sorts or names it (Codex review,
+        -- 2026-12-10: `extras = { false }` errored at the next Add a rule).
+        d.extras = copyExtras(d.extras)
     end
     return d
 end
@@ -753,18 +786,6 @@ function Guild.DraftAll()
     for _, r in ipairs(Guild.ReadSaved(d.rules)) do out[#out + 1] = r end
     for _, r in ipairs(d.extras) do out[#out + 1] = r end
     return out
-end
-
--- Pure: do two lists of food and potion rules say the same?
-local function sameExtras(a, b)
-    a, b = sortedExtras(copyExtras(a)), sortedExtras(copyExtras(b))
-    if #a ~= #b then return false end
-    for i = 1, #a do
-        if Guild.ExtraWhat(a[i]) ~= Guild.ExtraWhat(b[i]) or lower(a[i].to) ~= lower(b[i].to) or a[i].cap ~= b[i].cap then
-            return false
-        end
-    end
-    return true
 end
 
 --- The draft differs from what is published (the template or the food and potion rules).
@@ -887,6 +908,7 @@ function Guild.Publish()
         use = current == nil and true or current.use }
     if held or #extras > 0 then
         store("guildExtras")[key] = { rev = rev, from = ns.PlayerName(), at = serverTime(), rules = extras }
+        published(key, "extras")[rev] = true
     end
     store("guildDrafts")[key] = nil
     published(key)[rev] = true

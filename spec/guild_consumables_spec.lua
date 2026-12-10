@@ -304,6 +304,36 @@ describe("guild rules for food and potions", function()
             assert.truthy(printed():find("you never published", 1, true))
         end)
 
+        it("a revision the guild master published a template at is no pass for forged food rules (Codex review)", function()
+            WowStub.state.guild.rank = 0
+            assert(ns.Guild.DraftAdd(MEMBER, ALCHEMY))
+            assert(ns.Guild.Publish()) -- a template only: no food or potion rules
+            local rev = ns.Guild.Template().rev
+            assert.is_nil(ns.Guild.Extras())
+            shareExtras(MEMBER, rev, { { "food:tank", MEMBER } }, ME) -- in this character's name, at that very revision
+            local x = ns.Guild.Extras()
+            assert.equal(0, #x.rules, "the forged rule didn't stick")
+            assert.is_true(x.rev > rev, "and the real ones (none) went out again, newer")
+            assert.equal(1, ns.Routes.Count() - 0, "only the Alchemy rule applies")
+            -- the other way round: after that correction, a forged template at the correction's revision
+            WowStub.state.addonMessages = {}
+            shareTemplate(MEMBER, x.rev, { { profession = ALCHEMY, to = TESSA } }, ME)
+            assert.equal(MEMBER, ns.Guild.Template().rules[1].to, "the forged template didn't stick either")
+            assert.is_true(ns.Guild.Template().rev > x.rev)
+        end)
+
+        it("a cap that changed is a change: the chat line says the rules were updated (Codex review)", function()
+            guildRules({ { "food:tank", TESSA, 1000 } })
+            quiet()
+            shareExtras(GM, REV + 10, { { "food:tank", TESSA, 2500 } })
+            assert.equal(2500, ns.Guild.Extras().rules[1].cap)
+            assert.truthy(printed():find("Guild rules updated by Guild Master: Tank food to Tessa Shield.", 1, true), printed())
+            quiet()
+            shareExtras(GM, REV + 20, { { "food:tank", TESSA } })
+            assert.is_nil(ns.Guild.Extras().rules[1].cap)
+            assert.truthy(printed():find("Guild rules updated by Guild Master", 1, true), "the cap taken off is a change too")
+        end)
+
         it("/mw feature guildTemplate off: nothing is heard", function()
             MailworthyDB.features.guildTemplate = false
             shareExtras(GM, REV, { { "food:tank", TESSA } })
@@ -526,6 +556,20 @@ describe("guild rules for food and potions", function()
             assert.equal(1, #ns.Guild.DraftExtras())
             WowStub.state.guild.rank = 3
             assert.is_nil(ns.Guild.DraftAdd(TESSA, "food:healer"))
+        end)
+
+        it("a damaged draft (an entry that is no rule) is read without it, never an error (Codex review)", function()
+            assert(ns.Guild.DraftAdd(TESSA, "food:tank"))
+            local d = MailworthyDB.guildDrafts[ns.Guild.Key()]
+            d.extras = { false, 7, { to = TESSA, food = "tank", cap = 1000 }, { to = {} }, "x" }
+            assert(ns.Guild.DraftAdd(HANA, "potions:healing"))
+            assert.equal("Healing potions to Hana Light, Tank food to Tessa Shield", ns.Guild.RulesText(ns.Guild.DraftExtras()))
+            assert.is_true(ns.Guild.DraftChanged())
+            ns.RoutesUI.ShowGuild()
+            assert.equal("guild", ns.RoutesUI.View())
+            MailworthyDB.guildExtras = { [ns.Guild.Key()] = { rev = 5, from = GM, rules = 5 } }
+            assert.same({}, ns.Guild.ExtraRules())
+            ns.RoutesUI.Refresh()
         end)
 
         it("the Guild window: Add a rule, Healing potions; then Food and what they eat; Publish sends both messages", function()
