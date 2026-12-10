@@ -36,7 +36,10 @@ local realmKey = Util.RealmKey
 -- keepBest (BestKeep.lua; operator, 2026-12-06): a character's own too, and off on the bank alt until it
 -- is set there (Config.Values): the bank alt holds bandages and potions to sell.
 -- handDownBags (HandDown.lua; operator, 2026-12-06): a character's own, on everywhere.
-Config.CHARACTER = { keepProfessionMats = true, matsToBankAlt = true, keepBest = true, handDownBags = true }
+-- sendFood (Food.lua; operator, 2026-12-09, pick 8A): a character's own, and off on the bank alt until it
+-- is set there, like keepBest: the bank alt holds food to sell.
+Config.CHARACTER = { keepProfessionMats = true, matsToBankAlt = true, keepBest = true, handDownBags = true,
+    sendFood = true }
 
 local function charSettings()
     if type(MailworthyCharDB) ~= "table" then return {} end
@@ -62,6 +65,10 @@ function Config.Values()
     -- (operator, 2026-12-06: "Settings toggle", off by default on the bank alt, which holds things to sell).
     if charSettings().keepBest == nil and db().settings.keepBest == nil and Config.IsBankAltHere() then
         s.keepBest = false
+    end
+    -- Send food to who eats it: the same (operator, 2026-12-09, pick 8A).
+    if charSettings().sendFood == nil and db().settings.sendFood == nil and Config.IsBankAltHere() then
+        s.sendFood = false
     end
     s.professionModes = {}
     for key, mode in pairs(modes()) do s.professionModes[key] = mode end

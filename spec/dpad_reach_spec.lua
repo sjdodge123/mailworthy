@@ -335,10 +335,27 @@ describe("D-pad reach in every view", function()
         assertNavigable("friends add, step 1", 3)
         _G.MailworthyFriendsPick1:Click()
         tick()
-        -- you: the Healing potions and Mana potions rows (2026-12-04), then the eight professions, Back and Done
+        -- you: the Healing potions and Mana potions rows (2026-12-04), the Food row (2026-12-09), then the
+        -- eight professions, Back and Done
         assert.equal("Healing potions", _G.MailworthyFriendsProfession1:GetText())
         assert.equal("Mana potions", _G.MailworthyFriendsProfession2:GetText())
-        assertNavigable("friends add, step 2", 12)
+        assert.truthy(_G.MailworthyFriendsProfession3:GetText():find("^Food"))
+        assertNavigable("friends add, step 2", 13)
+        -- the Food row: the seven kinds of eater, every one a D-pad stop, and Back returns to step 2
+        _G.MailworthyFriendsProfession3:Click()
+        tick()
+        assert.truthy(_G.MailworthyFriendsProfession1:GetText():find("^Tank food"))
+        assert.is_true(_G.MailworthyFriendsProfession7:IsVisible(), "seven kinds of eater")
+        assert.is_false(_G.MailworthyFriendsProfession8:IsVisible())
+        local foodStops = {}
+        for _, c in ipairs(ns.Nav.Candidates()) do foodStops[c.button] = true end
+        for i = 1, 7 do
+            assert.is_true(foodStops[_G["MailworthyFriendsProfession" .. i]] == true, "food row " .. i .. " is a D-pad stop")
+        end
+        assertNavigable("friends add, what they eat", 9)
+        _G.MailworthyFriendsBack:Click()
+        tick()
+        assert.equal("Healing potions", _G.MailworthyFriendsProfession1:GetText(), "Back: what the player can get")
         -- a player whose class is known: the class row, the two potions rows under it, every row a D-pad stop
         _G.MailworthyFriendsBack:Click()
         tick()
@@ -347,11 +364,11 @@ describe("D-pad reach in every view", function()
         tick()
         assert.equal("Healing potions", _G.MailworthyFriendsProfession2:GetText())
         assert.equal("Mana potions", _G.MailworthyFriendsProfession3:GetText())
-        assert.is_true(_G.MailworthyFriendsProfession11:IsVisible(), "eleven rows: none cut off")
+        assert.is_true(_G.MailworthyFriendsProfession12:IsVisible(), "twelve rows: none cut off")
         local stops = {}
         for _, c in ipairs(ns.Nav.Candidates()) do stops[c.button] = true end
-        for i = 1, 11 do assert.is_true(stops[_G["MailworthyFriendsProfession" .. i]] == true, "row " .. i .. " is a D-pad stop") end
-        assertNavigable("friends add, step 2 with a class row and the two potions rows", 13)
+        for i = 1, 12 do assert.is_true(stops[_G["MailworthyFriendsProfession" .. i]] == true, "row " .. i .. " is a D-pad stop") end
+        assertNavigable("friends add, step 2 with a class row, the two potions rows and Food", 14)
         ns.RoutesUI.Frame():Hide()
         ns.Guild.DraftAdd(BOB, ENCHANTING)
         ns.Guild.DraftAdd("Ann Other", 197)

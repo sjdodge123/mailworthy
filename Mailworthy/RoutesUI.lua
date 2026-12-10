@@ -31,7 +31,7 @@ local _, ns = ...
 local UI = {}
 ns.RoutesUI = UI
 
-UI.BINDING_ROWS, UI.CANDIDATE_ROWS, UI.PROFESSION_ROWS = 4, 6, 11 -- class items, healing and mana potions, 8 professions
+UI.BINDING_ROWS, UI.CANDIDATE_ROWS, UI.PROFESSION_ROWS = 4, 6, 12 -- class items, healing and mana potions, Food, 8 professions
 local WIDTH = 560
 local BIND_ROW, LIST_ROW = 50, 26
 local GEAR_LINE = 26     -- an Enchanting row's third line: the Gear switch
@@ -54,6 +54,7 @@ local guildLabel, guildToggle, publishButton
 local guildHead, guildLine, guildListToggle, bankHead, bankLine, changeAltButton -- the list's guild and bank alt lines
 local bindingRows, candidateRows, professionRows = {}, {}, {}
 local candidates, picked = {}, nil
+local foodStep = false -- step 2's Food row was pressed: the rows are the kinds of eater (UI.FoodOptions)
 local view = "list"
 local guildFromList = false -- the guild view was opened from the list (its Guild... button): Back returns there
 local marked -- a name on screen carries the Mailworthy mark: the footer says what it means
@@ -291,7 +292,9 @@ local function createAdd()
         professionRows[i] = b
     end
     backButton = W.Button(frame, "Back", 100, function()
-        if view == "add" and picked then
+        if view == "add" and picked and foodStep then
+            foodStep = false -- back to what the player can get
+        elseif view == "add" and picked then
             picked = nil
         elseif view == "add" and target == "guild" then
             view = "guild"
@@ -581,7 +584,9 @@ end
 --- per profession), then potions (a tester, 2026-12-03; the operator's pick 5A: under the class row; never
 --- a guild rule, pick 4A), a row for each kind (operator, 2026-12-04: "Two rows replace it", "Healing
 --- potions / Mana potions"; no Mana potions row for a warrior or a rogue: "No Mana row for them"), then
---- every crafting profession. { { id, class, potions ("healing" / "mana"), toClass, text, suggested }, ... }.
+--- Food (Food.lua; operator, 2026-12-09, pick 5A: one row, which then asks what the player eats:
+--- UI.FoodOptions; never a guild rule, pick 6A), then
+--- every crafting profession. { { id, class, potions ("healing" / "mana"), food, toClass, text, suggested }, ... }.
 function UI.Options(candidate, forGuild)
     local list = {}
     local class = candidate and ns.Classes.Token(candidate.class)
@@ -601,6 +606,9 @@ function UI.Options(candidate, forGuild)
                 list[#list + 1] = { potions = kind, toClass = toClass, text = ns.Potions.NAMES[kind] }
             end
         end
+        if ns.Features.On(ns.Food.FEATURE) then
+            list[#list + 1] = { food = true, toClass = toClass, text = "Food (the buffed food they eat: pick which next)" }
+        end
     end
     local suggested = {}
     for _, p in ipairs(candidate and ns.Routes.Suggested(candidate) or {}) do suggested[p.id] = true end
@@ -610,14 +618,35 @@ function UI.Options(candidate, forGuild)
     return list
 end
 
+--- Step 2 after its Food row: the kinds of eater a food binding can name (Food.GROUPS), the one the
+--- player's class most likely is lit (a friend's talents aren't known: the press says which).
+--- { { foodGroup, toClass, text, suggested }, ... }.
+function UI.FoodOptions(candidate)
+    local class = candidate and ns.Classes.Token(candidate.class)
+    local toClass = class or (candidate and candidate.sources and candidate.sources.me and ns.Classes.Mine()) or nil
+    local likely = ns.Food.GroupFor(toClass)
+    local list = {}
+    for _, group in ipairs(ns.Food.GROUPS) do
+        list[#list + 1] = { foodGroup = group, toClass = toClass, suggested = group == likely,
+            text = ns.Food.GROUP_NAMES[group] .. " (" .. ns.Food.GROUP_MATS[group] .. ")" }
+    end
+    return list
+end
+
+--- Step 2's rows right now: what the player can get, or after the Food row what they eat.
+local function stepOptions()
+    if foodStep and target ~= "guild" then return UI.FoodOptions(picked) end
+    return UI.Options(picked, target == "guild")
+end
+
 local function fillProfessions()
-    stepLabel:SetText("|cffaaaaaa2 of 2|r  |cffffd100What should "
-        .. withMark(picked.name, tostring(picked.name):match("^(%S+)") or picked.name)
-        .. " get" .. (target == "guild" and " from the guild" or "") .. "?|r")
+    local first = withMark(picked.name, tostring(picked.name):match("^(%S+)") or picked.name)
+    stepLabel:SetText("|cffaaaaaa2 of 2|r  |cffffd100" .. (foodStep and ("What does " .. first .. " eat?")
+        or ("What should " .. first .. " get" .. (target == "guild" and " from the guild" or "") .. "?")) .. "|r")
     chosenLabel:SetText(ns.Routes.CandidateText(picked, withMark(picked.name)))
     chosenLabel:Show()
     local shown = 0
-    local options = UI.Options(picked, target == "guild")
+    local options = stepOptions()
     for i, b in ipairs(professionRows) do
         local p = options[i]
         if p then
@@ -709,7 +738,7 @@ end
 function UI.Pick(i)
     local c = candidates[(candPager.page - 1) * UI.CANDIDATE_ROWS + i]
     if not c then return end
-    picked = c
+    picked, foodStep = c, false
     setHint("")
     UI.Refresh()
 end
@@ -718,8 +747,15 @@ end
 --- Step 2: the profession; a binding is saved for all the account's characters here, a
 --- guild rule goes to the draft (published with Publish to guild).
 function UI.Bind(i)
-    local p = picked and UI.Options(picked, target == "guild")[i]
+    local p = picked and stepOptions()[i]
     if not p or not picked then return end
+    if p.food then -- the Food row: which kind of eater, next (never for a guild rule)
+        if target == "guild" then return end
+        foodStep = true
+        setHint("Your own characters come first: a food one of them is best for never goes to a binding.")
+        UI.Refresh()
+        return
+    end
     if target == "guild" and not p.class then
         local rule, err = ns.Guild.DraftAdd(picked.name, p.id)
         if not rule then
@@ -736,6 +772,8 @@ function UI.Bind(i)
     local route, err
     if p.potions then
         route, err = ns.Routes.Add(picked.name, ns.Routes.POTIONS[p.potions], { class = p.toClass })
+    elseif p.foodGroup then
+        route, err = ns.Routes.Add(picked.name, ns.Routes.FOOD[p.foodGroup], { class = p.toClass })
     else
         route, err = ns.Routes.Add(picked.name, p.class or p.id)
     end
@@ -750,7 +788,7 @@ function UI.Bind(i)
             ns.Routes.What(route), route.to)
     setHint(text)
     ns.Print(text)
-    picked, view = nil, "list"
+    picked, view, foodStep = nil, "list", false
     UI.Refresh()
     ns.MailWindow.RefreshIfShown()
 end
@@ -760,7 +798,7 @@ end
 function UI.Show(opener)
     if not frame then UI.Create() end
     win.Show(opener, function()
-        picked, target, guildFromList = nil, "me", false
+        picked, target, guildFromList, foodStep = nil, "me", false, false
         view = "list"
         bindPager.page, candPager.page = 1, 1
         setHint("")
@@ -771,7 +809,7 @@ end
 --- The guild view: the template, on / off, and for the guild master and officers its editor.
 --- `fromList`: opened from this window's list (its Back returns there).
 function UI.OpenGuild(fromList)
-    picked, target, view, guildFromList = nil, "guild", "guild", fromList == true
+    picked, target, view, guildFromList, foodStep = nil, "guild", "guild", fromList == true, false
     bindPager.page, candPager.page = 1, 1
     setHint("")
     ns.Routes.RequestRoster()

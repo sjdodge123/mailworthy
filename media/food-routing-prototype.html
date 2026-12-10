@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Food routing prototype</title>
+<!-- Prototype (2026-12-09), second sheet. Operator: "add food based routing. I.e this fishing food should go to my
+     highest level fishing alt or friend binding." and "Stamina food can go to anyone, but priority on prot tanks",
+     with two screenshots: 10 Bristle Whisker Catfish (8 Fishing Skill; vendor 4c, auction 22c, 5 days old) and
+     Soothing Turtle Bisque x2 (5 Stamina; vendor 3s, auction 3s 29c, 1 day old).
+     Then, on the first sheet (Fishing and Stamina food only, a switch reading "Me | Fisheralt"): "I want to expand
+     this though instead of just for fishing and stamina food. I want each category of food to be routed to the
+     optimal alt. Additionally, the me/fisheralt me/tankalt buttons should instead just be consistent with the
+     existing ui options we already have. Me/Friend/Guild", and "do some research and find key words".
+     Static sheet: the key words, who each kind of food is best for, the mail window's rows, then the picks.
+     Picked (operator, 2026-12-09: "All As, build it"): 1A, 2A, 3A, 4A, 5A, 6A, 7A, 8A. Built as Food.lua;
+     docs/ALGORITHM-RESEARCH.md section 14. The seven kinds of eater (5A) are rows of step 2, not a switch. -->
+<style>
+  :root { --gold: #ffd100; --text: #f2e8d0; --dim: #b9ad92; --edge: #8a6a2a; --edge-hi: #e0b44c; --panel: #15110c;
+    --row: #221b12; --row-alt: #1c160f; --mint: #33ff99; --note: #9ec7ff; --ah-bg: #3366bf; --f-bg: #8c591f;
+    --ba-bg: #3d8533; --v-bg: #6b6b6b; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 "Trebuchet MS", "Segoe UI", Arial, sans-serif; color: var(--text); background: #10140f;
+    background-image: radial-gradient(ellipse at 30% 20%, #3a4a3a 0%, #1d241c 45%, #0d110d 100%); background-attachment: fixed; }
+  .page { padding: 18px 24px 40px; max-width: 1180px; }
+  h1 { margin: 0 0 4px; font: bold 20px Georgia, serif; color: var(--gold); }
+  h2 { margin: 22px 0 6px; font: bold 16px Georgia, serif; color: var(--gold); }
+  p { margin: 0 0 10px; max-width: 900px; } .dim { color: var(--dim); }
+  .frame { background: var(--panel); border: 3px solid var(--edge); border-radius: 10px; max-width: 760px;
+    box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--edge-hi), 0 12px 30px rgba(0,0,0,.6); }
+  .title { height: 34px; display: flex; align-items: center; justify-content: center; font: bold 15px Georgia, serif;
+    color: var(--gold); background: linear-gradient(#3b2d18, #241a0d); border-bottom: 2px solid var(--edge); border-radius: 7px 7px 0 0; }
+  .content { padding: 10px 14px 14px; }
+  .to { color: var(--dim); margin: 2px 0; } .to b { color: var(--text); }
+  .mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; margin-top: 4px; background: var(--row); border-radius: 4px; }
+  .mrow .name { flex: 1 1 200px; min-width: 0; } .mrow .why { flex-basis: 100%; color: var(--dim); font-size: 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--edge-hi); border-radius: 4px; overflow: hidden; }
+  .seg span { padding: 2px 9px; font: bold 12px "Trebuchet MS", Arial, sans-serif; color: var(--gold); background: linear-gradient(#9b1c1c, #5c0d0d); white-space: nowrap; }
+  .seg span.on { background: linear-gradient(#3f7a2c, #244a18); }
+  .opt { display: block; margin: 4px 0; padding: 4px 10px; text-align: center; font: bold 12px "Trebuchet MS", Arial, sans-serif;
+    color: var(--gold); background: linear-gradient(#9b1c1c, #5c0d0d); border: 1px solid var(--edge-hi); border-radius: 4px; max-width: 420px; }
+  .opt.new { outline: 2px dashed var(--mint); outline-offset: 2px; }
+  .scroll { overflow-x: auto; max-width: 1000px; }
+  table { border-collapse: collapse; width: 100%; min-width: 620px; margin: 6px 0 10px; }
+  th { text-align: left; color: var(--gold); font: bold 12px Georgia, serif; padding: 4px 8px; border-bottom: 1px solid var(--edge); }
+  td { padding: 5px 8px; vertical-align: top; }
+  tr:nth-child(odd) td { background: var(--row); } tr:nth-child(even) td { background: var(--row-alt); }
+  .chip { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: bold; color: #fff; white-space: nowrap; }
+  .ah { background: var(--ah-bg); } .f { background: var(--f-bg); } .ba { background: var(--ba-bg); } .v { background: var(--v-bg); }
+  .q { border-left: 3px solid var(--gold); padding: 8px 12px; background: rgba(0,0,0,.28); margin: 12px 0; max-width: 1000px; }
+  .q h3 { margin: 0 0 6px; font: bold 14px Georgia, serif; color: var(--gold); }
+  .q div { margin: 5px 0; } .q b.rec { color: var(--mint); }
+  .rests { color: var(--note); font-size: 12px; }
+  code { color: var(--note); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Food routing: every kind of food to the character it is best for</h1>
+  <p class="dim">Operator, 2026-12-09: "I want each category of food to be routed to the optimal alt. Additionally, the
+    me/fisheralt me/tankalt buttons should instead just be consistent with the existing ui options we already have.
+    Me/Friend/Guild", and "do some research and find key words". This sheet replaces the first one (Fishing and Stamina
+    food only). Nothing is built yet; every pick below has an A that I recommend, so "all As" is an answer.</p>
+
+  <h2>The key words</h2>
+  <p>Every buffed food in Forever ends its "Use:" text with the same sentence, and the words between the number and
+    "for 15 min" say what kind of food it is. Bristle Whisker Catfish, your fishing food:
+    <i>"If you spend at least 10 sec eating, you will become well fed and gain <b>8 Fishing Skill</b> for 15 min.
+    Additionally, experience gained from kills is increased by 5%."</i> A food or drink with no such sentence (Cured Ham
+    Steak, Ice Cold Milk) has no kind and follows today's rules.</p>
+  <div class="scroll"><table>
+    <tr><th>Kind</th><th>Key words (English client)</th><th>Foods</th><th>Example</th><th>Best for</th></tr>
+    <tr><td>Fishing</td><td><code>Fishing Skill</code></td><td>6</td><td>Bristle Whisker Catfish (8), Filet of Redgill (18)</td>
+      <td>your character with the <b>highest Fishing</b></td></tr>
+    <tr><td>Herbalism</td><td><code>Herbalism skill</code></td><td>1</td><td>Goldthorn Tea (15)</td>
+      <td>your character with the <b>highest Herbalism</b></td></tr>
+    <tr><td>Stamina</td><td><code>Stamina</code></td><td>24</td><td>Soothing Turtle Bisque (5), Savory Turtle Stew (20)</td>
+      <td rowspan="2"><b>Tank</b>; with no tank, anyone (your note)</td></tr>
+    <tr><td>Armor</td><td><code>Armor</code></td><td>1</td><td>Plated Armorfish (150)</td></tr>
+    <tr><td>Strength</td><td><code>Strength</code></td><td>15</td><td>Lean Venison (5), Steaming Stag Steak (20)</td>
+      <td><b>Strength</b>: warrior, paladin (not Holy), Enhancement shaman</td></tr>
+    <tr><td>Agility</td><td><code>Agility</code></td><td>14</td><td>Lean Wolf Steak (5), Swiftstrike Steak (20)</td>
+      <td><b>Agility</b>: rogue, hunter, Feral druid</td></tr>
+    <tr><td>Attack power</td><td><code>Attack Power</code></td><td>7</td><td>Longjaw Mud Snapper (10), Mightfish Steak (40)</td>
+      <td rowspan="2">Strength or Agility, whichever fits the level best</td></tr>
+    <tr><td>Critical strike</td><td><code>Critical Strike chance</code></td><td>2</td><td>Grilled Squid (1%)</td></tr>
+    <tr><td>Spell damage</td><td><code>Spell Damage</code></td><td>9</td><td>Smoked Sagefish (4), Baked Salmon (28)</td>
+      <td><b>Caster</b>: mage, warlock, Shadow priest, Elemental shaman, Balance druid</td></tr>
+    <tr><td>Intellect</td><td><code>Intellect</code></td><td>17</td><td>Roast Raptor (5), Soaring Pamplona (20)</td>
+      <td>Caster, then Healer</td></tr>
+    <tr><td>Spirit</td><td><code>Spirit</code></td><td>6</td><td>Mrrggl Smrrthle (5), Wicked Smoothie (20)</td>
+      <td>Healer, then Caster</td></tr>
+    <tr><td>Healing</td><td><code>Healing Power</code>, <code>Healing done</code></td><td>7</td><td>Root Tea (11), Sage's Tea (44)</td>
+      <td><b>Healer</b>: priest (not Shadow), Restoration druid and shaman, Holy paladin</td></tr>
+    <tr><td>Two stats</td><td><code>25 Strength and 10 Stamina</code></td><td>5</td><td>Prowler Steak, Egg Nog (2 Stamina and Spirit)</td>
+      <td>by the first stat it names</td></tr>
+    <tr><td>Not routed</td><td><code>movement speed while in</code>; the two feasts</td><td>4</td>
+      <td>Westfall Stew, Grand Lobster Banquet</td><td>nobody: today's rules</td></tr>
+  </table></div>
+  <p class="rests">What this rests on. Read, not measured in game: the sentence and the key words are Forever's own item text as
+    Wowhead's tooltip data gives it (18 foods fetched today, one of each kind), in English and in German, French, Spanish,
+    Portuguese and Russian ("Angelfertigkeit", "compétence en pêche", "habilidad en pesca", "perícia em Pesca", "навык рыбной
+    ловли"; "Ausdauer", "Endurance", "aguante", "Vigor", "выносливость" ...), so each client language gets its own words.
+    The counts (118 buffed foods) are MaxDPS's list from the game files of 2026-12-09; Method's and Rankedboost's "best food
+    by role" tables agree with the last column. Judgement: which classes count as Strength, Agility, Caster and Healer.
+    Not seen: that the game hands an addon the same "Use:" text (the other tooltip lines Mailworthy reads come the same
+    way); "Healing done" on Smoked Redgill is one site's wording.</p>
+
+  <h2>Who is "optimal"</h2>
+  <p>For each food, among <b>all</b> this account's characters on this realm and faction that are old enough to eat it, this
+    one included:</p>
+  <div class="scroll"><table>
+    <tr><th>Step</th><th>Rule</th><th>Your Bisque (5 Stamina, level 15)</th></tr>
+    <tr><td>1. Fit</td><td>The characters the food is best for (the table's last column). Fishing and Herbalism food: the one
+      with the highest skill, and that settles it.</td><td>your tanks</td></tr>
+    <tr><td>2. Level</td><td>Of those, the one this food is still the best of its kind for: the lowest level that can eat it.
+      Food comes in steps (level 1, 5, 15, 25, 35, 45, 55), and a higher character has a stronger one.</td>
+      <td>a level 22 tank before a level 48 one, who can eat 20 Stamina</td></tr>
+    <tr><td>3. It's this character</td><td>The food stays, with the reason on the row ("your Protection warrior eats it").</td>
+      <td>stays on the tank itself</td></tr>
+    <tr><td>4. Nobody fits</td><td>A friend's food binding, then today's rules. Stamina and Armor only: any of your
+      characters (step 2 picks which) before today's rules.</td><td>no tank: your level 17 mage</td></tr>
+  </table></div>
+
+  <h2>What it would look like: the switch you have, Me | Friend | Guild</h2>
+  <div class="frame">
+    <div class="title">Mailworthy</div>
+    <div class="content">
+      <div class="to">To: <b>Bankalt</b> (bank alt) 14 items</div>
+      <div class="to">To: <b>Fisheralt</b> (your Fishing, 225) 10 items</div>
+      <div class="to">To: <b>Tankalt</b> (your Protection warrior, 22) 2 items</div>
+      <div class="to">To: <b>Bob</b> (Healer food binding) 5 items</div>
+      <div class="mrow"><span class="name">Bristle Whisker Catfish x10</span><span class="chip f">to Fisheralt</span>
+        <span class="seg"><span>Me</span><span class="on">Friend</span></span>
+        <span class="why">Fishing food: Fisheralt has your highest Fishing (225)</span></div>
+      <div class="mrow"><span class="name">Soothing Turtle Bisque x2</span><span class="chip f">to Tankalt</span>
+        <span class="seg"><span>Me</span><span class="on">Friend</span></span>
+        <span class="why">Stamina food: Tankalt is your Protection warrior</span></div>
+      <div class="mrow"><span class="name">Root Tea x5</span><span class="chip f">to Bob</span>
+        <span class="seg"><span>Me</span><span class="on">Friend</span><span>Guild</span></span>
+        <span class="why">Healing food: none of your characters heals; Bob's Healer food binding</span></div>
+    </div>
+  </div>
+  <p class="dim" style="margin-top:8px">No new words on the switch. <b>Friend</b> is what the row already reads when one of your
+    own alts' bindings takes an item, so an alt reads Friend here too; who it is stands on the "To:" line, the chip and the
+    switch's tooltip ("Friend (to Fisheralt)"), as today. <b>Me</b> puts the food back on its own rule for the visit;
+    <b>Guild</b> shows when a guild rule takes that food (pick 6). Mouse and controller, like every row.</p>
+
+  <h2>Your two foods</h2>
+  <div class="scroll"><table>
+    <tr><th>In the bags</th><th>Numbers</th><th>Today</th><th>With food routing (all As)</th></tr>
+    <tr><td>10 Bristle Whisker Catfish (8 Fishing Skill, level 15)</td>
+      <td>vendor 4c each (40c); auction 22c each, 5 days old: +1s 27c at the auction house</td>
+      <td><span class="chip ah">AH</span> to the bank alt (since today's deposit fix)</td>
+      <td><span class="chip f">to &lt;your best fisher&gt;</span> level 15 or more; it stays if that is this character</td></tr>
+    <tr><td>Soothing Turtle Bisque x2 (5 Stamina, level 15)</td>
+      <td>vendor 3s each (6s); auction 3s 29c each: 4s 15c net, less than the vendor</td>
+      <td><span class="chip v">V</span> stays for the vendor (6s)</td>
+      <td><span class="chip f">to &lt;your tank&gt;</span>; with no tank, to your lowest character of level 15 or more</td></tr>
+  </table></div>
+
+  <h2>What never changes</h2>
+  <p>Never past a hard keep (a lock, a quest item, conjured food: a mage's bread stays), a pin or a failed price call;
+    Return to sender still wins; a food binding for a friend is made only on your press; every recipient has its "To:"
+    line and chip before Send, and what is previewed is what is sent. Each character gets a switch in Settings and
+    <code>/mw feature food</code>; off, food follows the rules it has today.</p>
+
+  <h2>The picks</h2>
+
+  <div class="q"><h3>1. Which foods</h3>
+    <div><b class="rec">1A</b> Every buffed food, by the key words above (12 kinds, 114 foods). Zone-only speed foods and the two
+      feasts follow today's rules, as does any food whose words Mailworthy doesn't know.</div>
+    <div><b>1B</b> 1A, and plain food and water too (no buff): water to a character with mana, food to anyone, by level.
+      Much more mail for little gain; most of it is worth a few copper.</div>
+  </div>
+
+  <div class="q"><h3>2. How your alts get it</h3>
+    <div><b class="rec">2A</b> With no press, like Hand down bags: Mailworthy works out the best character at each scan and
+      shows it before Send. This is "routed to the optimal alt" as you wrote it. An alt counts once it has logged in with
+      this version.</div>
+    <div><b>2B</b> Through bindings only: the Suggested bindings window at login offers "Tank food to Tankalt", "Fishing food
+      to Fisheralt", and you press Bind. Nothing goes anywhere you didn't press, but a new alt that overtakes the old one
+      needs a new press.</div>
+  </div>
+
+  <div class="q"><h3>3. Which of several alts</h3>
+    <div><b class="rec">3A</b> Steps 1 to 3 above: fit first, then the <b>lowest level that can eat it</b> (the one it is
+      still the best food for); Fishing and Herbalism food by highest skill. The 5 Stamina Bisque goes to the level 22 tank,
+      not the level 48 one.</div>
+    <div><b>3B</b> Fit first, then <b>highest level</b>, as Hand down bags does. Simpler to say; your level 48 tank collects
+      every Stamina food, the weak ones too.</div>
+    <div><b>3C</b> Me first: when this character fits, the food stays here whatever its level, and only otherwise 3A. A level
+      48 warrior keeps the 1 Strength boar meat a level 8 warrior alt would use.</div>
+  </div>
+
+  <div class="q"><h3>4. How Mailworthy knows a tank, a healer, a caster</h3>
+    <div><b class="rec">4A</b> Class, then talents recorded at each login: the tree with the most points. Rogue and hunter:
+      Agility. Mage and warlock: Caster. Warrior: Protection is the tank, else Strength. Paladin: Protection tank, Holy
+      healer, else Strength. Priest: Shadow caster, else healer. Shaman: Enhancement Strength, Elemental caster, Restoration
+      healer. Druid: Feral Agility (and a tank when you have no other), Balance caster, Restoration healer. With no points
+      spent yet, the class's first-named role. The game gives each tree's points
+      (<code>C_SpecializationInfo.GetSpecializationInfo</code>, read in Forever's source, not seen in game).</div>
+    <div><b>4B</b> Class only, no talents: every warrior and paladin is a tank and Strength, every priest a healer, a druid
+      and a shaman take what nobody else does. Nothing new recorded, but your Fury warrior gets the Stamina food.</div>
+    <div><b>4C</b> You say it: a role switch for each character in Settings (Tank / Strength / Agility / Caster / Healer),
+      lit from 4A's guess until you change it.</div>
+  </div>
+
+  <div class="q"><h3>5. Friends</h3>
+    <div><b class="rec">5A</b> Mail routing, step 2, gets one new row, <b>Food</b>; it asks which kind the player eats, the
+      seven below as a switch, lit from their class: <b>Tank food, Strength food, Agility food, Caster food, Healer food,
+      Fishing food, Herbalism food</b>. A friend's talents and Fishing skill can't be known, so the binding is you saying it.
+      Order, as everywhere and as in your note ("alt or friend binding"): this character, your alts, then your bindings, then
+      guild rules.</div>
+    <div><b>5B</b> The same bindings, but a friend's binding comes <b>before</b> your alts: you pressed it, so it wins.</div>
+    <div><b>5C</b> No friend bindings for food yet: your own characters only.</div>
+  </div>
+
+  <div class="q"><h3>6. Guild</h3>
+    <div><b class="rec">6A</b> Not in this build. The switch is the same control, so <b>Guild</b> appears on a food row the day
+      guild templates carry food rules; that changes what guild members' Mailworthys send each other and gets its own sheet
+      and PR next.</div>
+    <div><b>6B</b> Now: a guild master's template can name a player for each of the seven kinds. The larger build: a new
+      message kind that older Mailworthys drop, the Guild window's rows, and the rule that food goes only to a player in the
+      roster.</div>
+  </div>
+
+  <div class="q"><h3>7. Price</h3>
+    <div><b class="rec">7A</b> Like a profession's materials: to your own characters whatever its price; to a friend under the
+      binding's cap (10s each unless you change it), above it today's rules. Your catfish (+1s 27c at the auction house)
+      goes to your fisher.</div>
+    <div><b>7B</b> Price rules first: food worth auctioning goes to the auction house, and only what would be vendored or kept
+      goes to who eats it. The catfish is auctioned, the Bisque goes to the tank.</div>
+  </div>
+
+  <div class="q"><h3>8. Words</h3>
+    <div><b class="rec">8A</b> Settings: <b>"Send food to who eats it"</b> (on; off on the bank alt until set there). Row
+      reasons: "Fishing food: Fisheralt has your highest Fishing (225)", "Stamina food: Tankalt is your Protection warrior",
+      "your Protection warrior eats it". Binding kinds as in 5A.</div>
+    <div><b>8B</b> Other words: tell me which.</div>
+  </div>
+
+  <p class="rests">Built on all As: a new module beside Potions.lua and HandDown.lua (key words per client language, the kinds,
+    who fits), talents recorded with each character, seven binding kinds, the Settings switch and <code>/mw feature food</code>,
+    its cases in the critical path (previewed = sent, a lock and Return to sender still win, another faction never named),
+    and "Beta unknowns" for the "Use:" text and the talents call.</p>
+</div>
+</body>
+</html>

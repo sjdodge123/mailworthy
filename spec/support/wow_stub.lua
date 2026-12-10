@@ -18,6 +18,7 @@ function WowStub.item(id, name, o)
         itemID = id, hyperlink = link(id, name), stackCount = o.count or 1, quality = o.quality or 1,
         isBound = o.bound or false, hasNoValue = o.noValue or false, isLocked = false,
         sell = o.sell or 1, class = o.class or 7, subclass = o.subclass, quest = o.quest or false, level = o.level,
+        minLevel = o.minLevel, -- what using it needs (GetItemInfo's fifth return; 1 when not given)
     }
 end
 
@@ -425,6 +426,15 @@ _G.UnitClass = function(unit)
     local m = groupUnit(unit)
     if m then return m.class or "Warrior", (m.class or "WARRIOR"):upper(), 1 end
 end
+-- Talent trees (state.talents: { { name = "Holy", points = 0 }, ... }; nil: the call gives none).
+-- C_SpecializationInfo.GetSpecializationInfo(index) -> specId, name, description, icon, role, primaryStat,
+-- pointsSpent (Blizzard_DeprecatedSpecialization/Deprecated_Specialization_Vanilla.lua).
+_G.C_SpecializationInfo = {
+    GetSpecializationInfo = function(index)
+        local tree = s().talents and s().talents[index]
+        if tree then return index, tree.name, "", 0, nil, nil, tree.points end
+    end,
+}
 _G.UnitLevel = function(unit)
     if unit == nil or unit == "player" then return s().level end
     local m = groupUnit(unit)
@@ -512,7 +522,8 @@ end
 _G.GetItemInfo = function(l)
     local item = byLink(l)
     if item then
-        return "name", item.hyperlink, item.quality, item.level or 1, 1, "t", "s", 20, "", 0, item.sell, item.class, item.subclass or 0
+        return "name", item.hyperlink, item.quality, item.level or 1, item.minLevel or 1, "t", "s", 20, "", 0, item.sell,
+            item.class, item.subclass or 0
     end
 end
 _G.GetItemInfoInstant = function(l)

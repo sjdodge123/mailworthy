@@ -38,7 +38,10 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   debt (with no auction price: its materials, never more than what's owed). A **hand-down** (`HandDown.lua`;
   operator, 2026-12-06, the Hand down bags bullet below): one of this account's other characters on this realm
   and faction, for a spare bag it could use, shown in the preview like any recipient (a "To:" line and the
-  "to <name>" chip). The **needs note** this
+  "to <name>" chip). A **food's own character** (`Food.lua`; operator, 2026-12-09, the Send food to who eats
+  it bullet below): one of this account's other characters on this realm and faction, for a buffed food it
+  is the best one for, shown in the preview like any recipient (a "To:" line and the "to <name>" chip).
+  The **needs note** this
   character whispers with a counted mail's values tells only that player's character its level, class, bag
   sizes and the ammo its ranged weapon fires, and its **gear note** (2026-11-22) what its main hand and ranged
   weapon are, its quiver's size and which gear slots are empty; nothing else (Settings > Tell crafters, on by
@@ -130,6 +133,31 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   this visit follows its own rule). Each character has its switch (Settings, "Hand down bags": on, the
   bank alt too; `/mw feature handDown`); off, or on a client that can't say a bag's size, a bag follows the
   rules it had.
+- **Send food to who eats it** (`Food.lua`; operator, 2026-12-09: "add food based routing. I.e this fishing
+  food should go to my highest level fishing alt or friend binding", "Stamina food can go to anyone, but
+  priority on prot tanks", "I want each category of food to be routed to the optimal alt"; "All As, build
+  it" on `media/food-routing-prototype.html`): a food whose "Use:" text has the Well Fed sentence is told by
+  the words after it (12 kinds, `Food.WORDS`, per client language; never plain food or water, a zone's
+  movement speed, a feast, or words Mailworthy doesn't know: those follow the rules they had). Each kind has
+  who it is best for: Fishing and Herbalism food the highest skill; Stamina and Armor a tank; Strength,
+  Agility, attack power, critical strike, spell damage, Intellect, Spirit and healing food the role that
+  uses it, from a character's class and the talent tree it has the most points in (pick 4A). Of **this
+  account's characters** on this realm and faction that are old enough to eat it, this one included, the
+  best fit, then the lowest level (pick 3A), this one on a tie: another character gets it by mail, whatever
+  its price (pick 7A), shown in the preview like any recipient; this character keeps it, with no tag,
+  before any binding ("your Protection warrior eats it"). A character counts only once it has logged in
+  with this version (its talents recorded), and never the bank alt. Then a **Food binding** (`Routes.FOOD`,
+  one per kind of eater: Tank, Strength, Agility, Caster, Healer, Fishing, Herbalism food; pick 5A): the
+  player named, made only on the player's press, like a profession's materials (whatever the price, under
+  the cap), never a guild template rule nor a suggested binding (pick 6A); a Stamina or Armor food with no
+  tank goes to a Tank food binding first, then to any of the account's characters. The row's switch reads
+  Me | Friend as for any binding (one of the account's characters is "Friend"), and Me puts the food back
+  on its own rule for the visit. It is no hard keep: the row's pick, a bank pin, a vendor pin and Return to
+  sender still move it; it never takes a food past a hard keep, a pin, a failed price call or a
+  profession's keep, and a binding naming this character still keeps its kind here (no pick moves it).
+  Each character has its switch (Settings, "Send food to who eats it": on, and off on the bank alt until it
+  is set there; `/mw feature food`); off, or on a client that gives no item tooltips, a food follows the
+  rules it had and a Food binding takes nothing.
 - Re-check each slot right before attaching it; skip anything that changed. Right before each mail goes,
   the Send Mail tab must carry exactly the stacks that mail attached, nothing else and nothing missing
   (`Mailer.Mismatch`; operator, 2026-12-06: "Yes, tighten it"; before, only their number was compared,
@@ -345,7 +373,12 @@ switched off in Settings, as before; Return to sender still wins), with a spare 
 bigger than a bag it uses stays, the one that isn't is previewed to the alt that could use it and sent as
 previewed, by mouse; the row's switch puts it back on its own rule, by controller; until the bank has been
 seen it stays; a lock still wins; switched off in Settings, as before; Return to sender still wins; a
-character of the other faction or with no bags recorded is never named), with a suggested binding
+character of the other faction or with no bags recorded is never named), with a buffed food (Send food to
+who eats it: the fisher's and the tank's are previewed to them and sent as previewed, the one this character
+eats stays, by mouse; the row's switch puts one back on its own rule, by controller; a Food binding made in
+the friends window by mouse and by controller, whose player gets only what none of the account's characters
+eats; a lock still wins; switched off in Settings, as before; Return to sender still wins; the bank alt, a
+character of the other faction or one that hasn't logged in with this version is never named), with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
 left alone, locked), with paying back in kind (This visit to a player owed), with a binding made in the Suggested bindings window that opens at login (Bind by mouse and by controller; left alone or answered Not for, nothing goes to the alt), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a stack something else attaches mid-run in place of one that didn't attach (nothing sent; Send again mails as previewed), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
 leaves it for the next), with a hunter's
