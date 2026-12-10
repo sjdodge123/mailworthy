@@ -78,7 +78,10 @@ function Ledger.RecordSent(mail, via)
         scope = guild and "guild" or nil, guild = guild, payback = mail.payback or nil })
     if entry.counted then
         I.queueValues(entry)
-        if ns.Paybacks then pcall(ns.Paybacks.AfterSend, entry) end -- the needs note goes with the values
+        if ns.Paybacks then -- the needs note goes with the values
+            local ok, err = pcall(ns.Paybacks.AfterSend, entry)
+            if not ok then ns.Log.Caught("ledger", "needs note error: %s", tostring(err)) end
+        end
     end
     return entry
 end
@@ -181,12 +184,12 @@ local function commit(take)
     -- An auction's outcome (a sale's money, an expired auction's item): Auctions.lua counts it, once, here.
     if ns.Auctions then
         local ok, err = pcall(ns.Auctions.Took, h, take)
-        if not ok then ns.Log.Add("auctions", "take error: %s", tostring(err)) end
+        if not ok then ns.Log.Caught("auctions", "take error: %s", tostring(err)) end
     end
     -- A plain bag taken out of a mail: no longer on its way to this character (HandDown.lua).
     if ns.HandDown and take.item then
         local ok, err = pcall(ns.HandDown.Took, take.item.itemID)
-        if not ok then ns.Log.Add("handdown", "take error: %s", tostring(err)) end
+        if not ok then ns.Log.Caught("handdown", "take error: %s", tostring(err)) end
     end
     if not Ledger.On() then return end -- the hooks are in for the auction history alone
     local items = {}
@@ -278,18 +281,26 @@ function Ledger.Install()
     local wanted = Ledger.On() or (ns.Auctions and ns.Auctions.On())
     if hooked or not wanted or type(hooksecurefunc) ~= "function" then return end
     hooked = true
+    -- A hook's own error never reaches the game's function it follows, and is never dropped unsaid
+    -- (Codex review, 2026-12-10: these were bare pcalls).
+    local function guarded(what, fn, ...)
+        local ok, err = pcall(fn, ...)
+        if not ok then ns.Log.Caught("ledger", "%s error: %s", what, tostring(err)) end
+    end
     for fn, hook in pairs({
-        SendMail = function(to, subject) pcall(onSendMail, to, subject) end,
-        TakeInboxItem = function(i, a) pcall(queueItem, i, a) end,
-        TakeInboxMoney = function(i) pcall(queueMoney, i) end,
+        SendMail = function(to, subject) guarded("send hook", onSendMail, to, subject) end,
+        TakeInboxItem = function(i, a) guarded("take hook", queueItem, i, a) end,
+        TakeInboxMoney = function(i) guarded("take hook", queueMoney, i) end,
         AutoLootMailItem = function(i)
-            for a = 1, tonumber(rawget(_G, "ATTACHMENTS_MAX_RECEIVE")) or Ledger.RECEIVE_SLOTS do pcall(queueItem, i, a) end
-            pcall(queueMoney, i)
+            for a = 1, tonumber(rawget(_G, "ATTACHMENTS_MAX_RECEIVE")) or Ledger.RECEIVE_SLOTS do
+                guarded("take hook", queueItem, i, a)
+            end
+            guarded("take hook", queueMoney, i)
         end,
     }) do
         if type(rawget(_G, fn)) == "function" then
             local ok, err = pcall(hooksecurefunc, fn, hook)
-            if not ok then ns.Log.Add("ledger", "hook %s error: %s", fn, tostring(err)) end
+            if not ok then ns.Log.Caught("ledger", "hook %s error: %s", fn, tostring(err)) end
         end
     end
     ns.Log.Add("ledger", "mail hooks installed")

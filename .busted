@@ -4,5 +4,6 @@ return {
         ROOT = { "spec" },
         pattern = "_spec",
         lpath = "./?.lua",
+        helper = "spec/support/helper.lua",
     },
 }

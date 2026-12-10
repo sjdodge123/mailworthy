@@ -223,6 +223,7 @@ function Paybacks.AfterSend(entry)
     if not to or sentToday[to:lower()] or #(entry.items or {}) == 0 then return end
     sentToday[to:lower()] = true
     local ok, needs = pcall(Paybacks.MyNeeds)
+    if not ok then ns.Log.Caught("paybacks", "needs error: %s", tostring(needs)) end
     if not ok or type(needs) ~= "table" or not needs.level then return end
     local from = entry.char or ns.PlayerName()
     local messages = { Paybacks.EncodeNeeds(from, to, entry.at, needs) }
@@ -569,7 +570,7 @@ function Paybacks.Targets()
     local out = {}
     local ok, list = pcall(Paybacks.ForDebts)
     if not ok then
-        ns.Log.Add("paybacks", "ideas error: %s", tostring(list))
+        ns.Log.Caught("paybacks", "ideas error: %s", tostring(list))
         return out
     end
     for _, d in ipairs(list) do -- most owed first: the first player an item matches keeps it

@@ -648,6 +648,7 @@ describe("prices", function()
         end)
 
         it("a callback that errors is logged, and the others still run", function()
+            WowStub.expectErrors = true
             auctionator({})
             _G.Auctionator.Database.SetPrice = function() end
             local calls = 0

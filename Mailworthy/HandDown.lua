@@ -475,7 +475,7 @@ end
 
 local function record()
     local ok, err = pcall(HandDown.Record)
-    if not ok then ns.Log.Add("handdown", "record error: %s", tostring(err)) end
+    if not ok then ns.Log.Caught("handdown", "record error: %s", tostring(err)) end
 end
 
 ns.On("PLAYER_LOGIN", record)

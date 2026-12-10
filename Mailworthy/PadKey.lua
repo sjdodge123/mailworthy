@@ -183,7 +183,7 @@ local function padButton(name, fn)
         last = now
         PadKey.stats.presses = PadKey.stats.presses + 1
         local ok, err = pcall(fn)
-        if not ok then ns.Log.Add("pad", "%s error: %s", name, tostring(err)) end
+        if not ok then ns.Log.Caught("pad", "%s error: %s", name, tostring(err)) end
     end)
     return b
 end
@@ -196,7 +196,7 @@ function PadKey.Create()
         if elapsed < PadKey.INTERVAL then return end
         elapsed = 0
         local ok, err = pcall(PadKey.Check)
-        if not ok then ns.Log.Add("pad", "check error: %s", tostring(err)) end
+        if not ok then ns.Log.Caught("pad", "check error: %s", tostring(err)) end
     end)
     -- The watcher stops ticking while the interface is hidden (Alt+Z, a cinematic hides UIParent),
     -- so it can no longer see focus go: let go now, or Cross (jump) and the D-pad stay ours.

@@ -125,7 +125,7 @@ function UI.Create()
     -- The lock glow shows only while this window is open (Border.Wanted): redraw it on both.
     local function glow()
         local ok, err = pcall(ns.Border.RefreshAll)
-        if not ok then ns.Log.Add("border", "refresh error: %s", tostring(err)) end
+        if not ok then ns.Log.Caught("border", "refresh error: %s", tostring(err)) end
     end
     frame:HookScript("OnShow", glow)
     frame:HookScript("OnHide", glow)
@@ -362,7 +362,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.Mailer.OnChanged(function()
         if S.frame and S.frame:IsShown() then UI.Refresh(ns.Mailer.Busy()) end
         local ok, err = pcall(S.PrintReceipt)
-        if not ok then ns.Log.Add("ui", "receipt error: %s", tostring(err)) end
+        if not ok then ns.Log.Caught("ui", "receipt error: %s", tostring(err)) end
     end)
     local settings = ns.SettingsUI.Frame()
     if settings then settings:HookScript("OnHide", refreshIfShown) end

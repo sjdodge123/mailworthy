@@ -76,6 +76,9 @@ function WowStub.runTimers(upTo)
 end
 
 WowStub.menuModifiers = {}
+-- Errors the addon caught that no spec expected (load_addon, helper.lua): emptied when a spec ends, not
+-- at a load, so one a later load would hide still fails its spec.
+WowStub.caught = {}
 
 function WowStub.reset()
     WowStub.state = defaultState()
@@ -83,6 +86,7 @@ function WowStub.reset()
     for i = #printed, 1, -1 do printed[i] = nil end
     for i = #WowStub.timers, 1, -1 do WowStub.timers[i] = nil end
     WowStub.menuModifiers = {}
+    WowStub.expectErrors = nil -- load_addon: a caught error fails the spec unless it set this
     WowStub.focusCalls = 0
     WowStub.managerCalls = {}
     _G.MailworthyDB, _G.MailworthyCharDB = nil, nil

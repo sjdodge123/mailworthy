@@ -187,6 +187,166 @@ describe("selling V items at a vendor", function()
         assert.is_true(ns.Vendor.Frame():IsShown(), "a press still opens it")
     end)
 
+    -- Operator, 2026-12-10: "sometimes when i visit a vendor the vendor popup doesnt come up". Every merchant
+    -- opening leaves one line saying what there was to sell and what the dock did (the log, /mw report).
+    describe("why it opened by itself, or didn't", function()
+        local function visit() return ns.Vendor.LastVisit() end
+        local function logged(text)
+            for _, line in ipairs(ns.Log.Lines()) do
+                if line:find(text, 1, true) then return true end
+            end
+            return false
+        end
+
+        it("OpenDecision: each condition that holds it has its words, in the order they are checked", function()
+            local V = ns.Vendor
+            local all = { feature = true, opens = true, shown = false, sell = 2, host = true }
+            local function with(o)
+                local s = {}
+                for k, v in pairs(all) do s[k] = v end
+                for k, v in pairs(o) do s[k] = v end
+                return V.OpenDecision(s)
+            end
+            assert.same({ true, "opened" }, { with({}) })
+            assert.same({ true, "waiting for the merchant window" }, { with({ host = false }) })
+            assert.same({ false, "nothing to sell" }, { with({ sell = 0 }) })
+            assert.same({ false, "it was open already" }, { with({ shown = true, sell = 0 }) })
+            assert.same({ false, "\"Open at a merchant\" is off (Quick setup)" }, { with({ opens = false, shown = true }) })
+            assert.same({ false, "switched off (/mw feature vendorDock on)" }, { with({ feature = false, opens = false }) })
+        end)
+
+        it("VisitText: what the bags held, then what it did", function()
+            local V = ns.Vendor
+            local two, one = { slots = { 1, 2 } }, { slots = { 1 } }
+            assert.equal("3 stacks to sell: opened", V.VisitText({ sell = { two, one }, unlisted = {}, notLoaded = 0 }, "opened"))
+            assert.equal("1 stack to sell: opened", V.VisitText({ sell = { one } }, "opened"))
+            assert.equal("0 stacks to sell, 2 tagged V not listed, 1 not loaded yet: nothing to sell",
+                V.VisitText({ sell = {}, unlisted = { 1, 2 }, notLoaded = 1 }, "nothing to sell"))
+        end)
+
+        it("a visit that opens it, and one with nothing to sell but a soulbound V: both say so", function()
+            assert.is_nil(visit())
+            assert.truthy(ns.Report.Build():find("last merchant visit: none this session", 1, true))
+            merchant()
+            assert.is_true(ns.Vendor.Frame():IsShown())
+            assert.equal("3 stacks to sell, 1 tagged V not listed: opened", visit())
+            assert.is_true(logged("[vendor] merchant visit 1: 3 stacks to sell, 1 tagged V not listed: opened"))
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            ns.Locks.ToggleItem(2589, WowStub.link(2589, "Linen Cloth"), "spec")
+            ns.Locks.ToggleItem(4865, WowStub.link(4865, "Ruined Pelt"), "spec")
+            merchant()
+            assert.is_false(ns.Vendor.Frame():IsShown(), "the soulbound pants are tagged V, and it lists nothing")
+            assert.equal("0 stacks to sell, 1 tagged V not listed: nothing to sell", visit())
+            assert.truthy(ns.Report.Build():find("last merchant visit: 0 stacks to sell, 1 tagged V not listed: nothing to sell", 1, true))
+        end)
+
+        it("switched off, left folded, and a merchant window that comes up late or not at all", function()
+            ns.Config.SetOpens("vendor", false)
+            merchant()
+            assert.equal("3 stacks to sell, 1 tagged V not listed: \"Open at a merchant\" is off (Quick setup)", visit())
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            ns.Config.SetOpens("vendor", true)
+            MailworthyDB.features.vendorDock = false
+            merchant()
+            assert.equal("3 stacks to sell, 1 tagged V not listed: switched off (/mw feature vendorDock on)", visit())
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            MailworthyDB.features.vendorDock = nil
+            -- left folded: its bar comes up, and the line says so
+            merchant()
+            assert.is_true(ns.Widgets.Fold(ns.Vendor.Frame(), "spec"))
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            merchant()
+            assert.is_false(ns.Vendor.Frame():IsShown())
+            assert.is_true(ns.Widgets.Folded(ns.Vendor.Frame()))
+            assert.equal("3 stacks to sell, 1 tagged V not listed: opened folded, as you left it", visit())
+            ns.Widgets.Unfold(ns.Vendor.Frame(), "spec")
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            -- the event before the window
+            ns.Fire("MERCHANT_SHOW")
+            assert.equal("3 stacks to sell, 1 tagged V not listed: waiting for the merchant window", visit())
+            MerchantFrame:Show()
+            WowStub.runTimers(0)
+            assert.equal("3 stacks to sell, 1 tagged V not listed: opened once the merchant window was up", visit(),
+                "the counts stay (Codex review, 2026-12-10)")
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            -- no merchant window at all
+            ns.Fire("MERCHANT_SHOW")
+            WowStub.runTimers()
+            assert.equal("3 stacks to sell, 1 tagged V not listed: opened without a merchant window (none came up)", visit())
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            -- switched off while it waited for the window
+            ns.Fire("MERCHANT_SHOW")
+            ns.Config.SetOpens("vendor", false)
+            WowStub.runTimers(0)
+            assert.equal("3 stacks to sell, 1 tagged V not listed: \"Open at a merchant\" was switched off while it waited"
+                .. " for the merchant window", visit())
+        end)
+
+        -- Codex review, 2026-12-10: the line said the bag scan didn't finish whatever threw.
+        it("a scan that throws, and an opening that throws after the scan: the line says which", function()
+            WowStub.expectErrors = true
+            local items = ns.Vendor.Items
+            ns.Vendor.Items = function() error("scan broke") end
+            merchant()
+            ns.Vendor.Items = items
+            assert.equal("the bag scan didn't finish: see the log's error line", visit())
+            assert.is_true(logged("MERCHANT_SHOW handler:"))
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            local frame = ns.Vendor.Frame()
+            local raise = frame.Raise
+            frame.Raise = function() error("raise broke") end
+            merchant()
+            frame.Raise = raise
+            assert.equal("3 stacks to sell, 1 tagged V not listed: opening it didn't finish: see the log's error line", visit())
+            assert.same({}, soldIDs())
+            -- (both were on purpose: after_each reads the log for any other)
+            for i = #MailworthyDB.log, 1, -1 do
+                if MailworthyDB.log[i]:find("[error]", 1, true) then table.remove(MailworthyDB.log, i) end
+            end
+        end)
+
+        it("an item whose data isn't loaded yet is counted: it may be a V once it is", function()
+            local getInfo = GetItemInfo
+            _G.GetItemInfo = function(link, ...)
+                if tostring(link):find("Linen Cloth", 1, true) then return nil end
+                return getInfo(link, ...)
+            end
+            merchant()
+            _G.GetItemInfo = getInfo
+            assert.equal("1 stack to sell, 1 tagged V not listed, 1 not loaded yet: opened", visit())
+        end)
+
+        it("MERCHANT_CLOSED with the merchant window still up a frame later is said, and reopens nothing", function()
+            merchant()
+            assert.is_true(ns.Vendor.Frame():IsShown())
+            ns.Fire("MERCHANT_CLOSED") -- the window stays: the game hides it from another event
+            assert.is_false(ns.Vendor.Frame():IsShown(), "the dock closes with the event, as before")
+            WowStub.runTimers(0)
+            assert.equal("3 stacks to sell, 1 tagged V not listed: opened; then MERCHANT_CLOSED came with the merchant window still up",
+                visit())
+            assert.is_true(logged("MERCHANT_CLOSED, and the merchant window is still up a frame later"))
+            assert.is_false(ns.Vendor.AtMerchant(), "no merchant by the event: nothing may be sold")
+            assert.is_false(ns.Vendor.Frame():IsShown())
+            -- the usual closing (the window gone by the next frame) says nothing; nor does the event's second firing
+            MerchantFrame:Hide()
+            merchant()
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+            ns.Fire("MERCHANT_CLOSED")
+            WowStub.runTimers(0)
+            assert.equal("3 stacks to sell, 1 tagged V not listed: opened", visit())
+            assert.same({}, soldIDs())
+        end)
+    end)
+
     it("nothing tagged V: the merchant opens without the dock; /mw feature vendorDock off: only the button opens it", function()
         ns.Locks.ToggleItem(2589, WowStub.link(2589, "Linen Cloth"), "spec")
         ns.Locks.ToggleItem(4865, WowStub.link(4865, "Ruined Pelt"), "spec")

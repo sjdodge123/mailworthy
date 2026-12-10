@@ -207,7 +207,7 @@ function S.FillSuggestions(result, ctx, shown)
     local found = {}
     if ns.Suggest.On() and not ctx.busy and not ns.Suggest.Hidden() then
         local ok, l = pcall(ns.Routes.Suggestions, result, ctx.bankAlt)
-        if ok then found = l else ns.Log.Add("ui", "suggestions error: %s", tostring(l)) end
+        if ok then found = l else ns.Log.Caught("ui", "suggestions error: %s", tostring(l)) end
     end
     for _, s in ipairs(found) do s.new = not ns.Suggest.Seen(s) end -- not looked at yet: tagged, and first
     local any

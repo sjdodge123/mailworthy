@@ -48,7 +48,7 @@ local function after(delay, fn)
         if not state.busy or state.run ~= myRun then return end
         local ok, err = pcall(fn)
         if not ok then
-            ns.Log.Add("mailer", "error: %s", tostring(err))
+            ns.Log.Caught("mailer", "error: %s", tostring(err))
             Mailer.Stop("error: " .. tostring(err))
         end
     end
@@ -513,7 +513,7 @@ local function sendMail(index)
     mail.subject = subject
     local okBody, body = pcall(ns.FirstMail.Body, mail.to)
     if not okBody or type(body) ~= "string" then
-        ns.Log.Add("mailer", "first mail note error: %s", tostring(body))
+        ns.Log.Caught("mailer", "first mail note error: %s", tostring(body))
         body = ""
     end
     mail.note = body ~= ""
@@ -626,17 +626,17 @@ local function credit(mail)
     -- On the list of players mailed (FirstMail.lua): no note in their next mail.
     local okFirst, added = pcall(ns.FirstMail.Remember, mail.to)
     if not okFirst then
-        ns.Log.Add("mailer", "first mail list error: %s", tostring(added))
+        ns.Log.Caught("mailer", "first mail list error: %s", tostring(added))
     elseif added then
         ns.Log.Add("mailer", "first mail to %s: on the list now", tostring(mail.to))
     end
     -- A spare bag handed down to an alt (HandDown.lua): on its way, so the next isn't sent for the same slot.
     local okHand, errHand = pcall(ns.HandDown.Sent, mail)
-    if not okHand then ns.Log.Add("mailer", "hand down error: %s", tostring(errHand)) end
+    if not okHand then ns.Log.Caught("mailer", "hand down error: %s", tostring(errHand)) end
     -- A guild template rule's mail (Contributions.lua): its rule, revision and stack units, or nil.
     local okTag, guild = pcall(ns.Contributions.Tag, mail)
     if not okTag then
-        ns.Log.Add("mailer", "contributions error: %s", tostring(guild))
+        ns.Log.Caught("mailer", "contributions error: %s", tostring(guild))
         guild = nil
     end
     if ns.Ledger then -- the mail log and the balance with a friend (Ledger.lua): exactly what was attached
@@ -646,11 +646,11 @@ local function credit(mail)
         end
         local okLog, err = pcall(ns.Ledger.RecordSent, { to = mail.to, subject = mail.subject, items = items,
             guild = guild, payback = mail.payback }, "Mailworthy")
-        if not okLog then ns.Log.Add("mailer", "ledger error: %s", tostring(err)) end
+        if not okLog then ns.Log.Caught("mailer", "ledger error: %s", tostring(err)) end
     end
     if guild then -- the guild contributions count it (not mail to this account's own characters)
         local okCount, err = pcall(ns.Contributions.Count, mail.to, guild)
-        if not okCount then ns.Log.Add("mailer", "contributions error: %s", tostring(err)) end
+        if not okCount then ns.Log.Caught("mailer", "contributions error: %s", tostring(err)) end
     end
 end
 

@@ -131,7 +131,7 @@ function ns.Fire(event, ...)
     dispatching = dispatching + 1
     for _, fn in ipairs(handlers[event] or {}) do
         local ok, err = pcall(fn, ...)
-        if not ok and ns.Log then ns.Log.Add("error", "%s handler: %s", event, tostring(err)) end
+        if not ok and ns.Log then ns.Log.Caught("error", "%s handler: %s", event, tostring(err)) end
     end
     dispatching = dispatching - 1
     if dispatching > 0 or #afterEvent == 0 then return end
@@ -139,7 +139,7 @@ function ns.Fire(event, ...)
     afterEvent = {}
     for _, fn in ipairs(queue) do
         local ok, err = pcall(fn)
-        if not ok and ns.Log then ns.Log.Add("error", "after %s: %s", event, tostring(err)) end
+        if not ok and ns.Log then ns.Log.Caught("error", "after %s: %s", event, tostring(err)) end
     end
 end
 

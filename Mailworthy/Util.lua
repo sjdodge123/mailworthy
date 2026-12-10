@@ -30,7 +30,7 @@ function Util.Signal(area)
     function signal.Fire(...)
         for _, fn in ipairs(listeners) do
             local ok, err = pcall(fn, ...)
-            if not ok and ns.Log then ns.Log.Add("error", "%s listener: %s", tostring(area), tostring(err)) end
+            if not ok and ns.Log then ns.Log.Caught("error", "%s listener: %s", tostring(area), tostring(err)) end
         end
     end
     function signal.Count() return #listeners end

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kept materials: a way to the auction house, and price spikes</title>
+<!-- Option sheet (2026-12-10). Operator: "my druid is a skinner and a leatherworker ... recently the price
+     of light leather spiked on the AH and was selling for 20s a stack, i would like mailworthy to pick up on
+     that spike and recommend selling at those prices ... give me more agency of the routing in those
+     scenarios. I saw it showed BH and there wasnt an easy way to override that and send it to auction".
+     Nothing here is built. Every number is the rule as it runs today (Valuation.Evaluate, run on the case
+     below), or says it is judgement. Static: no script. -->
+<style>
+  :root {
+    --gold: #ffd100; --text: #f2e8d0; --dim: #b9ad92; --edge: #8a6a2a; --edge-hi: #e0b44c;
+    --panel: #15110c; --row: #221b12; --row-alt: #1c160f; --mint: #33ff99; --note: #9ec7ff;
+    --ba-bg: #3d8533; --bh-bg: #268073; --ah-bg: #3366bf; --v-bg: #6b6b6b; --warn: #ffb060;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font: 13px/1.45 "Trebuchet MS", "Segoe UI", Arial, sans-serif; color: var(--text); min-height: 100vh;
+    background: radial-gradient(ellipse at 30% 20%, #3a4a3a 0%, #1d241c 45%, #0d110d 100%) fixed;
+  }
+  .page { padding: 18px 24px 40px; max-width: 980px; }
+  h1 { margin: 0 0 4px; font: bold 20px Georgia, serif; color: var(--gold); }
+  h2 { margin: 26px 0 6px; font: bold 16px Georgia, serif; color: var(--gold); }
+  p { margin: 0 0 10px; max-width: 820px; }
+  .dim { color: var(--dim); }
+  .case { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 10px 14px; margin: 10px 0 4px; max-width: 820px; }
+  .case table { border-collapse: collapse; }
+  .case td { padding: 1px 14px 1px 0; vertical-align: top; }
+  .case td:first-child { color: var(--dim); white-space: nowrap; }
+  .opt { background: var(--panel); border: 1px solid #3a2e1c; border-radius: 8px; padding: 10px 14px; margin: 8px 0; max-width: 820px; }
+  .opt.rec { border-color: var(--mint); }
+  .opt h3 { margin: 0 0 4px; font: bold 13px "Trebuchet MS", Arial, sans-serif; color: var(--gold); }
+  .opt.rec h3::after { content: "  recommended"; color: var(--mint); font-weight: normal; }
+  .opt p { margin: 0 0 6px; }
+  .rows { margin: 6px 0 2px; border: 1px solid #3a2e1c; border-radius: 4px; overflow-x: auto; }
+  .r { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--row); min-height: 30px; white-space: nowrap; }
+  .r + .r { background: var(--row-alt); }
+  .grp { padding: 4px 8px 1px; color: var(--dim); font-size: 11px; }
+  .chip { display: inline-block; min-width: 26px; text-align: center; padding: 1px 5px; border-radius: 3px; font: bold 11px Arial; color: #fff; }
+  .chip.bh { background: var(--bh-bg); } .chip.ah { background: var(--ah-bg); } .chip.ba { background: var(--ba-bg); } .chip.v { background: var(--v-bg); }
+  .name { color: #fff; min-width: 150px; }
+  .why { color: var(--dim); font-size: 12px; flex: 1; }
+  .gain { color: var(--mint); font-size: 12px; }
+  .spike { color: var(--warn); font-size: 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--edge-hi); border-radius: 4px; overflow: hidden; }
+  .seg span { padding: 2px 9px; font: bold 11px Arial; color: var(--dim); background: #2b241c; }
+  .seg span + span { border-left: 1px solid var(--edge); }
+  .seg span.on { color: var(--mint); background: #1f3a2a; }
+  .seg span.hint { color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+  table.n { border-collapse: collapse; margin: 6px 0; }
+  table.n td, table.n th { padding: 3px 12px 3px 0; text-align: left; vertical-align: top; }
+  table.n th { color: var(--dim); font-weight: normal; border-bottom: 1px solid #3a2e1c; }
+  code { color: var(--note); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Kept materials: a way to the auction house, and price spikes</h1>
+  <p class="dim">Option sheet, 2026-12-10.</p>
+  <div class="case">
+    <b>Picked by the operator, 2026-12-10:</b> "1a, 2b 3a ... 6a. yes. 7a, no go with 7b".
+    <table>
+      <tr><td>1A</td><td>Here | Alt | AH on a kept row, AH for this visit only.</td></tr>
+      <tr><td>2B</td><td>A kept material past the bar moves to Mailing as AH by itself; Here puts it back.</td></tr>
+      <tr><td>3A</td><td>The bar: at least twice the usual price, and the gain over buying it back clears the usual minimum.</td></tr>
+      <tr><td>4</td><td><b>Open.</b> "this is a little trickier with a commodity like leather. the longshot rule moreso applies to a piece of gear that might or might not sell. the price of a commodity like leather is a lot more solid and doesnt swing around like a random piece of gear would. the volume that the leather is selling at speaks a lot more about the ability to sell." Neither 4A nor 4B: a rule for commodities that reads the volume listed, to be proposed with numbers.</td></tr>
+      <tr><td>5C+</td><td>"why does a soulbound V item not appear? if its marked as V it should appear no?"; "mailworthy is still marking this item as V but just not surfacing it in the vendor window. so it feels wrong"; "5C: listed apart"; "but i want them to still function off the same button". Listed in the vendor window under their own heading, and sold by the same Vendor all button. Not built in this PR.</td></tr>
+      <tr><td>6A</td><td>One chat line, once a session, when Mailworthy catches an error. <b>Built</b> (<code>Log.ERROR_NOTE</code>).</td></tr>
+      <tr><td>7B</td><td>Releases as today.</td></tr>
+    </table>
+  </div>
+
+  <h2>What happens today, on your case</h2>
+  <div class="case">
+    <table>
+      <tr><td>The bags</td><td>20 Light Leather (a vendor pays 15c each), on a druid with Skinning and Leatherworking below 135</td></tr>
+      <tr><td>The market</td><td>usually about 22c each; the last scan says 1s each (20s a stack)</td></tr>
+      <tr><td>What Mailworthy says</td><td><span class="chip bh">BH</span> "your Leatherworking needs it (until skill 135 ...)". <b>The price is never read</b>: a material this character's own profession still uses stays before anything else ("me first").</td></tr>
+      <tr><td>Your guess</td><td>"it looks at one piece, 1s, under the threshold". It doesn't: the rule values the whole 20 (see the table). The spike is lost for two other reasons, below.</td></tr>
+    </table>
+  </div>
+  <table class="n">
+    <tr><th>Who holds the 20 Light Leather</th><th>Price history</th><th>Verdict today</th></tr>
+    <tr><td>Leatherworker under 135 (you)</td><td>any</td><td>BH, kept. Price not read.</td></tr>
+    <tr><td>Same, "Sell what I gather" on (Settings)</td><td>1s today, 22c the four days before</td><td>V, "not worth it": valued at the 3-day median, 22c (gain -2c against a 1s minimum)</td></tr>
+    <tr><td>Same</td><td>1s today and yesterday</td><td>AH, +14s 80c (two of the last three days are at the price)</td></tr>
+    <tr><td>Same</td><td>3s today, 22c before (13x)</td><td>AH, "a long shot" (about 7% to hold, expected +1s 03c)</td></tr>
+    <tr><td>3 Light Leather, no profession</td><td>settled at 1s</td><td>AH, +1s 60c. Only a single piece fails (+0c).</td></tr>
+  </table>
+  <p class="dim">(The last row counted the deposit at the 1s minimum, as main did when this sheet was written. Since sjdodge123/mailworthy#154, a 1c minimum, it is +1s 98c and a single piece +50c: still under the 1s minimum gain. The 20-stack rows don't change: their deposit, 1s 80c, is over either minimum.)</p>
+  <p>So: (1) a kept material never looks at the price, and (2) a spike on its first scanned day is valued at the
+  median unless it is about 13 times the usual price. The row does have a switch today, <b>Here | Alt</b>: Alt mails it to the
+  bank alt. But Alt means "bank it there", it is <b>remembered</b> for that item until you flip it back, and nothing on the
+  row says what the auction house would pay.</p>
+
+  <h2>1. A way to the auction house on a kept row</h2>
+  <div class="opt rec">
+    <h3>1A. A third segment, for this visit only: Here | Alt | AH</h3>
+    <div class="rows">
+      <div class="grp">Staying</div>
+      <div class="r"><span class="chip bh">BH</span><span class="name">Light Leather x20</span><span class="why">your Leatherworking needs it (until 135, you're at 90)</span><span class="seg"><span class="on">Here</span><span>Alt</span><span>AH</span></span></div>
+      <div class="grp">after pressing AH: Mailing, to your bank alt</div>
+      <div class="r"><span class="chip ah">AH</span><span class="name">Light Leather x20</span><span class="why">auction house: you picked it</span><span class="gain">+14s 80c</span><span class="seg"><span>Here</span><span>Alt</span><span class="on">AH</span></span></div>
+    </div>
+    <p>AH mails it to the bank alt to be sold, <b>this visit only</b> (like a binding picked on a row: cleared when the mailbox closes). Here and Alt stay as they are, remembered. Same limits as Alt: never past a hard keep, a failed price call or a binding naming this character, and only while the bank alt takes this visit's mail. With a controller it is one more stop of Square on the row.</p>
+  </div>
+  <div class="opt">
+    <h3>1B. The same, and also on a "not worth it" row (V)</h3>
+    <p>As 1A, plus <b>Here | AH</b> on a row the rule keeps for the vendor because its price doesn't clear the minimum gain, so a spike you believe in can go with one press. Never on a hard keep, vendor trash (grey) or without a price source.</p>
+  </div>
+  <div class="opt">
+    <h3>1C. Nothing new</h3>
+    <p>Alt already mails it. It stays remembered and unlabelled for selling.</p>
+  </div>
+
+  <h2>2. Does Mailworthy point out a spike on a material it keeps?</h2>
+  <div class="opt rec">
+    <h3>2A. It says so; you press</h3>
+    <div class="rows">
+      <div class="grp">Staying</div>
+      <div class="r"><span class="chip bh">BH</span><span class="name">Light Leather x20</span><span class="spike">AH today 1s each, usually 22c: +13s 40c over buying it back</span><span class="seg"><span class="on">Here</span><span>Alt</span><span class="hint">AH</span></span></div>
+    </div>
+    <p>The row stays under Staying and the bag tag stays BH; the row's line and its tooltip give the price, and the AH segment is outlined. Nothing moves until you press. "Me first" is unchanged.</p>
+  </div>
+  <div class="opt">
+    <h3>2B. It moves by itself</h3>
+    <p>A kept material past the bar of pick 3 is listed under Mailing as AH; Here on its switch puts it back. This changes the Safety rule "what this character's own professions still use stays with it": a leatherworker's leather would leave on a price alone.</p>
+  </div>
+  <div class="opt">
+    <h3>2C. No hint</h3>
+    <p>Only the switch of pick 1.</p>
+  </div>
+
+  <h2>3. What counts as a spike worth pointing out (for 2A or 2B)</h2>
+  <p class="dim">For a material you keep, the vendor is the wrong yardstick: selling it means buying it back later. So the gain is counted against buying the same 20 back at the usual price (the 3-day median, or TradeSkillMaster's market value when lower). Your case: sale after the 5% cut 19s 00c, half the 1s 80c deposit, 30c postage, 20 bought back at 22c (4s 40c): <b>+13s 40c</b>. Only on a scan from today or yesterday. The bars are judgement, not measured.</p>
+  <div class="opt rec">
+    <h3>3A. At least twice the usual price, and the gain over buying back clears the usual minimum (1s and 25%)</h3>
+    <p>Light Leather at 1s (4.5x): pointed out. At 35c (1.6x, +1s 05c): not. At 44c (2x, +2s 76c): pointed out.</p>
+  </div>
+  <div class="opt">
+    <h3>3B. Any gain over buying back that clears the minimum</h3>
+    <p>Also at 35c (+1s 05c). More hints, on ordinary day-to-day movement.</p>
+  </div>
+  <div class="opt">
+    <h3>3C. At least three times the usual price</h3>
+    <p>1s: pointed out. 44c and 60c: not.</p>
+  </div>
+
+  <h2>4. A first-day spike on an item it doesn't keep ("not worth it")</h2>
+  <div class="opt rec">
+    <h3>4A. The rule stays; the row says what today's price would bring</h3>
+    <div class="rows">
+      <div class="grp">Staying (with pick 1B)</div>
+      <div class="r"><span class="chip v">V</span><span class="name">Light Leather x20</span><span class="spike">not worth it at the 3-day median (22c); AH today 1s: up to +14s 80c</span><span class="seg"><span class="on">Here</span><span class="hint">AH</span></span></div>
+    </div>
+    <p>The median still decides what goes by itself (one overpriced listing can't empty your bags); you get the number and the press.</p>
+  </div>
+  <div class="opt">
+    <h3>4B. Loosen the long shot so a 4.5x first-day spike goes by itself</h3>
+    <p>On your case the long shot needs about a 20% chance to hold; it estimates 10% (a 4.5x spike, never seen in the four days before). To pass, the starting guess would have to count as 8 days of history instead of 2, and then the item's own history hardly matters any more: duds go too. Not recommended.</p>
+  </div>
+
+  <h2>5. The vendor window when something is tagged V but nothing is listed</h2>
+  <p class="dim">Today it opens by itself only with something to sell. With nothing listed but a V tag in the bags (a soulbound piece that isn't vendor-pinned, or an item another player mailed you) it stays closed and its button reads "Mailworthy: no V items", beside a V tag.</p>
+  <div class="opt rec">
+    <h3>5A. It opens and says why nothing is listed</h3>
+    <p>The window's own line, as it reads today once opened by hand: "Tagged V, not listed: Brawler's Pants (soulbound). A soulbound item is sold here only once you vendor-pin it ...". The button reads "Mailworthy: V not listed (1)".</p>
+  </div>
+  <div class="opt">
+    <h3>5B. As today</h3>
+    <p>Closed with nothing to sell. Since 2026-12-10 <code>/mw report</code> says why ("last merchant visit: 0 stacks to sell, 1 tagged V not listed: nothing to sell").</p>
+  </div>
+
+  <h2>6. When Mailworthy catches an error of its own</h2>
+  <p class="dim">Today the error goes to the log and nothing is said: a window that didn't open looks like "sometimes it doesn't come up".</p>
+  <div class="opt rec">
+    <h3>6A. One chat line, once a session</h3>
+    <p>"Mailworthy: something went wrong and a window or a tag may be missing. /mw report has the details."</p>
+  </div>
+  <div class="opt">
+    <h3>6B. Silent, as today</h3>
+  </div>
+
+  <h2>7. Releases</h2>
+  <div class="opt rec">
+    <h3>7A. Beta first</h3>
+    <p>"tag vX.Y.Z" publishes <code>vX.Y.Z-beta1</code> (a CurseForge beta file) first; the plain tag follows on your word after one session in game and a clean <code>/mw report</code> (no <code>[error]</code> line, the windows that open by themselves each with their line).</p>
+  </div>
+  <div class="opt">
+    <h3>7B. As today</h3>
+    <p>A plain tag publishes the release file once CI passes.</p>
+  </div>
+</div>
+</body>
+</html>

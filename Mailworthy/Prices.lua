@@ -521,7 +521,7 @@ local function fire()
     watch.fired = watch.fired + 1
     for _, fn in ipairs(watch.callbacks) do
         local ok, err = pcall(fn)
-        if not ok then ns.Log.Add("error", "price write callback: %s", tostring(err)) end
+        if not ok then ns.Log.Caught("error", "price write callback: %s", tostring(err)) end
     end
 end
 
@@ -556,7 +556,7 @@ function Prices.WatchWrites()
     end
     local ok, err = pcall(hooksecurefunc, target, "SetPrice", function()
         local okWrite, errWrite = pcall(Prices.OnAuctionatorWrite)
-        if not okWrite then ns.Log.Add("error", "price watch: %s", tostring(errWrite)) end
+        if not okWrite then ns.Log.Caught("error", "price watch: %s", tostring(errWrite)) end
     end)
     if not ok then
         watch.why = "hook failed: " .. tostring(err)

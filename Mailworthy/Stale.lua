@@ -232,7 +232,7 @@ ns.Comms.Register("F", {
 
 ns.On("MAIL_SHOW", function()
     local ok, nudge = pcall(Stale.Current)
-    if not ok then return ns.Log.Add("stale", "error: %s", tostring(nudge)) end
+    if not ok then return ns.Log.Caught("stale", "error: %s", tostring(nudge)) end
     local text = Stale.ChatText(nudge)
     if text then ns.Print(text) end
 end)

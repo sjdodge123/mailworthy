@@ -219,7 +219,7 @@ function Border.InstallTooltip()
     end
     local ok, err = pcall(processor.AddTooltipPostCall, itemType, function(tooltip, data)
         local okLine, errLine = pcall(onTooltip, tooltip, data)
-        if not okLine then ns.Log.Add("border", "tooltip error: %s", tostring(errLine)) end
+        if not okLine then ns.Log.Caught("border", "tooltip error: %s", tostring(errLine)) end
     end)
     ns.Log.Add("border", "lock tooltip line %s", ok and "installed" or ("failed: " .. tostring(err)))
     return ok
@@ -264,7 +264,7 @@ function Border.RefreshButton(button, bag, slot, itemID, wanted, link)
     end
     for _, fn in ipairs(decorators) do
         local okDecorate, err = pcall(fn, button, bag, slot, itemID, link)
-        if not okDecorate then ns.Log.Add("border", "decorator error: %s", tostring(err)) end
+        if not okDecorate then ns.Log.Caught("border", "decorator error: %s", tostring(err)) end
     end
 end
 
@@ -319,7 +319,7 @@ function Border.RefreshAll()
     for _, fn in ipairs(refreshers) do
         if wanted == nil then wanted = Border.Wanted() end
         local ok, err = pcall(fn, wanted)
-        if not ok then ns.Log.Add("border", "refresher error: %s", tostring(err)) end
+        if not ok then ns.Log.Caught("border", "refresher error: %s", tostring(err)) end
     end
 end
 
@@ -346,7 +346,7 @@ function Border.Install()
         if type(frame.UpdateItems) == "function" then
             local ok = pcall(hooksecurefunc, frame, "UpdateItems", function(self)
                 local okRefresh, err = pcall(Border.RefreshFrame, self)
-                if not okRefresh then ns.Log.Add("border", "refresh error: %s", tostring(err)) end
+                if not okRefresh then ns.Log.Caught("border", "refresh error: %s", tostring(err)) end
             end)
             if ok then
                 hooked = hooked + 1

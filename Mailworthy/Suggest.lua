@@ -115,12 +115,12 @@ function Suggest.JoinCheck()
     if next(ns.Routes.GroupNames()) == nil then return end
     local ok, scan = pcall(ns.Bags.Evaluate, ns.Bags.Settings())
     if not ok then
-        ns.Log.Add("suggest", "scan error: %s", tostring(scan))
+        ns.Log.Caught("suggest", "scan error: %s", tostring(scan))
         return
     end
     local okList, list = pcall(ns.Routes.Suggestions, scan, ns.Config.BankAlt())
     if not okList then
-        ns.Log.Add("suggest", "suggestions error: %s", tostring(list))
+        ns.Log.Caught("suggest", "suggestions error: %s", tostring(list))
         return
     end
     for _, s in ipairs(list) do
@@ -169,7 +169,7 @@ function Suggest.Alts()
     if not Suggest.AltsOn() then return {} end
     local ok, list = pcall(ns.Routes.AltCrafters, ns.Config.BankAlt())
     if not ok then
-        ns.Log.Add("suggest", "alt crafters error: %s", tostring(list))
+        ns.Log.Caught("suggest", "alt crafters error: %s", tostring(list))
         return {}
     end
     return list

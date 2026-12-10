@@ -278,6 +278,7 @@ end
 --- player's names, or a pair they said "Not for" to. Whatever Settings > Suggestions says: a press opened this.
 function UI.Suggestions()
     local ok, list = pcall(ns.Routes.AltCrafters, ns.Config.BankAlt())
+    if not ok then ns.Log.Caught("setup", "alt crafters error: %s", tostring(list)) end
     if not ok or type(list) ~= "table" then return {} end
     for i = #list, UI.SUGGESTIONS + 1, -1 do list[i] = nil end
     return list
