@@ -680,7 +680,8 @@ Valuation.SPIKE_TIMES = 2
 --- Pure: a spike on `item` at `price`, or nil: { unit (the last scan's price), usual, times, sale (after
 --- the cut), deposit, depositCounted, postage, back (buying the units back at `usual`), over (the gain
 --- over buying back: what the bar reads), gain (over the vendor, as every other verdict counts it),
---- threshold, scans, tsmCap }. Decides nothing itself: Routes.SellChoice offers it on a kept row, and
+--- threshold, scans, tsmCap, own (Valuation.Own, when this account's own auctions lowered it) }.
+--- Decides nothing itself: Routes.SellChoice offers it on a kept row, and
 --- Bags' `decide` moves a profession's material on it (pick 2B).
 function Valuation.Spike(item, price, settings)
     settings = settings or Valuation.DEFAULTS
@@ -700,13 +701,27 @@ function Valuation.Spike(item, price, settings)
     local deposit = Valuation.Deposit(item.vendor, n, settings.duration, item.stacks)
     local counted = math.floor(deposit * Valuation.DepositShare(tsm and tsm.saleRate or nil, false, settings) + 0.000001)
     local sale = math.floor(last * n * (1 - settings.cut))
-    local back = usual * n
-    local over = sale - counted - postage - back
+    local back, vendor = usual * n, item.vendor * n
+    local over, gain = sale - counted - postage - back, sale - counted - postage - vendor
+    -- This account's own auctions of it (Valuation.Own; AGENTS "Safety": they go into every auction
+    -- verdict, and only ever lower what an item is worth). One that keeps expiring sells at its own chance:
+    -- the sale and the deposit are weighed by it, as in the verdict, against buying back here. Not when it
+    -- sold at least as often as the starting guess (the verdict's guard). Codex review, 2026-12-10: a
+    -- material with 30 expired auctions and none sold was still moved on a spike.
+    local own = Valuation.Own(item, price)
+    if own and own.chance < own.prior - Valuation.OWN_EPSILON then
+        local ownCounted = math.floor(deposit * Valuation.DepositShare(own.chance, false, settings) + 0.000001)
+        local ownOver = math.floor(own.chance * (sale - back) + 0.000001) - ownCounted - postage
+        local ownGain = math.floor(own.chance * (sale - vendor) + 0.000001) - ownCounted - postage
+        if ownOver < over then over, gain, counted = ownOver, math.min(gain, ownGain), ownCounted end
+    else
+        own = nil
+    end
     local threshold = Valuation.Threshold(back, settings)
     if over < threshold then return nil end
     return { unit = last, usual = usual, times = last / usual, sale = sale, deposit = deposit, depositCounted = counted,
-        postage = postage, back = back, over = over, gain = sale - counted - postage - item.vendor * n,
-        threshold = threshold, scans = scans, tsmCap = tsmCap }
+        postage = postage, back = back, over = over, gain = gain,
+        threshold = threshold, scans = scans, tsmCap = tsmCap, own = own }
 end
 
 --- Pure: a spike in words: "1s each today, usually 22c".

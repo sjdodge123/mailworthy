@@ -2476,6 +2476,19 @@ describe("critical path: mailing", function()
         assert.equal(BANK_ALT, preview[2840], "9s each where 1s is usual: previewed to the bank alt, no click")
         assert.equal("AH", ns.MailWindow.PickText(2840), "and its switch says so")
         assert.is_nil(preview[2318], "a bank-here pin is the player's own decision: a spike never moves it")
+        -- Sent untouched: what the spike moved by itself is exactly what goes (Codex review, 2026-12-10: every
+        -- send here followed a press on the row).
+        for _, it in ipairs(ns.MailWindow.Result().mail) do
+            if it.itemID == 2840 then
+                assert.is_nil(it.result.picked, "no press")
+                assert.truthy(it.result.spike)
+            end
+        end
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        nextVisit()
+        assert.equal(BANK_ALT, previewed(ns)[2840], "the next visit's bars: by itself again")
         ns.MailWindow.PickFor(2840, ns.Routes.MINE):Click()
         assert.is_true(stays(2840), "Here: it stays")
         assert.is_nil(previewed(ns)[2840])
@@ -2484,10 +2497,11 @@ describe("critical path: mailing", function()
         assert.is_true(stays(2840), "the next visit, still spiking: held, with no click")
         ns.MailWindow.PickFor(2840, ns.Routes.AH):Click()
         assert.is_nil(ns.BankWhere.Get(2840), "AH: no longer held")
-        preview = previewed(ns)
-        assert.equal(BANK_ALT, preview[2840])
+        local released = previewed(ns)
+        assert.equal(BANK_ALT, released[2840])
         _G.MailworthyMailSend:Click()
         deliver(ns)
+        for itemID, to in pairs(released) do preview[itemID] = to end
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
         nextVisit()
         local again = previewed(ns)

@@ -275,7 +275,13 @@ local function cyclePick(item)
     end
     local before = ns.BankWhere.Entry(item.itemID)
     if not choose(item, nextState) then return false end
-    if item.bankRow and banked then passed = { link = item.link, itemID = item.itemID, before = before } end
+    -- A second saved side in a row (Here, then Alt: both are saved while a price spike is on, Routes.Choose)
+    -- replaces the first press's save, so what is put back later is what was there before the first
+    -- (Codex review, 2026-12-10: AH, Here, Alt, AH left the Here it had only passed through saved).
+    if item.bankRow and banked then
+        if was and was.link == item.link then before = was.before end
+        passed = { link = item.link, itemID = item.itemID, before = before }
+    end
     return true
 end
 

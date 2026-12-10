@@ -993,6 +993,9 @@ row, AH for the visit), **2B** ("it moves by itself") and **3A** (the bar). Buil
   wrong yardstick: selling it means buying it back, so the gain is counted against that. On the case: 19s 00c
   - 90c - 30c - 4s 40c = **+13s 40c**. At 44c (twice): +2s 76c, it moves. At 35c (1.6 times): +1s 05c, it
   doesn't. Never in a glut, after a failed price call, or with one scanned day alone (nothing to call usual).
+  This account's own auctions of the item (section 9) lower it as they lower any auction verdict: from 3
+  finished auctions that sold less often than the starting guess, the sale and the deposit are weighed by
+  that chance (0 sold of 30: no spike; 1 of 4: still one, at a lower figure; 5 of 6: the rule's own figure).
 - A material a profession keeps (Here or Alt) goes to the bank alt for the auction house while that holds,
   with no press: the one exception to "me first" (AGENTS.md "Safety"). Never to a binding, never a bank-here
   pin, a class skill's item or a reagent. Here or Alt pressed on its row is remembered and holds it.

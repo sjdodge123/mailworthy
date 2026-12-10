@@ -112,7 +112,9 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   profession keeps (Here or Alt; never a bank-here pin, a class skill's item or a reagent) goes to that AH
   place **by itself** while its price is a spike (`Valuation.Spike`): today's or yesterday's scan at least
   twice the usual price (the 3-day median, or TradeSkillMaster's market value when lower), and selling it
-  now worth at least the usual minimum gain more than buying the same units back at that usual price. It
+  now worth at least the usual minimum gain more than buying the same units back at that usual price (this
+  account's own auctions of it lower that like any auction verdict; a tag's scan moves nothing where the
+  mailbox wouldn't: no bank alt, skipped, or the bank alt itself). It
   is previewed like anything mailed (the "AH spike" chip, AH lit on its switch), never goes to a binding,
   and Send: AH off holds it. Here or Alt pressed on its row during the spike is remembered and holds it
   there through this spike and later ones; AH on that row forgets a Here or Alt saved that way.

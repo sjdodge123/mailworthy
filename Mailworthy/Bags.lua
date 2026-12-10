@@ -347,7 +347,9 @@ local function scanContext(settings)
         end
     end
     local ctx = { settings = settings, source = source, priced = source ~= nil, routes = routes,
-        classRoutes = false, gearRoutes = false }
+        classRoutes = false, gearRoutes = false,
+        -- A tag's scan: would the mailbox hold the bank alt's share (none saved, skipped, this character)?
+        tagHold = settings.forTags and Bags.HoldReason() or nil }
     for _, r in ipairs(routes) do
         -- Class bindings (Routes, Classes.lua) need each item's class line: read only when there's one.
         ctx.classRoutes = ctx.classRoutes or r.class ~= nil
@@ -528,8 +530,13 @@ local function decide(item, ctx)
     -- A price spike on a material a profession keeps (Valuation.Spike; pick 2B: "it moves by itself"): it
     -- goes to the auction house with no press, after the visit's pick and only while no side is saved for
     -- it (`item.where`: Here or Alt pressed on its row holds it there through the spike).
+    -- A tag's scan has no `hold` (a tag says what an item is for), so it asks the mailbox's own question:
+    -- with no bank alt, with it skipped, or on the bank alt itself nothing moves, the tag stays BH and the
+    -- bank dock still lists it (Codex review, 2026-12-10: the tag said AH where the mailbox kept it).
     local spiked = false
-    if pick == nil and sell and sell.spike and item.where == nil then pick, spiked = ns.Routes.AH, true end
+    if pick == nil and sell and sell.spike and item.where == nil and not ctx.tagHold then
+        pick, spiked = ns.Routes.AH, true
+    end
     if pick == ns.Routes.MINE and moved then
         result, pickState = copy(own), pick
         result.picked = true
@@ -566,6 +573,7 @@ local function decide(item, ctx)
     end
     -- A spike a saved side holds back: said on the row that stays (MailRows' WhyKept).
     local spike = sell and sell.spike or nil
+    if spike and ctx.tagHold then spike = nil end
     if spike and not result.spike then result.spikeHeld = spike end
     return { own = own, result = result, choices = choices, pickState = pickState, bankHere = bankHere, alt = alt,
         bankRow = base, bankFor = base and own.neededID and { id = own.neededID, name = own.neededBy } or nil,
@@ -701,7 +709,10 @@ local function tally(result, item, stacksTo)
         local shot = not item.result.to and item.result.longShot or nil
         if shot then
             t.longShots, t.longGain = t.longShots + 1, t.longGain + shot.gain
-        elseif result.priced and not item.result.to and item.result.gain == nil then
+        elseif result.priced and not item.result.to and item.result.gain == nil
+            and not (item.result.sell and item.result.ahUnit) then
+            -- (not a kept row's AH pressed on an item whose price the rule has and doesn't stand behind:
+            -- it has a price, and no gain is claimed for it; Codex review, 2026-12-10)
             t.unpriced = t.unpriced + 1
         end
         if not stacksTo[to] then
