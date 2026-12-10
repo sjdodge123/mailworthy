@@ -499,19 +499,27 @@ describe("potions bindings", function()
         assert.is_nil(find(result.mail, GREATER_HEALING).result.to, "and the healing potions follow the normal rule")
     end)
 
-    it("never a guild rule, never a suggested binding (4A)", function()
+    -- Rule changed on purpose (operator, 2026-12-10: "the health/mana pots dont have guild equivalents"):
+    -- before, "never a guild rule" (4A): the guild editor had no potions row and no member could draft one.
+    -- A guild's potions rule travels in its own message (spec/guild_consumables_spec.lua), never in the
+    -- template's, and still only a guild master or an officer makes one.
+    it("never a suggested binding (4A); a guild rule only in its own message, only by the guild master or an officer", function()
         for _, what in pairs(ns.Routes.POTIONS) do
             assert.same({ nil, "not a crafting profession" }, { ns.Routes.AddTemp(BOB, what, "visit") })
-            assert.is_nil(ns.Guild.DraftAdd(BOB, what))
+            assert.is_nil(ns.Guild.DraftAdd(BOB, what), "not in a guild")
         end
-        assert.is_nil(ns.Guild.DecodePart("100|Guild Master|1/1|potions:mana=Bob Surname:1000"), "no such rule on the wire")
-        assert.is_nil(ns.Guild.DecodePart("100|Guild Master|1/1|potions=Bob Surname:1000"), "no such rule on the wire")
+        assert.is_nil(ns.Guild.DecodePart("100|Guild Master|1/1|potions:mana=Bob Surname:1000"), "no such rule in the template's message")
+        assert.is_nil(ns.Guild.DecodePart("100|Guild Master|1/1|potions=Bob Surname:1000"), "no such rule in the template's message")
         WowStub.state.guild = { clubId = 7, name = "Bank Of Azeroth", members = {
             { name = "Guild Master", rank = 0, online = true }, { name = BOB, rank = 3, online = true } } }
-        WowStub.state.guildRank = 0
-        for _, what in pairs(ns.Routes.POTIONS) do assert.is_nil(ns.Guild.DraftAdd(BOB, what)) end
+        for _, what in pairs(ns.Routes.POTIONS) do assert.is_nil(ns.Guild.DraftAdd(BOB, what), "a plain member can't") end
+        local kinds = {}
         for _, o in ipairs(ns.RoutesUI.Options({ name = BOB, class = "PALADIN", professions = {} }, true)) do
-            assert.is_nil(o.potions, "the guild editor has no potions row")
+            if o.potions then kinds[#kinds + 1] = o.potions end
+        end
+        assert.same({ "healing", "mana" }, kinds, "the guild editor has a row for each kind")
+        for _, o in ipairs(ns.RoutesUI.Options({ name = BOB, class = "ROGUE", professions = {} }, true)) do
+            assert.is_true(o.potions ~= "mana", "no Mana potions row for a rogue, in the guild editor neither")
         end
         -- a personal potions binding leaves every guild rule in force
         for _, m in ipairs(ns.Guild.Encode(WowStub.state.serverTime - 60, "Guild Master", { { profession = 171, to = BOB } })) do

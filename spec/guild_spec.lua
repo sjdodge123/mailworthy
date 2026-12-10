@@ -516,14 +516,17 @@ describe("guild template", function()
             local bobAt
             for i, c in ipairs(ns.RoutesUI.Candidates()) do if c.name == BOB then bobAt = i end end
             _G["MailworthyFriendsPick" .. bobAt]:Click()
-            _G.MailworthyFriendsProfession4:Click() -- Enchanting
+            -- (2026-12-10: Healing potions, Mana potions and Food come first, as for a binding)
+            assert.truthy(_G.MailworthyFriendsProfession7:GetText():find("Enchanting", 1, true))
+            _G.MailworthyFriendsProfession7:Click() -- Enchanting
             assert.equal("guild", ns.RoutesUI.View(), "a rule returns to the guild view")
             assert.equal(BOB, ns.Guild.Draft()[1].to)
             _G.MailworthyFriendsCapUp1:Click()
             assert.equal(2500, ns.Guild.Draft()[1].cap, "a new rule starts at 10s (2026-11-11); one step up: 25s")
             _G.MailworthyFriendsAdd:Click()
             _G.MailworthyFriendsPick1:Click() -- yourself
-            _G.MailworthyFriendsProfession8:Click() -- Tailoring
+            assert.truthy(_G.MailworthyFriendsProfession11:GetText():find("Tailoring", 1, true))
+            _G.MailworthyFriendsProfession11:Click() -- Tailoring
             assert.equal("Rettana Quilwrit", ns.Guild.Draft()[2].to)
             assert.equal("Publish to guild", _G.MailworthyFriendsPublish:GetText())
             WowStub.state.addonMessages = {}
