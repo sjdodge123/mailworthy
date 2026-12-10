@@ -258,7 +258,7 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   or alone, its other numbers go into every auction verdict (`Prices.TSMSignals`, `Valuation.TSM`; operator,
   2026-11-30: "can we build out the tsm data integrations so that our recommendations are more accurate?", pick
   "Every AH verdict"): its market value caps the price like the median does (only while its realm data is within
-  the age limit), its sale rate says how much of the deposit counts in place of the flat half, and in a long shot
+  the age limit; a trade good counted by its depth, below, starts from that value and can count above it), its sale rate says how much of the deposit counts in place of the flat half, and in a long shot
   the sale rate is the chance at the usual price and the market value tells a leftover listing from a market that
   moved. They change what an item is worth, never past a keep; and, like any price, what a price rule then does with it
   (a binding's cap and an Enchanting binding's Gear switch read the same capped price: `Valuation.UnitPrice`),

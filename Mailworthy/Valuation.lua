@@ -558,15 +558,32 @@ function Valuation.DepthPrice(item, price, usual)
     if type(price) ~= "table" or price.failed or price.ah == nil or not usual or usual <= 0 then return usual, nil end
     local age = tonumber(price.age)
     if age == nil or age > Valuation.LONG_SHOT_AGE then return usual, nil end
-    local listed = tonumber(price.available)
-    if not listed or listed <= 0 then return usual, nil end
+    local listed = Valuation.Listed(price)
+    if not listed then return usual, nil end
     local last = price.ah
     if price.exact == false then last = math.floor(last * (1 - Valuation.INEXACT_HAIRCUT)) end
     if last <= usual then return usual, nil end
     local n = math.max(1, tonumber(item.count) or 1)
+    -- Never in a glut, whoever asks (Codex review, 2026-12-10: the verdict asked for the floor price and
+    -- got no depth, a binding's cap asked for the usual one and got it: two prices for one item).
+    if Valuation.Liquidity(price, n).glut then return usual, nil end
     local counted = math.floor(usual * (last / usual) ^ (listed / (listed + n)) + 0.5)
-    if counted <= usual then return usual, nil end
+    if not (counted > usual and counted <= last) then return usual, nil end -- (a NaN is neither)
     return counted, { usual = usual, last = last, listed = listed }
+end
+
+--- Pure: the units listed at the last scan as a rule may count them (`price.available`), or nil for no
+--- count: none recorded (nil, and 0: an item with a price had at least one unit listed, so 0 is a count
+--- that wasn't taken, never an empty market), not a finite number (Codex review, 2026-12-10: a count of
+--- inf made the price NaN, and a cap compared with NaN lets everything through), or a count of another day
+--- than the price's (`price.availableDay` and `price.day`, Prices.LookupAuctionator: the newest history
+--- row can be older than the scan the price is from; days that can't be told are taken as the same).
+function Valuation.Listed(price)
+    if type(price) ~= "table" then return nil end
+    local listed = tonumber(price.available)
+    if not listed or listed ~= listed or listed <= 0 or listed == math.huge then return nil end
+    if price.availableDay ~= nil and price.day ~= nil and price.availableDay ~= price.day then return nil end
+    return listed
 end
 
 --- Pure: the unit price an item is valued at, everywhere a rule reads one (the verdict, a binding's cap,
@@ -741,7 +758,7 @@ function Valuation.Spike(item, price, settings)
     -- that count (or for a material that is no trade good) the last scan itself, as pick 3A was built.
     local last, depth = Valuation.DepthPrice(item, price, usual)
     if not depth then
-        local known = item.classID == Valuation.TRADE_GOODS and (tonumber(price.available) or 0) > 0
+        local known = item.classID == Valuation.TRADE_GOODS and Valuation.Listed(price) ~= nil
         if known then return nil end -- counted, and not above the usual price
         last = price.ah
         if price.exact == false then last = math.floor(last * (1 - Valuation.INEXACT_HAIRCUT)) end

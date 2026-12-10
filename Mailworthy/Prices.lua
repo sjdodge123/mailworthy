@@ -482,15 +482,20 @@ function Prices.LookupAuctionator(link)
     local history = Prices.History(link)
     local ok, ah = try(api.GetAuctionPriceByItemLink, Prices.CALLER, link)
     local de, deSource = Prices.DisenchantValueFor(link)
+    local age = tonumber((call(api.GetAuctionAgeByItemLink, Prices.CALLER, link)))
     return {
         ah = ok and copper(ah) or nil,
         failed = not ok or nil, -- the price call itself failed: never "no price yet" (AGENTS safety)
-        age = tonumber((call(api.GetAuctionAgeByItemLink, Prices.CALLER, link))),
+        age = age,
         exact = exact,
         de = de,
         deSource = de ~= nil and deSource or nil,
         history = history,
         available = history and history[1].available or nil,
+        -- Whose day that count is, and the price's own (Auctionator's scan days: Valuation.Listed counts
+        -- the units only when they are the same day's; Codex review, 2026-12-10).
+        availableDay = history and history[1].day or nil,
+        day = age and (Prices.ScanDay(time()) - age) or nil, -- (the client's clock: Auctionator's own)
         source = "Auctionator",
     }
 end

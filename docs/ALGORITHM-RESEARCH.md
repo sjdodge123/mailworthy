@@ -1043,7 +1043,11 @@ long shot no longer runs for an item priced this way (it would be the same price
   it at 60c (+5s 80c over buying back), 400 at 93c (+12s 07c).
 - With no count of units listed (TradeSkillMaster alone gives none) nothing changes: the median for the
   verdict, the last scan for the spike bar as pick 3A was built.
-- Never in a glut (valued at the floor), never above the last scan, never under the usual price.
+- Never in a glut (valued at the floor, for every caller: `DepthPrice` asks `Liquidity` itself), never above
+  the last scan, never under the usual price.
+- A count is no count (`Valuation.Listed`) when it is 0 (an item with a price had at least one unit listed:
+  the count wasn't taken), not a finite number, or of another day than the price (`price.availableDay`
+  against `price.day`: Auctionator's newest history row can be older than the scan its price is from).
 - It can count a trade good above TradeSkillMaster's market value, which until now capped every price:
   that value is a 14-day weighted average and would hold a real first-day move down like the median does.
   Not discussed with the operator: said in the PR.

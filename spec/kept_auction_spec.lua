@@ -167,6 +167,56 @@ describe("a kept material and the auction house", function()
             assert.equal("ah", V.Evaluate(leather(), listed(40), S).route)
         end)
 
+        -- Codex review, 2026-12-10, four findings.
+        it("in a glut no caller gets it: a binding's cap reads the price the verdict does", function()
+            -- 400 listed against our 20, and the last three days' highs well under the week before: a glut
+            local p = { ah = 100, age = 0, available = 400, history = {
+                { maxSeen = 100, minSeen = 20 }, { maxSeen = 22, minSeen = 20 }, { maxSeen = 20, minSeen = 20 },
+                { maxSeen = 100, minSeen = 90 }, { maxSeen = 100, minSeen = 90 }, { maxSeen = 100, minSeen = 90 } } }
+            assert.is_true(V.Liquidity(p, 20).glut)
+            assert.is_nil(select(2, V.DepthPrice(leather(), p, 22)))
+            local unit = ns.Routes.Units(leather(), p, V.Settings(nil, false))
+            assert.equal(22, unit, "the usual price, as before: never 93c")
+            assert.is_nil(V.Evaluate(leather(), p, V.Settings(nil, false)).depth)
+        end)
+
+        it("a count that isn't the price's own day, isn't a number, or is 0 is no count", function()
+            assert.equal(40, V.Listed(listed(40)))
+            assert.is_nil(V.Listed(listed(40, { availableDay = 2526, day = 2530 })), "the newest history row is 4 days older")
+            assert.equal(40, V.Listed(listed(40, { availableDay = 2530, day = 2530 })))
+            assert.equal(40, V.Listed(listed(40, { availableDay = 2530 })), "a day that can't be told: taken as the same")
+            for _, bad in ipairs({ 0, -3, math.huge, -math.huge, 0 / 0 }) do
+                assert.is_nil(V.Listed(listed(bad)), tostring(bad))
+                local unit, depth = V.DepthPrice(leather(), listed(bad), 22)
+                assert.equal(22, unit, tostring(bad))
+                assert.is_nil(depth)
+            end
+            assert.is_nil(V.Listed(listed("many")))
+            assert.is_nil(V.Listed(nil))
+            -- no count: the spike reads the last scan itself, as pick 3A was built (0 with a price is a count
+            -- that wasn't taken: at least one unit was listed at that price)
+            local S = V.Settings(nil, false)
+            assert.equal(1340, V.Spike(leather(), listed(0), S).over)
+            assert.equal(1340, V.Spike(leather(), listed(400, { availableDay = 2526, day = 2530 }), S).over)
+            local unit = ns.Routes.Units(leather(), listed(math.huge), S)
+            assert.equal(22, unit, "never a NaN a cap can't compare")
+        end)
+
+        it("this account's own auctions and a partial send read the depth price too", function()
+            local S = V.Settings(nil, false)
+            local plain = V.Spike(leather(), listed(40), S)
+            local worse = V.Spike(leather({ auctions = { sold = 2, expired = 3 } }), listed(40), S)
+            assert.equal(60, worse.unit)
+            assert.equal(168, worse.over, "3 in 7 to sell: 0.43 x (1140 - 440) - 102 of the deposit - 30")
+            assert.is_true(worse.over < plain.over, "lowered, from the depth price")
+            assert.is_nil(V.Spike(leather({ auctions = { sold = 1, expired = 3 } }), listed(40), S),
+                "2 in 6 at 60c no longer clears the bar (at the last scan's 1s it did)")
+            assert.is_nil(V.Spike(leather({ auctions = { sold = 0, expired = 30 } }), listed(40), S))
+            -- fewer of ours against the same 40 listed: the last scan counts for more (a receipt's figure only)
+            assert.equal(47, (V.DepthPrice(leather({ count = 40 }), listed(40), 22)))
+            assert.equal(60, (V.DepthPrice(leather({ count = 20 }), listed(40), 22)))
+        end)
+
         it("TradeSkillMaster's market value is the usual price it starts from", function()
             local p = listed(40, { tsm = { market = 15, current = true } })
             local unit, _, _, _, cap, depth = V.UnitPrice(p, nil, leather())
@@ -263,10 +313,12 @@ describe("a kept material and the auction house", function()
             end
             return table.concat(out, "\n")
         end
-        local function prices(today, usual, listed)
+        local function prices(today, usual, listed, staleBy)
             link = WowStub.link(LEATHER, "Light Leather")
-            local rows = { { rawDay = 9, maxSeen = today, available = listed }, { rawDay = 8, maxSeen = usual },
-                { rawDay = 7, maxSeen = usual } }
+            -- Auctionator's scan days: the newest row is today's, as the price is (age 0).
+            local day = ns.Prices.ScanDay(time())
+            local rows = { { rawDay = day - (staleBy or 0), maxSeen = today, available = listed },
+                { rawDay = day - (staleBy or 0) - 1, maxSeen = usual }, { rawDay = day - (staleBy or 0) - 2, maxSeen = usual } }
             _G.Auctionator = { API = { v1 = {
                 GetAuctionPriceByItemLink = function(_, l) return l == link and today or nil end,
                 GetAuctionAgeByItemLink = function() return 0 end,
@@ -423,6 +475,12 @@ describe("a kept material and the auction house", function()
                 .. " 5s 80c more than buying it back later at the usual price.", 1, true), where)
             prices(100, 22, 5)
             assert.truthy(find(ns.Bags.Evaluate().keep, LEATHER), "5 listed: a few units left, the leather stays")
+            -- Codex review, 2026-12-10: the newest history row, with its count, can be an older day than the price.
+            prices(100, 22, 5, 3)
+            local stale = find(ns.Bags.Evaluate().mail, LEATHER)
+            assert.truthy(stale, "a count from three days before the price is no count: the last scan itself, as pick 3A")
+            assert.equal(100, stale.result.ahUnit)
+            assert.are_not.equal(stale.price.availableDay, stale.price.day)
         end)
 
         it("with units listed, on a character that doesn't keep it: AH on the spike's first day, at the depth price", function()

@@ -895,7 +895,9 @@ local function workings(item, settings)
     if tsm then
         local bits = {}
         if tsm.market then
-            bits[#bits + 1] = "market value " .. money(tsm.market) .. ((r.tsmCap and " (caps the price)")
+            -- (counted by depth, a trade good starts from it and goes above: it no longer caps; Codex review)
+            bits[#bits + 1] = "market value " .. money(tsm.market) .. ((r.tsmCap and r.depth and " (the usual price)")
+                or (r.tsmCap and " (caps the price)")
                 or (not tsm.current and (tsm.age and (" (" .. tsm.age .. " days old: not used)") or " (age unknown: not used)"))
                 or "")
         end
