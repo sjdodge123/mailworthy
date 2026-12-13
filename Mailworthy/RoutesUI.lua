@@ -592,14 +592,22 @@ local function fillCandidates()
     return LIST_TOP - shown * LIST_ROW
 end
 
+-- What one of step 2's options stands for, as a binding's key names it ("potions:healing", "food:tank",
+-- "class:MAGE", a profession's ID); "food" for the Food row, which only leads to the kinds of eater.
+local function whatOf(p)
+    if type(p) ~= "table" then return nil end
+    if p.food then return "food" end
+    return (p.potions and ns.Routes.POTIONS[p.potions]) or (p.foodGroup and ns.Routes.FOOD[p.foodGroup])
+        or (p.class and ("class:" .. tostring(p.class))) or p.id
+end
+
 --- The player's own saved binding that step 2's option `p` stands for with `candidate` as its player: its
 --- key and the binding, or nil. Never a short-lived one (a press on its row saves it: Routes.Add), never a
 --- guild rule, never the Food row (it only leads to the kinds of eater).
 function UI.BoundKey(candidate, p)
     local name = candidate and ns.Routes.Clean(candidate.name) or nil
-    if not name or type(p) ~= "table" then return nil end
-    local what = (p.potions and ns.Routes.POTIONS[p.potions]) or (p.foodGroup and ns.Routes.FOOD[p.foodGroup])
-        or (p.class and ("class:" .. tostring(p.class))) or p.id
+    if not name or type(p) ~= "table" or p.food then return nil end
+    local what = whatOf(p)
     if not what then return nil end
     local key = ns.Routes.Key(what, name)
     local r = ns.Routes.Get(key)
@@ -803,18 +811,19 @@ end
 function UI.Bind(i)
     local p = picked and stepOptions()[i]
     if not p or not picked then return end
+    -- A row is pressed for the binding it shows, or for none, as drawn. Changed since (a Remove in the
+    -- mail window, a binding made elsewhere, rows that moved up or down): redraw, and the next press is
+    -- for what it then says. A "Sure?" never binds, and never removes another binding than the one it
+    -- asked about; a first press never removes.
+    if (p.bound or nil) ~= rowBound[i] then
+        setHint("")
+        UI.Refresh()
+        return
+    end
     if p.food then -- the Food row: which kind of eater, next
         foodStep = true
         setHint(target == "guild" and "Each member's own characters come first: a food one of them is best for never goes to the guild."
             or "Your own characters come first: a food one of them is best for never goes to a binding.")
-        UI.Refresh()
-        return
-    end
-    -- A row is pressed for what it shows: bound or not as drawn. Changed since (a Remove in the mail
-    -- window, a binding made elsewhere): redraw, and the next press is for what it then says. A "Sure?"
-    -- never binds, a first press never removes.
-    if (p.bound or nil) ~= rowBound[i] then
-        setHint("")
         UI.Refresh()
         return
     end

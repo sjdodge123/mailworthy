@@ -713,6 +713,67 @@ describe("potions bindings", function()
             assert.is_nil(ns.RoutesUI.HintLabel():GetText():find("Not bound", 1, true))
         end)
 
+        -- Codex review, 2026-12-13: the rows can move under a press (the player's class read anew, a
+        -- feature switched): row 2 is Healing potions as drawn, Mana potions once the class row is gone.
+        it("rows that moved since they were drawn: a press only redraws, armed or not", function()
+            step2()
+            _G.MailworthyFriendsProfession2:Click() -- Healing potions: Sure?
+            ns.RoutesUI.Picked().class = nil -- no class row now: every row is one up
+            _G.MailworthyFriendsProfession2:Click()
+            assert.truthy(ns.Routes.Get(HKEY), "the row armed was Healing potions")
+            assert.truthy(ns.Routes.Get(MKEY), "what is under it now is never removed for it")
+            assert.equal("Mana potions: Bound", _G.MailworthyFriendsProfession2:GetText(), "redrawn")
+            assert.is_false(ns.Widgets.Armed(_G.MailworthyFriendsProfession2))
+            -- armed, then redrawn before the second press: the Sure? is gone with the row it was for
+            _G.MailworthyFriendsProfession1:Click() -- Healing potions: Sure?
+            assert.is_true(ns.Widgets.Armed(_G.MailworthyFriendsProfession1))
+            ns.RoutesUI.Picked().class = "PALADIN"
+            ns.RoutesUI.Refresh()
+            assert.is_false(ns.Widgets.Armed(_G.MailworthyFriendsProfession1))
+            assert.truthy(_G.MailworthyFriendsProfession1:GetText():find("^Paladin items %("))
+            assert.equal(3, ns.Routes.Count(), "nothing removed")
+            -- a row drawn as not bound, a bound one under it now: one press removes nothing, binds nothing
+            ns.RoutesUI.Picked().class = nil
+            _G.MailworthyFriendsProfession1:Click() -- drawn as Paladin items; Healing potions (bound) is there now
+            assert.is_nil(ns.Routes.Get(ns.Routes.Key("class:PALADIN", PALADIN)))
+            assert.equal(3, ns.Routes.Count(), "nothing bound, nothing removed")
+            assert.equal("Healing potions: Bound", _G.MailworthyFriendsProfession1:GetText())
+        end)
+
+        it("a redraw keeps the Sure? of the same binding; three seconds end it", function()
+            step2()
+            local row = _G.MailworthyFriendsProfession2
+            row:Click()
+            ns.RoutesUI.Refresh() -- as a Mailworthy mark arriving redraws the window (Comms.OnMarksChanged)
+            assert.is_true(ns.Widgets.Armed(row))
+            assert.equal("Sure?", row:GetText())
+            WowStub.runTimers(3)
+            assert.is_false(ns.Widgets.Armed(row))
+            assert.equal("Healing potions: Bound", row:GetText())
+            assert.truthy(ns.Routes.Get(HKEY))
+            row:Click()
+            assert.truthy(ns.Routes.Get(HKEY), "a first press again")
+        end)
+
+        it("controller: the D-pad leaving a row that asks Sure? takes the question back", function()
+            WowStub.state.gamepadUI = true
+            WowStub.state.layout = true -- real positions: the D-pad's direction search runs over them
+            step2()
+            local row = _G.MailworthyFriendsProfession3
+            ns.Nav.Select(row)
+            ns.Nav.Press()
+            assert.is_true(ns.Widgets.Armed(row))
+            ns.Nav.Move("up")
+            assert.are_not.equal(row, ns.Nav.Current())
+            assert.is_false(ns.Widgets.Armed(row))
+            assert.equal("Mana potions: Bound", row:GetText())
+            ns.Nav.Move("down")
+            assert.equal(row, ns.Nav.Current())
+            ns.Nav.Press()
+            assert.truthy(ns.Routes.Get(MKEY), "back on it: Cross asks again, removes nothing")
+            assert.equal("Sure?", row:GetText())
+        end)
+
         it("Sure? is forgotten when step 2 is left: after Back the row asks again", function()
             step2()
             _G.MailworthyFriendsProfession2:Click()
