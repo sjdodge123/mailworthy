@@ -14,6 +14,9 @@
 --   add, step 1: pick a player (party, guild, own characters, Mailworthy users;
 --     online first; their professions shown); step 2: pick the profession (theirs
 --     suggested). Binding saves and returns to the list; Back goes one step back.
+--     A row the player already bound to that player reads "Healing potions: Bound", lit, and removes
+--     that binding on its second press ("Sure?"), staying on step 2 (operator, 2026-12-11: a press on
+--     one said "Not bound: already bound.", a dead end; pick "Bound, remove there").
 --     For a guild rule, step 1 lists this character and the guild's members only and
 --     the rule goes to the draft, back in the guild view;
 --   guild (/mw guild, the settings' Guild button; 2026-11-07: "I want a new button for
@@ -57,6 +60,7 @@ local guildHead, guildLine, guildListToggle, bankHead, bankLine, changeAltButton
 local bindingRows, candidateRows, professionRows = {}, {}, {}
 local candidates, picked = {}, nil
 local foodStep = false -- step 2's Food row was pressed: the rows are the kinds of eater (UI.FoodOptions)
+local rowBound = {} -- step 2's rows as drawn: the key of the binding a row would remove, or nil (it binds)
 local view = "list"
 local guildFromList = false -- the guild view was opened from the list (its Guild... button): Back returns there
 local marked -- a name on screen carries the Mailworthy mark: the footer says what it means
@@ -286,7 +290,13 @@ local function createAdd()
         candidateRows[i] = b
     end
     for i = 1, UI.PROFESSION_ROWS do
-        local b = W.Button(frame, "", WIDTH - 48, function() UI.Bind(i) end, "MailworthyFriendsProfession" .. i)
+        -- A row that binds acts on its first press; one that shows a binding (": Bound") removes it on
+        -- the second, like every Remove (Widgets.ConfirmButton's `needs`).
+        local b = W.ConfirmButton(frame, "", "Sure?", WIDTH - 48, function() UI.Bind(i) end,
+            "MailworthyFriendsProfession" .. i, function()
+                setHint("Press again to remove this binding.")
+                UI.Refresh()
+            end, function() return rowBound[i] ~= nil end)
         b:SetPoint("TOPLEFT", 24, LIST_TOP - 24 - (i - 1) * LIST_ROW)
         b:Hide()
         professionRows[i] = b
@@ -582,6 +592,31 @@ local function fillCandidates()
     return LIST_TOP - shown * LIST_ROW
 end
 
+--- The player's own saved binding that step 2's option `p` stands for with `candidate` as its player: its
+--- key and the binding, or nil. Never a short-lived one (a press on its row saves it: Routes.Add), never a
+--- guild rule, never the Food row (it only leads to the kinds of eater).
+function UI.BoundKey(candidate, p)
+    local name = candidate and ns.Routes.Clean(candidate.name) or nil
+    if not name or type(p) ~= "table" then return nil end
+    local what = (p.potions and ns.Routes.POTIONS[p.potions]) or (p.foodGroup and ns.Routes.FOOD[p.foodGroup])
+        or (p.class and ("class:" .. tostring(p.class))) or p.id
+    if not what then return nil end
+    local key = ns.Routes.Key(what, name)
+    local r = ns.Routes.Get(key)
+    if not r or ns.Routes.TEMP[r.scope] then return nil end
+    return key, r
+end
+
+-- Step 2's rows the player already bound to `candidate`: `bound` (the binding's key) and the name the list
+-- has for it with what it is ("Healing potions: Bound"; operator, 2026-12-11, pick "Bound, remove there").
+local function markBound(list, candidate)
+    for _, p in ipairs(list) do
+        local key, r = UI.BoundKey(candidate, p)
+        if key then p.bound, p.text = key, ns.Routes.What(r) .. ": Bound" end
+    end
+    return list
+end
+
 --- Step 2's choices for the picked player: their class's items first when their class is known
 --- (operator, 2026-11-08: a mage-only scroll to a mage friend; not for guild rules, which are
 --- per profession), then potions (a tester, 2026-12-03; the operator's pick 5A: under the class row),
@@ -590,7 +625,9 @@ end
 --- Food (Food.lua; operator, 2026-12-09, pick 5A: one row, which then asks what the player eats:
 --- UI.FoodOptions). Potions and Food are guild rules too since 2026-12-10 (media/guild-food-prototype.html;
 --- before: never, the potions sheet's pick 4A and the food sheet's 6A), then
---- every crafting profession. { { id, class, potions ("healing" / "mana"), food, toClass, text, suggested }, ... }.
+--- every crafting profession. { { id, class, potions ("healing" / "mana"), food, toClass, text, suggested,
+--- bound }, ... }; `bound`: the key of the player's own binding the row already is (UI.BoundKey; its text
+--- then says so; never for a guild rule).
 function UI.Options(candidate, forGuild)
     local list = {}
     local class = candidate and ns.Classes.Token(candidate.class)
@@ -619,13 +656,13 @@ function UI.Options(candidate, forGuild)
     for _, p in ipairs(ns.Routes.Professions()) do
         list[#list + 1] = { id = p.id, text = p.name .. " (" .. p.mats .. ")", suggested = suggested[p.id] == true }
     end
-    return list
+    return forGuild and list or markBound(list, candidate)
 end
 
 --- Step 2 after its Food row: the kinds of eater a food binding can name (Food.GROUPS), the one the
 --- player's class most likely is lit (a friend's talents aren't known: the press says which).
---- { { foodGroup, toClass, text, suggested }, ... }.
-function UI.FoodOptions(candidate)
+--- { { foodGroup, toClass, text, suggested, bound }, ... } (`bound` as UI.Options).
+function UI.FoodOptions(candidate, forGuild)
     local class = candidate and ns.Classes.Token(candidate.class)
     local toClass = class or (candidate and candidate.sources and candidate.sources.me and ns.Classes.Mine()) or nil
     local likely = ns.Food.GroupFor(toClass)
@@ -634,12 +671,12 @@ function UI.FoodOptions(candidate)
         list[#list + 1] = { foodGroup = group, toClass = toClass, suggested = group == likely,
             text = ns.Food.GROUP_NAMES[group] .. " (" .. ns.Food.GROUP_MATS[group] .. ")" }
     end
-    return list
+    return forGuild and list or markBound(list, candidate)
 end
 
 --- Step 2's rows right now: what the player can get, or after the Food row what they eat.
 local function stepOptions()
-    if foodStep then return UI.FoodOptions(picked) end
+    if foodStep then return UI.FoodOptions(picked, target == "guild") end
     return UI.Options(picked, target == "guild")
 end
 
@@ -653,9 +690,13 @@ local function fillProfessions()
     local options = stepOptions()
     for i, b in ipairs(professionRows) do
         local p = options[i]
+        -- Another binding on this row now, or none: a "Sure?" armed for the one before is cancelled.
+        if (p and p.bound or nil) ~= rowBound[i] then W.Disarm(b) end
+        rowBound[i] = p and p.bound or nil
         if p then
-            b:SetText(p.text)
-            W.SetToggled(b, p.suggested) -- suggested: the green fill (UX review U6: one way to show it)
+            W.SetConfirmText(b, p.text)
+            -- suggested: the green fill (UX review U6: one way to show it); bound: a toggle that is on.
+            W.SetToggled(b, p.suggested or p.bound ~= nil)
             b:Show()
             shown = shown + 1
         else
@@ -669,11 +710,20 @@ local function fillProfessions()
     return LIST_TOP - 24 - shown * LIST_ROW
 end
 
+--- Step 2 is left: none of its rows waits for a second press, none stands for a binding.
+function UI.ForgetRows()
+    for i, b in ipairs(professionRows) do
+        W.Disarm(b)
+        rowBound[i] = nil
+    end
+end
+
 --- Show the widgets of the current view, place the footer under the last row, size the window.
 function UI.Refresh()
     if not frame then return end
     local list, guild, add = view == "list", view == "guild", view == "add"
     marked = false
+    if not (add and picked) then UI.ForgetRows() end
     win.title:SetText((guild or (add and target == "guild")) and UI.TITLE.guild or UI.TITLE.routing)
     views.Show(view)
     local y
@@ -758,6 +808,22 @@ function UI.Bind(i)
         setHint(target == "guild" and "Each member's own characters come first: a food one of them is best for never goes to the guild."
             or "Your own characters come first: a food one of them is best for never goes to a binding.")
         UI.Refresh()
+        return
+    end
+    -- A row is pressed for what it shows: bound or not as drawn. Changed since (a Remove in the mail
+    -- window, a binding made elsewhere): redraw, and the next press is for what it then says. A "Sure?"
+    -- never binds, a first press never removes.
+    if (p.bound or nil) ~= rowBound[i] then
+        setHint("")
+        UI.Refresh()
+        return
+    end
+    if p.bound then -- the player's own binding (never a guild rule: UI.Options): the second press
+        if ns.Routes.Remove(p.bound) then
+            setHint("Binding removed.")
+            UI.Refresh()
+            ns.MailWindow.RefreshIfShown()
+        end
         return
     end
     if target == "guild" and not p.class then

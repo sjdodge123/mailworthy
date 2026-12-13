@@ -592,11 +592,14 @@ describe("potions bindings", function()
         assert.equal(2, ns.Routes.Count())
         assert.equal(CAROL, to(GREATER_MANA))
         assert.equal(BOB, to(GREATER_HEALING))
-        -- the same row again: already bound, said in the window
+        -- the same row again: it says Bound, and one press neither binds nor removes (operator, 2026-12-11,
+        -- pick "Bound, remove there"; before: "Not bound: already bound.", a dead end)
         _G.MailworthyFriendsAdd:Click()
         _G.MailworthyFriendsPick3:Click()
+        assert.equal("Mana potions: Bound", _G.MailworthyFriendsProfession3:GetText())
         _G.MailworthyFriendsProfession3:Click()
-        assert.truthy(ns.RoutesUI.HintLabel():GetText():find("Not bound: already bound", 1, true))
+        assert.equal("Sure?", _G.MailworthyFriendsProfession3:GetText())
+        assert.is_nil(ns.RoutesUI.HintLabel():GetText():find("Not bound", 1, true))
         assert.equal(2, ns.Routes.Count())
         _G.MailworthyFriendsBack:Click()
         _G.MailworthyFriendsBack:Click()
@@ -608,6 +611,138 @@ describe("potions bindings", function()
         _G.MailworthyFriendsProfession2:Click()
         assert.truthy(table.concat(WowStub.printed, "\n"):find(
             "Mana potions now stay with you: your other characters mail them here", 1, true))
+    end)
+
+    -- The operator's screenshot, 2026-12-11: Healing and Mana potions bound to a paladin in an earlier build;
+    -- step 2 showed both rows like any other, and a press said "Not bound: already bound." Pick: "Bound,
+    -- remove there".
+    describe("a row already bound, on step 2", function()
+        local PALADIN = "Bambolina Bunny"
+        local HKEY, MKEY = "potions:healing|bambolina bunny", "potions:mana|bambolina bunny"
+        local function step2()
+            ns.RoutesUI.Show()
+            _G.MailworthyFriendsAdd:Click()
+            _G.MailworthyFriendsPick2:Click() -- 1 is you
+            assert.equal(PALADIN, ns.RoutesUI.Picked().name)
+        end
+        local function lit(name) return ns.Widgets.IsToggled(_G[name]) end
+
+        before_each(function()
+            WowStub.state.guild = { clubId = 3, members = {
+                { name = PALADIN, level = 30, online = true, classID = 2, professions = { 171 } } } }
+            -- as the earlier build saved them, among others
+            assert(ns.Routes.Add("Rok Androot", 165))
+            assert(ns.Routes.Add(PALADIN, ns.Routes.POTIONS.healing, { class = "PALADIN" }))
+            assert(ns.Routes.Add(PALADIN, ns.Routes.POTIONS.mana, { class = "PALADIN" }))
+        end)
+
+        it("reads Bound, lit; two presses remove it there, and the row binds again", function()
+            step2()
+            assert.truthy(_G.MailworthyFriendsProfession1:GetText():find("^Paladin items %("), "not bound: as before")
+            assert.equal("Healing potions: Bound", _G.MailworthyFriendsProfession2:GetText())
+            assert.equal("Mana potions: Bound", _G.MailworthyFriendsProfession3:GetText())
+            assert.is_true(lit("MailworthyFriendsProfession2"))
+            assert.is_true(lit("MailworthyFriendsProfession3"))
+            assert.is_true(lit("MailworthyFriendsProfession5"), "Alchemy, theirs: lit as before")
+            assert.equal("Alchemy (herbs, recipes)", _G.MailworthyFriendsProfession5:GetText())
+            assert.is_false(lit("MailworthyFriendsProfession6"))
+            _G.MailworthyFriendsProfession2:Click()
+            assert.equal("Sure?", _G.MailworthyFriendsProfession2:GetText())
+            assert.equal("Press again to remove this binding.", ns.RoutesUI.HintLabel():GetText())
+            assert.truthy(ns.Routes.Get(HKEY), "one press removes nothing")
+            _G.MailworthyFriendsProfession2:Click()
+            assert.is_nil(ns.Routes.Get(HKEY))
+            assert.truthy(ns.Routes.Get(MKEY), "only the one pressed")
+            assert.equal(2, ns.Routes.Count())
+            assert.equal("Binding removed.", ns.RoutesUI.HintLabel():GetText())
+            assert.equal("add", ns.RoutesUI.View(), "still on step 2")
+            assert.equal(PALADIN, ns.RoutesUI.Picked().name)
+            assert.equal("Healing potions", _G.MailworthyFriendsProfession2:GetText())
+            assert.is_false(lit("MailworthyFriendsProfession2"))
+            assert.equal("Mana potions: Bound", _G.MailworthyFriendsProfession3:GetText())
+            _G.MailworthyFriendsProfession2:Click() -- one press binds, as before
+            assert.truthy(ns.Routes.Get(HKEY))
+            assert.equal("list", ns.RoutesUI.View())
+        end)
+
+        it("a profession, a class and a kind of eater say Bound too; a guild rule's rows never do", function()
+            assert(ns.Routes.Add(PALADIN, 171))
+            assert(ns.Routes.Add(PALADIN, "PALADIN"))
+            assert(ns.Routes.Add(PALADIN, ns.Routes.FOOD.tank, { class = "PALADIN" }))
+            step2()
+            assert.equal("Paladin items: Bound", _G.MailworthyFriendsProfession1:GetText())
+            assert.equal("Alchemy materials: Bound", _G.MailworthyFriendsProfession5:GetText())
+            assert.equal("Food (the buffed food they eat: pick which next)", _G.MailworthyFriendsProfession4:GetText())
+            _G.MailworthyFriendsProfession4:Click()
+            assert.equal("Tank food: Bound", _G.MailworthyFriendsProfession1:GetText())
+            assert.is_true(lit("MailworthyFriendsProfession1"))
+            _G.MailworthyFriendsProfession1:Click()
+            _G.MailworthyFriendsProfession1:Click()
+            assert.is_nil(ns.Routes.Get(ns.Routes.Key(ns.Routes.FOOD.tank, PALADIN)))
+            assert.equal("Tank food (Stamina and Armor food)", _G.MailworthyFriendsProfession1:GetText())
+            for _, o in ipairs(ns.RoutesUI.Options({ name = PALADIN, class = "PALADIN", professions = {} }, true)) do
+                assert.is_nil(o.bound, "a guild rule is the draft's, not the player's binding")
+                assert.is_nil(o.text:find("Bound", 1, true))
+            end
+            for _, o in ipairs(ns.RoutesUI.FoodOptions({ name = PALADIN, class = "PALADIN" }, true)) do assert.is_nil(o.bound) end
+        end)
+
+        it("a short-lived binding isn't Bound: a press on its row saves it, as before", function()
+            local temp = ns.Routes.AddTemp(PALADIN, 171, "visit")
+            assert.truthy(temp)
+            step2()
+            assert.equal("Alchemy (herbs, recipes)", _G.MailworthyFriendsProfession5:GetText())
+            _G.MailworthyFriendsProfession5:Click()
+            assert.equal("account", ns.Routes.Get(ns.Routes.Key(171, PALADIN)).scope)
+        end)
+
+        it("Sure? never binds and a first press never removes: a row is pressed for what it shows", function()
+            step2()
+            _G.MailworthyFriendsProfession2:Click() -- Sure?
+            ns.Routes.Remove(HKEY) -- as the mail window's Remove does, the picker still open
+            _G.MailworthyFriendsProfession2:Click()
+            assert.is_nil(ns.Routes.Get(HKEY), "removed elsewhere: the second press doesn't bind it again")
+            assert.equal("Healing potions", _G.MailworthyFriendsProfession2:GetText(), "redrawn as it is now")
+            assert.equal("add", ns.RoutesUI.View())
+            -- and the other way: bound elsewhere while the row said it wasn't
+            assert(ns.Routes.Add(PALADIN, ns.Routes.POTIONS.healing, { class = "PALADIN" }))
+            _G.MailworthyFriendsProfession2:Click()
+            assert.truthy(ns.Routes.Get(HKEY), "one press on a row that didn't say Bound removes nothing")
+            assert.equal("Healing potions: Bound", _G.MailworthyFriendsProfession2:GetText())
+            assert.is_false(ns.Widgets.Armed(_G.MailworthyFriendsProfession2), "and it isn't waiting for a second")
+            assert.is_nil(ns.RoutesUI.HintLabel():GetText():find("Not bound", 1, true))
+        end)
+
+        it("Sure? is forgotten when step 2 is left: after Back the row asks again", function()
+            step2()
+            _G.MailworthyFriendsProfession2:Click()
+            assert.is_true(ns.Widgets.Armed(_G.MailworthyFriendsProfession2))
+            _G.MailworthyFriendsBack:Click() -- step 1
+            assert.is_false(ns.Widgets.Armed(_G.MailworthyFriendsProfession2))
+            _G.MailworthyFriendsPick2:Click()
+            assert.equal("Healing potions: Bound", _G.MailworthyFriendsProfession2:GetText())
+            _G.MailworthyFriendsProfession2:Click()
+            assert.truthy(ns.Routes.Get(HKEY), "a first press again")
+            assert.is_true(ns.Widgets.Armed(_G.MailworthyFriendsProfession2))
+        end)
+
+        it("controller: Cross on a Bound row asks, Cross again removes it", function()
+            WowStub.state.gamepadUI = true
+            step2()
+            local row = _G.MailworthyFriendsProfession3
+            local reachable = false
+            for _, c in ipairs(ns.Nav.Candidates()) do reachable = reachable or c.button == row end
+            assert.is_true(reachable, "the Bound row isn't a controller target")
+            ns.Nav.Select(row)
+            ns.Nav.Press()
+            assert.equal("Sure?", row:GetText())
+            assert.truthy(ns.Routes.Get(MKEY))
+            assert.equal(row, ns.Nav.Current(), "the highlight stays on it")
+            ns.Nav.Press()
+            assert.is_nil(ns.Routes.Get(MKEY))
+            assert.equal("Mana potions", row:GetText())
+            assert.equal(row, ns.Nav.Current(), "and on the row after: it binds again from there")
+        end)
     end)
 
     it("a hint that wraps onto a third line pushes Back and Done down, never under it (Codex review)", function()

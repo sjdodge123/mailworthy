@@ -179,6 +179,23 @@ describe("quick setup", function()
             assert.is_true(ns.RoutesUI.Frame():IsShown())
         end)
 
+        -- The operator's screenshot, 2026-12-11: ten bindings, "Your bindings: ..." on four lines, drawn
+        -- over the first row.
+        it("3 a bindings line that wraps pushes the rows down, never under it", function()
+            ns.SetupUI.SetStep("routing")
+            local line = ns.SetupUI.BindingsLine()
+            local before, addBefore = _G.MailworthySetupBind1.point[5], _G.MailworthySetupAdd.point[5]
+            rawset(line, "GetStringHeight", function() return 22 end) -- two lines: as it was
+            ns.SetupUI.Refresh()
+            assert.equal(before, _G.MailworthySetupBind1.point[5])
+            rawset(line, "GetStringHeight", function() return 46 end) -- four lines
+            ns.SetupUI.Refresh()
+            assert.equal(before - 20, _G.MailworthySetupBind1.point[5], "the first row sits under the line as drawn")
+            assert.is_true(line.point[5] - 46 >= _G.MailworthySetupBind1.point[5] + 8, "a gap between them")
+            assert.equal(addBefore - 20, _G.MailworthySetupAdd.point[5], "and what follows moves with it")
+            rawset(line, "GetStringHeight", nil)
+        end)
+
         -- Codex review, 2026-11-29.
         it("3 a binding made elsewhere is never removed here; one removed in Mail routing shows at once", function()
             ns.SetupUI.Frame():Hide()
