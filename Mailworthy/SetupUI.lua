@@ -58,6 +58,8 @@ function UI.FoldLine(current)
     return "done"
 end
 function UI.Views() return views end
+--- Step 3's "Your bindings: ..." line (specs measure the rows under it).
+function UI.BindingsLine() return bindingsLine end
 --- The summary as shown on the last page, for specs.
 function UI.Summary() return summaryText and summaryText:GetText() end
 
@@ -343,7 +345,9 @@ end
 local function fillRouting(y)
     bindingsLine:SetText(UI.BindingsText(ns.Routes.Personal()))
     at(bindingsLine, 28, y)
-    y = y - 34
+    -- Under the line as drawn (operator's screenshot, 2026-12-11: ten bindings wrapped onto four lines
+    -- and ran over the first row), two lines at least as before.
+    y = W.Under(bindingsLine, y, 34, 8)
     local list = UI.Suggestions()
     for i, r in ipairs(suggestionRows) do
         local s = list[i]
