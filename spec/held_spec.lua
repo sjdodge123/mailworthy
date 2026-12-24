@@ -55,7 +55,7 @@ describe("held for another character", function()
     end
     local function take(from, id, count, o)
         o = o or {}
-        S.inbox = { { sender = from, subject = o.subject or "Mailworthy", daysLeft = 29, returned = o.returned,
+        S.inbox = { { sender = from, subject = o.subject or "Mailworthy", daysLeft = o.daysLeft or 29, returned = o.returned,
             items = { { itemID = id, name = "x", count = count } } } }
         TakeInboxItem(1, 1)
         ns.Fire("MAIL_SUCCESS", id)
@@ -192,6 +192,24 @@ describe("held for another character", function()
             S.serverTime = t + 25 * 86400
             take(MAIN, ORE, 20, { returned = true, subject = "a gift" })
             assert.is_nil(ns.Held.Current(), "the older one is past its time: nothing comes back")
+        end)
+
+        it("the newer mail taken first: the older one is still the one on its way (Codex review)", function()
+            hold(ORE, 40)
+            local function away() return MailworthyDB.held[key(ALT)][MAIN:lower()].items[ORE].away end
+            local t = S.serverTime
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
+            S.serverTime = t + 20 * 86400
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
+            login(MAIN)
+            S.serverTime = t + 21 * 86400
+            take(ALT, ORE, 20, { subject = BACK, daysLeft = 29 }) -- sent yesterday
+            assert.equal(1, #away())
+            assert.equal(t, away()[1].at, "the 21 days old one is what is left")
+            login(ALT)
+            S.serverTime = t + 65 * 86400
+            take(MAIN, ORE, 20, { returned = true, subject = "a gift" })
+            assert.is_nil(ns.Held.Current(), "and it is past its time: nothing comes back")
         end)
 
         it("storing on a character this one holds for: gives nothing back, and uses up what was released (Codex review)", function()
