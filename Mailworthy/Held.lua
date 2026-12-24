@@ -197,6 +197,24 @@ function Held.Any()
     return false
 end
 
+--- For /mw report: how many items are held and are on their way here, and for how many characters.
+function Held.Describe()
+    if not Held.On() then return "off" end
+    local owners, items, coming = 0, 0, 0
+    for _, rec in pairs(Util.Table(store()[myKey() or ""])) do
+        local any = false
+        for _, e in pairs(type(rec) == "table" and type(rec.items) == "table" and rec.items or {}) do
+            if type(e) == "table" then
+                if whole(e.count) > 0 then items, any = items + 1, true end
+                if whole(e.coming) > 0 then coming, any = coming + 1, true end
+            end
+        end
+        if any then owners = owners + 1 end
+    end
+    return string.format("%d item(s) held, %d on the way, for %d character(s), send back %s", items, coming, owners,
+        Held.SendingBack() and "on" or "off")
+end
+
 --- The row's switch: Me (`out`: released, its normal rule) or Held. Not while a send runs (what is on its way
 --- was previewed). Returns true when it was saved.
 function Held.Release(itemID, out)

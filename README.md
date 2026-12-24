@@ -155,6 +155,14 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
 - **Bags:** the **Bags** button on the window's button row opens your bags, or closes them
   when they are open (mouse and keyboard; with a controller, the game's own bag button does it).
   `/mw feature bagsButton off` removes it.
+- **Hold it for me, and Send back:** what a character of yours mails the bank alt to be banked there (**BA**: a
+  profession on Alt, a row's Alt, a BA pin) stays yours. The bank alt keeps it, tagged **BH** ("held for Androl"):
+  never listed, sold to a vendor or mailed on by its own rules. When you want it back, open the Mailworthy window on
+  the bank alt: a line says "Holding 3 stacks for Androl and Cid", and **Send back** beside it puts them on the list,
+  each to the character it came from. Check it, press Send. It is off again at the next visit. **Me** on a row
+  hands that item to the bank alt's own rules instead, until you press **Held** or store more of it. It counts what
+  is in the bank alt's bags (take it out of the bank first), what was mailed since this version, and characters of
+  this WoW account. Off: `/mw feature held`.
 - **Fold a window:** every Mailworthy window has a small **-** left of its X. It folds the window to
   a bar where its title was, with one line of what it holds ("Mailworthy: vendor · 3 stacks · 3s 63c");
   **+** opens it again as it was, the X or Escape closes it. With a controller, **R3** folds the window
@@ -563,6 +571,7 @@ each in-game round are in [docs/DISCOVERY-SESSION-2.md](docs/DISCOVERY-SESSION-2
 
 | API / behaviour | What to check | Status |
 |---|---|---|
+| **Held** and **Send back** (2026-12-24; `Held.lua`): what a main stores on the bank alt (BA) is held there for it. The counting rests on the game confirming each mail and each item taken out of one; only the specs have done either | on a main mail something tagged BA; on the bank alt take it out of the mail: its tag is BH and the tooltip says "Held for <main>". At the mailbox the line "Holding ... for <main>" shows with **Send back** and doesn't overlap its button; pressed, the stacks are under Mailing "back to <main>"; Send, and the line is gone. The same after **Open All** in Blizzard's inbox | not seen in game |
 | The mailbox's **question about a barely trained profession** (2026-12-24; `MailBanners.lua`): one line over the list, "First Aid is at 5. Leveling it here?", with Here, Alt and Off on its right and Here lit. Only the specs have drawn it | on a character with a crafting profession at skill 25 or below, its switch never touched, and one of its materials in the bags: open the mailbox. The line shows, the text and the three buttons don't overlap, the D-pad reaches them; Off: the material leaves "Staying" (or is tagged for the vendor), chat says so, and the line never comes back | not seen in game |
 | **Several of your own alts with one profession** (2026-12-24; `Routes.Order`): the highest skill that still needs a material gets it, by the skill each alt had at its last login | bind two alts that share a profession (Suggested bindings > Bind all), with a material both use: it goes to the higher one; one that the higher one is done with goes to the other (the preview shows it before Send) | not seen in game |
 | Mail routing's **Bound** rows and Quick setup's bindings line (2026-12-11). Step 2 of Add a binding... ("What should <name> get?") shows a row the player already bound to that player as "<what>: Bound", lit; a press turns it to "Sure?", a second removes the binding and the window stays on step 2. Quick setup's step 3 places its rows under the "Your bindings: ..." line as drawn (`GetStringHeight`). Only the specs have drawn either | with a binding to a player: Mail routing... > Add a binding... > that player: its row reads e.g. "Healing potions: Bound" and is lit like the player's own professions' rows; one press says "Sure?" and "Press again to remove this binding.", the second "Binding removed." and the row reads "Healing potions" again, unlit; left alone three seconds it goes back to Bound and nothing is removed. With eight or more bindings, `/mw setup` step 3: the "Your bindings: ..." text ends above the first row, never over it | **not seen in game** (specs only) |
