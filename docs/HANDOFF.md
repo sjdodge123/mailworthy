@@ -507,9 +507,9 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   310; Engineering Bronze 240 -> 270) and gave Alchemy and Cooking real rows. The operator chose:
   leather up-conversions are decided by auction prices ("if the price is right we sell it,
   otherwise convert"); materials outside a profession's subclasses are kept while levelling
-  only; the Alchemy herbs that still make level-60 potions stay for good. Open: Swollen Venom
-  Sac's item ID; zockify lists many recipes with "source not known yet" (all were counted, the
-  conservative choice); Forever is a beta-client snapshot (70790) and live numbers may move.
+  only; the Alchemy herbs that still make level-60 potions stay for good. Checked again
+  2026-12-24 against client 1.60.1.71619 (PLAN, "Check of 2026-12-24"). zockify lists many recipes with "source not known yet" (all were counted, the
+  conservative choice).
 
 - Material tiers (operator, 2026-11-06: "I just got my first aid to 80 ... I shouldn't be
   using linen cloth anymore ... once my friend goes past the similar threshold ... I just keep
