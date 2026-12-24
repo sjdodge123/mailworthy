@@ -5,6 +5,9 @@
 --          was never set: "First Aid is at 5. Leveling it here?" with that switch, Here | Alt | Off. Any
 --          answer is saved and it is never asked again (operator, 2026-12-23, pick "Ask once at the
 --          mailbox"; a player trained Cooking and First Aid only for quests and everything was banked)
+--   held   this character holds what others of the account stored here (Held.lua): "Holding 3 stacks for
+--          Androl", with Send back, a toggle for this visit (operator, 2026-12-23, pick "Held list + Send
+--          back"): on, they are on the Mailing list to who they are held for
 --   stale  prices are old: rescan Auctionator (Stale.lua)
 --   owed   pay back: what another player mailed this account beyond what it mailed back (Ledger.lua);
 --          only this side ever shows. One line (operator, 2026-11-29: "reduce the real estate the ledger
@@ -66,7 +69,7 @@ local function placeBanner(b, y)
 end
 
 
-local stale, owed, setup, ask
+local stale, owed, setup, ask, held
 local asked -- the Config.ProfessionSwitches entry the question on screen is about
 
 --- The width of the owed line's Ledger... button as drawn (MailIdeas puts Ideas left of it).
@@ -90,6 +93,10 @@ function S.CreateBanners()
     for i, mode in ipairs(ns.Valuation.MODES) do
         W.Tip(ask.buttons[i], nil, function() return ns.SettingsUI.ProfessionTip(asked, mode) end)
     end
+    held = banner({ height = 28, labelY = -5, buttonY = 0, buttons = {
+        { "Send back", 96, function() UI.ToggleSendBack() end, "MailworthyMailSendBack" } } })
+    if held.label.SetWordWrap then held.label:SetWordWrap(false) end
+    W.Tip(held.buttons[1], "Send back", function() return UI.SEND_BACK_TIP end)
     stale = banner({ height = 32, labelY = 0, buttonY = 0 })
     owed = banner({ height = 28, labelY = -5, buttonY = 0, ownLabel = true, buttons = {
         { "Ledger...", S.LEDGER_WIDTH, function() ns.LedgerUI.Show(S.frame) end, "MailworthyMailLedger" } } })
@@ -145,6 +152,71 @@ function UI.AnswerProfession(mode)
     ns.Mailer.Dismiss()
     UI.Refresh()
     return true
+end
+
+UI.SEND_BACK_TIP = "Puts what this character holds for your others on the list, to go back to them. Nothing goes until you "
+    .. "press Send. Off again when the mailbox closes."
+
+--- Pure: what a scan holds for the account's other characters: stacks that stay (`stay`) or are on the list to
+--- go back (`back`), merged ones that can't be sent (`mixed`), and their first names in the lists' order.
+function UI.HeldCounts(result)
+    local n = { stay = 0, back = 0, mixed = 0, names = {} }
+    local seen = {}
+    local function add(field, stacks, names)
+        n[field] = n[field] + stacks
+        for _, name in ipairs(names) do
+            if not seen[name] then
+                seen[name] = true
+                n.names[#n.names + 1] = S.firstName(name)
+            end
+        end
+    end
+    for _, item in ipairs(result and result.mail or {}) do
+        if item.result.sendBack then add("back", item.stacks, { item.result.to }) end
+    end
+    for _, item in ipairs(result and result.keep or {}) do
+        local r = item.result
+        if r.heldFor then
+            add("stay", item.stacks, r.heldFor)
+            if r.mixed then n.mixed = n.mixed + item.stacks end
+        end
+    end
+    return n
+end
+
+-- "3 stacks", then up to two names and how many more.
+local function heldWho(n)
+    local names, more = { n.names[1], n.names[2] }, #n.names - 2
+    return ns.Util.ListText(names, "nobody") .. (more > 0 and string.format(" +%d", more) or "")
+end
+local function stacksText(k) return string.format("%d stack%s", k, k == 1 and "" or "s") end
+
+--- Pure: the held notice, "Holding 3 stacks for Androl and Cid" or "Going back: 3 stacks to Androl"; nil when
+--- nothing is held.
+function UI.HeldText(n)
+    if n.back > 0 then return string.format("Going back: %s to %s", stacksText(n.back), heldWho(n)) end
+    if n.stay > 0 then return string.format("Holding %s for %s", stacksText(n.stay), heldWho(n)) end
+    return nil
+end
+
+--- The Send back button (mouse, or Cross on it): on for this visit, or off.
+function UI.ToggleSendBack()
+    if ns.Mailer.Busy() or not ns.Held.On() then return end
+    ns.lastCommand = "Mailworthy Send back"
+    ns.Mailer.Dismiss()
+    ns.Held.SetBack(not ns.Held.SendingBack())
+    S.pages.mail, S.pages.stay = 1, 1
+    UI.Refresh()
+    local n = UI.HeldCounts(S.result)
+    local text = "Send back off: what is held here stays."
+    if ns.Held.SendingBack() then
+        text = n.back > 0 and "Send back on: " .. stacksText(n.back) .. " on the list. Check it, then press Send."
+            or "Send back on, but nothing held here can go back."
+        if n.mixed > 0 then
+            text = text .. " " .. stacksText(n.mixed) .. " of several characters' items: split to send back."
+        end
+    end
+    ns.Print(text)
 end
 
 --- Pure: the copper this Send would pay `owner` back: the list's mail to that player (any character
@@ -206,7 +278,7 @@ function UI.OwedText(debts)
     return text
 end
 
---- The notices for a scan; sets `shown.setup`, `shown.ask`, `shown.stale`, `shown.owed`, `shown.suggest` (UI.Layout).
+--- The notices for a scan; sets `shown.setup`, `shown.ask`, `shown.held`, `shown.stale`, `shown.owed`, `shown.suggest` (UI.Layout).
 function S.FillBanners(result, ctx, shown)
     shown.setup = setBanner(setup, not ctx.busy and ns.SetupUI.Wanted()
         and "New here? Setup takes four steps: your bank alt, your professions, your friends, the controls." or nil)
@@ -215,6 +287,10 @@ function S.FillBanners(result, ctx, shown)
     if asked then
         for i, mode in ipairs(ns.Valuation.MODES) do W.SetToggled(ask.buttons[i], asked.mode == mode) end
     end
+    -- What is held here for the account's other characters, and Send back (Held.lua).
+    shown.held = setBanner(held, UI.HeldText(UI.HeldCounts(result)))
+    W.SetToggled(held.buttons[1], ns.Held.SendingBack())
+    if ctx.busy then held.buttons[1]:Disable() else held.buttons[1]:Enable() end
     local okStale, nudge = pcall(ns.Stale.Current)
     shown.stale = setBanner(stale, okStale and ns.Stale.Text(nudge) or nil)
     local debts = ns.Ledger.On() and ns.Ledger.Debts() or {}
@@ -243,6 +319,7 @@ end
 function S.LayoutBanners(y, n)
     if n.setup then y = placeBanner(setup, y) end
     if n.ask then y = placeBanner(ask, y) end
+    if n.held then y = placeBanner(held, y) end
     if n.stale then y = placeBanner(stale, y) end
     if n.owed then
         -- One line: the text, the meter, what this Send pays, then Ideas (MailIdeas, when there are any)

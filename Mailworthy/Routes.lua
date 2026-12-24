@@ -933,6 +933,11 @@ end
 --- nil for a visit's pick or when nothing was saved (a send is running).
 function Routes.Choose(item, state, how)
     if type(item) ~= "table" or not item.link then return nil end
+    -- Held for another character (Held.lua): Me releases it to its own rule, Held holds it again; saved.
+    if state == ns.Held.KEY or item.pickState == ns.Held.KEY then
+        ns.Held.Release(item.itemID, state ~= ns.Held.KEY)
+        return nil
+    end
     if item.bankRow and (state == Routes.MINE or state == Routes.ALT) then
         local where = state == Routes.ALT and Routes.ALT or Routes.HERE
         -- While a price spike would move it to the auction house by itself (`item.spike`, Bags' `decide`),
@@ -967,6 +972,7 @@ function Routes.PickLabel(state, choices, here)
     if state == nil or state == Routes.MINE then return here and "Here" or "Me" end
     for _, r in ipairs(choices or {}) do
         if r.key == state then
+            if r.held then return ns.Held.LABEL end -- stored here for another character (Held.lua)
             if r.ah then return "AH" end -- a kept row's way to the auction house (Routes.SellChoice)
             if r.payback then return r.label or "Back" end -- the player paid back's first name (Paybacks.lua)
             if r.handDown then return r.label or "Alt" end -- the alt's first name (HandDown.lua)
@@ -1579,8 +1585,10 @@ function Routes.Suggestions(scan, bankAlt)
     local items = {}
     for _, list in ipairs({ scan.mail or {}, scan.keep or {} }) do
         for _, item in ipairs(list) do
+            -- What is held for another character (Held.lua) is no binding's: it suggests none.
+            local r = type(item.result) == "table" and item.result or {}
             local ok, verdict = pcall(ns.Valuation.Evaluate, item, item.price, settings)
-            if ok and type(verdict) == "table" then
+            if ok and type(verdict) == "table" and not r.heldFor and not r.sendBack then
                 -- Without a price source the scan reads a disenchant addon's value only while a binding has
                 -- the Gear switch on (Bags: `item.de`); a suggested Enchanting binding starts with it on
                 -- (Routes.NewGear), so it is judged on that value too (Codex review, 2026-11-29).

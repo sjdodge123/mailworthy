@@ -254,6 +254,8 @@ function Bags.Settings(opts)
     if opts.noPostage then s.postage = 0 end
     if not opts.forTags then s.hold = Bags.HoldReason() end
     if ns.Returns.On() then s.returns = ns.Returns.Current() end
+    -- What this character holds for the account's others, and whether Send back is on (Held.lua).
+    s.held, s.sendBack = ns.Held.Current(), ns.Held.SendingBack() or nil
     if opts.forTags then s.forTags = true end
     return s
 end
@@ -596,6 +598,68 @@ local function value(item, ctx)
     item.spike = d.spike -- Routes.Choose: while it is on, Here and Alt are both saved sides
     holdShare(item, ctx.settings)
     Bags.ApplySendSwitches(item, ctx.settings, ctx.priced)
+    -- Held for another character and released (Held.lua): on its own rule, with Held on its switch to undo it.
+    local h = ctx.settings.held and ctx.settings.held[item.itemID] or nil
+    if h and h.out and not ns.Valuation.HardKeep(item.result) and not ns.Valuation.Unmailable(item.result) then
+        item.choices[#item.choices + 1] = ns.Held.Choice(ns.Held.Owners(h.list))
+    end
+end
+
+--- What this character holds for the account's others (Held.lua; operator, 2026-12-23, pick "Held list + Send
+--- back"), before anything else is decided about it: those stacks stay ("held for <name>") past this
+--- character's own price rules, professions, bank pins and bindings, or go back to who they are held for while
+--- Send back or Return to sender is on. Never a hard keep, a soulbound item, one whose data isn't loaded or a
+--- vendor pin (the player's own later word), nor a released one. Files them; returns the groups left for the
+--- normal rule. `owedFor`: Return to sender's list (owedReader): what goes back here is not owed there too.
+local function takeHeld(ctx, result, stacksTo, owedFor)
+    local settings, free = ctx.settings, {}
+    local lists = {} -- itemID -> its owners' counts, a copy used up over the item's groups
+    for _, item in ipairs(ctx.groups) do
+        local h = settings.held and settings.held[item.itemID] or nil
+        local own
+        if h and not h.out and not item.bound then
+            gatherFacts(item, ctx)
+            own = item.vendor ~= nil and ns.Valuation.Evaluate(item, item.price, settings) or nil
+        end
+        if not own or ns.Valuation.HardKeep(own) or ns.Valuation.Unmailable(own) or own.vendorPin then
+            free[#free + 1] = item
+        else
+            if not lists[item.itemID] then
+                lists[item.itemID] = {}
+                for i, o in ipairs(h.list) do lists[item.itemID][i] = copy(o) end
+            end
+            local parts, mixed, left = ns.Held.Split(item.slots, lists[item.itemID])
+            for _, p in ipairs(parts) do
+                local part = Bags.Part(item, p.slots)
+                if settings.returns then
+                    part.result = ns.Returns.Result(p.to, #p.slots, settings)
+                    for _, o in ipairs(owedFor(item.itemID) or {}) do
+                        if ns.Util.NameKey(o.to) == ns.Util.NameKey(p.to) then o.count = math.max(0, o.count - p.count) end
+                    end
+                elseif settings.sendBack and p.known then
+                    part.result = ns.Held.Result(p.to, #p.slots, settings)
+                end
+                part.choices = {}
+                if not part.result then
+                    part.result = ns.Held.Keep(part, { p.to })
+                    part.choices, part.pickState = { ns.Held.Choice({ p.to }) }, ns.Held.KEY
+                end
+                tally(result, part, stacksTo)
+            end
+            if mixed then
+                local part = Bags.Part(item, mixed.slots)
+                part.result = ns.Held.Keep(part, mixed.names, true)
+                part.choices, part.pickState = { ns.Held.Choice(mixed.names) }, ns.Held.KEY
+                tally(result, part, stacksTo)
+            end
+            if #left == #item.slots then
+                free[#free + 1] = item
+            elseif #left > 0 then
+                free[#free + 1] = Bags.Part(item, left)
+            end
+        end
+    end
+    return free
 end
 
 --- Return to sender: what another player mailed this character goes back to them (Returns.Split over
@@ -618,7 +682,7 @@ local function splitReturns(item, owed, settings)
     return parts, rest
 end
 
---- Hand down bags (HandDown.lua; operator, 2026-12-06): where each spare bag in `ctx.groups` goes, read
+--- Hand down bags (HandDown.lua; operator, 2026-12-06): where each spare bag in `ctx.free` goes, read
 --- once per scan over every bag in the bags (one spare stays per slot it beats, and an alt is handed one
 --- per slot it could use). Returns group -> its shares, { { slots, hand }, ... }: the bag slots of the
 --- group that share a place (`hand`: HandDown.Plan's { keep, ... } or { to, ... }; nil: the normal rule),
@@ -629,7 +693,7 @@ local function planBags(ctx)
     local settings = ctx.settings
     if not ns.HandDown.On(settings) then return nil end
     local spares, shares = {}, {}
-    for _, item in ipairs(ctx.groups) do
+    for _, item in ipairs(ctx.free) do
         local size = ns.HandDown.Slots(item)
         if size ~= nil then
             gatherFacts(item, ctx)
@@ -790,7 +854,8 @@ end
 --- Bags.PrepareSettings): `hold` (Bags.HoldReason): the bank alt's share is kept, with result.held saying
 --- why and result.route what it would have been; `returns` (Returns.Owed, Return to sender on): stacks
 --- another character mailed this one go back to them (route "return"), whatever the rule says, except
---- hard keeps. Returns { settings, priced, source, routes, mail = {items}, keep = {items},
+--- hard keeps; `held` (Held.Current): what is stored here for the account's other characters stays, or goes
+--- back to them with `sendBack`. Returns { settings, priced, source, routes, mail = {items}, keep = {items},
 --- unmailable = {items} (soulbound / quest / conjured: never listed in the window), totals, locked }.
 function Bags.Evaluate(settings)
     settings = Bags.PrepareSettings(settings or Bags.CurrentSettings())
@@ -798,9 +863,10 @@ function Bags.Evaluate(settings)
     local result, stacksTo = newResult(ctx), {}
     local owedFor = owedReader(settings.returns)
     ctx.groups = Bags.Group(Bags.Slots()) -- gatherFacts counts a kind of lockbox over all of them
-    ctx.best = ns.BestKeep.InBags(ctx.groups, settings) -- the best bandage and potions in them (or nil: off)
+    ctx.free = takeHeld(ctx, result, stacksTo, owedFor) -- all but what is held for another character (Held.lua)
+    ctx.best = ns.BestKeep.InBags(ctx.free, settings) -- the best bandage and potions in them (or nil: off)
     local bagShares = planBags(ctx) -- the spare bags' places (HandDown.lua), or nil: off
-    for _, item in ipairs(ctx.groups) do
+    for _, item in ipairs(ctx.free) do
         local shares = bagShares and bagShares[item] or nil
         if shares then
             -- A spare bag: each share of its stacks is a row of its own (one stays, one goes to an alt).

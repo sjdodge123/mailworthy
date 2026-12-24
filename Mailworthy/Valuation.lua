@@ -863,6 +863,7 @@ Valuation.KINDS = {
     food = { text = "%s" }, -- "your Protection warrior eats it" / "you have your highest Fishing (225)" (Food.KeepText)
     deHere = { text = "disenchant it here: your Enchanting levels on it" },
     notWorth = { text = "not worth it" },
+    heldFor = { text = "held for %s" }, -- stored here by another character of the account (Held.Keep)
     forMe = { text = "%s are for this character" }, -- a binding naming this character (Routes.Force)
 }
 
@@ -931,6 +932,7 @@ function Valuation.Verdict(item, banksHere)
     local r = item.result
     if not r then return nil end
     if r.pinned and Valuation.Is(r, K.pinHere) then return "here" end
+    if Valuation.Is(r, K.heldFor) then return "here" end -- stored here for another character (Held.lua)
     if r.vendorPin then return "v" end -- a vendor pin (Pins.lua): V whatever the market says
     -- A pin valued for the bank alt where pins bank here (banksHere) is a bank-here pin.
     if r.pinned and r.action == "mail" and r.route == "bank" and banksHere then return "here" end
