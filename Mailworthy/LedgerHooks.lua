@@ -107,7 +107,8 @@ end
 local function mailerBusy() return ns.Mailer and ns.Mailer.Busy() end
 
 local function takeSnapshot()
-    if Ledger.On() and not mailerBusy() then snapshot = readSendTab() end
+    -- What a mail sent by hand gives back is counted with the ledger off too (Held.lua).
+    if (Ledger.On() or (ns.Held and ns.Held.On())) and not mailerBusy() then snapshot = readSendTab() end
 end
 
 local function onSendMail(to, subject)

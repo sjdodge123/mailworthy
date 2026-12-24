@@ -15,6 +15,7 @@
 -- Return to sender (on a main and on the bank alt itself), with a hunter's ammo (the type the equipped
 -- bow fires stays, pinned or mailed by someone else), with a friend's first mail (Mailworthy's note, once; never
 -- to the bank alt), with a stack something else attaches mid-run (nothing sent),
+-- with what the bank alt holds for another character (Held.lua: it stays; Send back mails it to its owner),
 -- with this account's own auction history (an item that keeps expiring stays), with a binding
 -- made in the Suggested bindings window that opens at login (pressed by mouse and by controller; left alone,
 -- nothing goes to the alt), and on SavedVariables an older build
@@ -1507,6 +1508,153 @@ describe("critical path: mailing", function()
             _G.MailworthyPadCross:Click()
             deliver(ns)
             assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
+    end)
+
+    -- Held and Send back (Held.lua; operator, 2026-12-23, pick "Held list + Send back": a player wanted to mail
+    -- an alt what the bank would hold "and have the alt mail them back when I choose"). A new way to mail: only
+    -- to the account's own character that stored the item here, only what it stored, only with Send back on.
+    describe("held for another character", function()
+        local ELI, ADA = "Eli Stored", "Ada Second"
+        local ORE, WOOL = 2770, 2592
+        local function record(name)
+            MailworthyDB.characters[ns.Characters.Key(name, "Classic Beta PvP", "Alliance")] = { name = name,
+                realm = "Classic Beta PvP", faction = "Alliance", class = "MAGE", level = 20 }
+        end
+        local function hold(owner, items)
+            record(owner)
+            local me = ns.Characters.Key(ns.Characters.Current())
+            MailworthyDB.held = MailworthyDB.held or {}
+            MailworthyDB.held[me] = MailworthyDB.held[me] or {}
+            local list = {}
+            for id, count in pairs(items) do list[id] = { count = count, at = 1 } end
+            MailworthyDB.held[me][owner:lower()] = { name = owner, items = list }
+        end
+        local function count(itemID, name)
+            local n = 0
+            for i, mail in ipairs(WowStub.state.sent) do
+                for _, it in ipairs(WowStub.state.sentItems[i]) do
+                    if it.itemID == itemID and mail.name == name then n = n + it.count end
+                end
+            end
+            return n
+        end
+        before_each(function() ns.Config.SetBankAltHere() end)
+
+        it("stored by the main as usual (a profession on Alt), then held on the bank alt: the whole way", function()
+            WowStub.state.professions = { { index = 1, name = "Blacksmithing", rank = 60, maxRank = 75, skillLine = 164 } }
+            ns.Config.SetBankAlt(BANK_ALT)
+            record(BANK_ALT)
+            ns.Config.SetProfessionMode(164, "alt", "spec")
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            local preview = previewed(ns)
+            assert.equal(BANK_ALT, preview[ORE])
+            _G.MailworthyMailSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+            local main = WowStub.state.name
+            local rec = MailworthyDB.held[ns.Characters.Key(BANK_ALT, "Classic Beta PvP", "Alliance")][main:lower()]
+            assert.equal(20, rec.items[ORE].coming, "what was stored is on its way, for the main")
+            assert.is_nil(rec.items[6515], "a green mailed for the auction house is the bank alt's to sell")
+        end)
+
+        it("Send back (mouse): off, nothing goes; on, previewed to its owner and exactly that is sent", function()
+            hold(ELI, { [ORE] = 20 })
+            hold(ADA, { [WOOL] = 20 })
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            assert.same({}, previewed(ns), "held: nothing is mailed by itself")
+            _G.MailworthyMailSendBack:Click()
+            assert.equal(0, #WowStub.state.sent, "the toggle sends nothing")
+            local preview = previewed(ns)
+            assert.same({ [ORE] = ELI, [WOOL] = ADA }, preview, "each to who stored it, nothing else")
+            _G.MailworthyMailSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [ELI] = true, [ADA] = true })
+            assert.is_nil(ns.Held.Current(), "given back: held no more")
+        end)
+
+        it("Send back (controller): never a locked item, nor more than was stored", function()
+            hold(ELI, { [ORE] = 20, [2775] = 5 })
+            local more = WowStub.item(ORE, "Copper Ore", { count = 20, sell = 5, class = 7, subclass = 7 })
+            WowStub.setBag(0, 16, more)
+            WowStub.state.gamepadUI = true
+            WowStub.state.activeFrame = MailFrame
+            mailbox()
+            local watcher = _G.MailworthyPadWatcher
+            watcher.scripts.OnUpdate(watcher, 0.2)
+            _G.MailworthyPadTriangle:Click()
+            watcher.scripts.OnUpdate(watcher, 0.2)
+            ns.Nav.Select(_G.MailworthyMailSendBack)
+            WowStub.state.now = WowStub.state.now + 1
+            _G.MailworthyPadCross:Click()
+            assert.is_true(ns.Held.SendingBack())
+            local preview = previewed(ns)
+            assert.same({ [ORE] = ELI }, preview, "the Silver Ore is locked")
+            ns.Nav.Select(_G.MailworthyMailSend)
+            WowStub.state.now = WowStub.state.now + 1
+            _G.MailworthyPadCross:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [ELI] = true })
+            assert.equal(20, count(ORE, ELI), "20 stored: 20 back, the other 20 stay")
+        end)
+
+        it("off again when the mailbox closes; an owner that isn't this account's any more gets nothing", function()
+            hold(ELI, { [ORE] = 20 })
+            hold(ADA, { [WOOL] = 20 })
+            MailworthyDB.characters[ns.Characters.Key(ADA, "Classic Beta PvP", "Alliance")] = nil
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            _G.MailworthyMailSendBack:Click()
+            assert.same({ [ORE] = ELI }, previewed(ns))
+            ns.Fire("MAIL_CLOSED")
+            assert.is_false(ns.Held.SendingBack())
+            mailbox()
+            ns.MailWindow.Show("send")
+            assert.same({}, previewed(ns))
+        end)
+
+        it("Me on the row releases it: Send back leaves it; with the feature off nothing is held or sent back", function()
+            hold(ELI, { [ORE] = 20 })
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            ns.MailWindow.PickFor(ORE, ns.Routes.MINE):Click()
+            _G.MailworthyMailSendBack:Click()
+            assert.same({}, previewed(ns))
+            ns.MailWindow.PickFor(ORE, ns.Held.KEY):Click()
+            assert.same({ [ORE] = ELI }, previewed(ns))
+            ns.HandleSlash("feature held off")
+            ns.MailWindow.Refresh()
+            assert.same({}, previewed(ns))
+        end)
+
+        it("a stack something else swaps before Send isn't sent in its place", function()
+            hold(ELI, { [ORE] = 20 })
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            _G.MailworthyMailSendBack:Click()
+            WowStub.setBag(0, 2, WowStub.item(2771, "Tin Ore", { count = 20, sell = 5, class = 7, subclass = 7 }))
+            _G.MailworthyMailSend:Click()
+            for _ = 1, 5 do WowStub.runTimers() end
+            for i in ipairs(WowStub.state.sent) do
+                for _, it in ipairs(WowStub.state.sentItems[i]) do assert.are_not.equal(2771, it.itemID) end
+            end
+            assert.equal(0, #WowStub.state.sent)
+        end)
+
+        it("Return to sender with something held: back to its owner once", function()
+            hold(ELI, { [ORE] = 20 })
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            _G.MailworthyMailReturn:Click()
+            local preview = previewed(ns)
+            assert.equal(ELI, preview[ORE])
+            _G.MailworthyMailSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [ELI] = true })
+            assert.equal(20, count(ORE, ELI))
+            assert.is_nil(ns.Held.Current())
         end)
     end)
 

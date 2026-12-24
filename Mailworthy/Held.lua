@@ -70,7 +70,7 @@ local function itemsOf(holder, owner, make)
     local who = Util.NameKey(owner)
     if not holder or not who then return nil end
     if make then
-        local rec = Util.Store(MailworthyDB, "held", holder, who)
+        local rec = Util.Store(Util.Store(MailworthyDB, "held", holder), who)
         rec.name = ns.Characters.Clean(owner)
         return Util.Store(rec, "items")
     end
