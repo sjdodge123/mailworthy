@@ -451,10 +451,11 @@ function HandDown.Took(itemID)
     return false
 end
 
---- Are the mail take hooks in (LedgerHooks: for the mail ledger or the auction history)? Without them a
+--- Are the mail take hooks in (LedgerHooks: for the mail ledger, the auction history or Held)? Without them a
 --- take is never seen, so a mailbox visit has to stand for it.
 function HandDown.SeesTakes()
-    return (ns.Ledger ~= nil and ns.Ledger.On()) or (ns.Auctions ~= nil and ns.Auctions.On()) or false
+    return (ns.Ledger ~= nil and ns.Ledger.On()) or (ns.Auctions ~= nil and ns.Auctions.On())
+        or (ns.Held ~= nil and ns.Held.On()) or false
 end
 
 --- Pure: `sent` without the entries too old to count (HandDown.SENT_DAYS).

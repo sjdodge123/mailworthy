@@ -118,6 +118,7 @@ function Report.Build()
         string.format("pins here: %s; pin warning %s; profession materials here: %s", ns.Pins.ModeText(),
             ns.Config.Flag("hidePinWarning") and "off" or "on", Report.ProfessionsText(ns.Config.ProfessionSwitches())),
         "bank here / alt saved on rows (this character): " .. ns.BankWhere.Describe(),
+        "held for my others (this character): " .. ns.Held.Describe(),
         "last send: " .. tostring(ns.Mailer.Status() or "none this session"),
         string.format("first mail note: %s; players mailed (every realm): %d",
             ns.Features.On("firstMailNote") and "on" or "off", ns.FirstMail.Count()),

@@ -1,0 +1,390 @@
+-- Held for a character, and Send back (operator, 2026-12-23, pick "Held list + Send back"; a player: "a bank
+-- here mail option", to mail an alt what the bank would hold "for temporary storage and have the alt mail
+-- them back when I choose").
+--
+-- What Mailworthy mails the bank alt to be banked there (BA: a profession whose switch is on Alt, a row's
+-- Alt, a bank pin) is remembered with the character it came from. Once the bank alt has taken it out of the
+-- mail, that many of the item, in whole stacks, stay in its bags: "held for <name>", tagged BH, before its own
+-- price rules, professions, pins to bank here and bindings, so storage is never listed, sold or mailed on.
+--   * The row's switch, Me | Held: Me releases the item to its normal rule on this character (saved until it
+--     is pressed back, or until more of it arrives to be held).
+--   * Send back, a toggle at the mailbox for this visit (off again at MAIL_CLOSED, like Return to sender):
+--     while it is on, the held stacks are on the Mailing list to the character they are held for ("To:"
+--     line, "back to <name>" chip); only Send mails them.
+-- Never past a hard keep, a vendor pin or item data not loaded; never more than was recorded; never a split
+-- stack. A stack the game merged from two characters' items is held for both and can't be sent back until it
+-- is split. Return to sender, while on, takes the held stacks back too, and both ways count off the same
+-- record, whatever sent the mail (Mailer's credit, or Blizzard's Send button: LedgerHooks), so nothing is
+-- owed twice.
+--
+-- Limits: what is in the bags (not the bank alt's bank), what was mailed since this version, and characters
+-- of this account on this realm and faction (another WoW account's saved variables can't be read). A take is
+-- seen by LedgerHooks' post-hooks on the mailbox.
+--
+-- MailworthyDB.held[<holder: Characters.Key>][<owner: Util.NameKey>] = { name, items = { [itemID] = {
+--   count, at (held here), out (released),
+--   coming = { { count, at }, ... } (mailed here, not taken out of the mail yet),
+--   away = { { count, at }, ... } (given back, not taken out of the mail there: held again if it returns) } } }
+-- A field of its own: the mail ledger's log is pruned. Switch: /mw feature held.
+local _, ns = ...
+
+local Held = {}
+ns.Held = Held
+
+local Util = ns.Util
+
+Held.FEATURE = "held"
+Held.KEY = "held"             -- the row's switch: this place's key (never a binding's: "<profession>|<name>")
+Held.LABEL = "Held"
+Held.WHAT = "Held items"      -- the "To:" line's note and the mail run's group
+Held.REASON = "held here for them"
+Held.AWAY_DAYS = 62           -- 30 days with who got it, then 30 more in our own mailbox after it came back
+Held.COMING_DAYS = 31         -- the game returns a mail after 30 days: what is still on its way then isn't
+
+local back = false -- Send back, this mailbox visit
+
+function Held.On() return ns.Features.On(Held.FEATURE) end
+
+-- The record --------------------------------------------------------------------------------------------
+
+local function store()
+    if type(MailworthyDB) ~= "table" then return {} end
+    return Util.Store(MailworthyDB, "held")
+end
+
+local function myKey()
+    local name, realm, faction = ns.Characters.Current()
+    if not name or not realm or not faction then return nil end
+    return ns.Characters.Key(name, realm, faction)
+end
+
+--- This account's other character called `name` on this realm and faction (Characters.Mailable), or nil.
+local function ownCharacter(name)
+    local key = Util.NameKey(name)
+    for _, c in ipairs(key and ns.Characters.Mailable() or {}) do
+        if Util.NameKey(c.name) == key then return c end
+    end
+    return nil
+end
+
+--- The items `holder` (a Characters.Key) has for `owner` (a name), or nil; `make`: created when missing.
+--- A saved record is data: anything that isn't a table counts as missing.
+local function itemsOf(holder, owner, make)
+    local who = Util.NameKey(owner)
+    if not holder or not who then return nil end
+    if make then
+        local rec = Util.Store(Util.Store(MailworthyDB, "held", holder), who)
+        rec.name = ns.Characters.Clean(owner)
+        return Util.Store(rec, "items")
+    end
+    local owners = store()[holder]
+    local rec = type(owners) == "table" and owners[who] or nil
+    return type(rec) == "table" and type(rec.items) == "table" and rec.items or nil
+end
+
+local function whole(n) return math.max(0, math.floor(tonumber(n) or 0)) end
+
+-- What is in the mail: `coming` (stored) and `away` (given back), a list of { count, at } each, one per stack
+-- mailed: a sum with one date let a new mail give an old one its date (Codex review, 2026-12-24). What is too old
+-- to be in any mailbox is dropped.
+local IN_MAIL = { coming = Held.COMING_DAYS, away = Held.AWAY_DAYS }
+local function age(m) return Util.Now() - (tonumber(m.at) or 0) end
+local function inMail(e, field)
+    local kept, total = {}, 0
+    for _, m in ipairs(type(e[field]) == "table" and e[field] or {}) do
+        if type(m) == "table" and whole(m.count) > 0 and age(m) <= IN_MAIL[field] * 86400 then
+            kept[#kept + 1] = m
+            total = total + whole(m.count)
+        end
+    end
+    e[field] = total > 0 and kept or nil
+    return total, kept
+end
+local function mailOut(e, field, n)
+    local _, kept = inMail(e, field)
+    kept[#kept + 1] = { count = n, at = Util.Now() }
+    e[field] = kept
+end
+-- Up to `n` units off it, the oldest first. `byThem`: the one it was mailed to took it, so it is no older than a
+-- mail can wait before the game returns it.
+local function takeOff(e, field, n, byThem)
+    if type(e) ~= "table" then return 0 end
+    local used = 0
+    local _, kept = inMail(e, field)
+    for _, m in ipairs(kept) do
+        if not byThem or age(m) <= Held.COMING_DAYS * 86400 then
+            local use = math.min(n - used, whole(m.count))
+            m.count, used = whole(m.count) - use, used + use
+        end
+    end
+    inMail(e, field)
+    return used
+end
+
+-- An entry with nothing left to say is dropped.
+local function tidy(items, itemID)
+    local e = items[itemID]
+    if type(e) == "table" and whole(e.count) == 0 and inMail(e, "coming") == 0 and inMail(e, "away") == 0 then
+        items[itemID] = nil
+    end
+end
+
+--- Pure: is a mail with this subject one that stores (Mailer.Subject's for the bank alt: "Mailworthy",
+--- "Mailworthy 1/2")? Everything else to a character of this account can only give back: a Mailworthy mail for
+--- something ("Mailworthy: Held items"), or one sent by hand. nil: no subject to tell by.
+function Held.IsDeposit(subject)
+    if type(subject) ~= "string" then return nil end
+    return subject:find(ns.Mailer.SUBJECT .. "$") ~= nil or subject:find(ns.Mailer.SUBJECT .. " %d+/%d+$") ~= nil
+end
+
+--- Pure: is this verdict one that stores the item on the bank alt (BA by the player's own choice): a bank
+--- pin, a row's Alt (saved or not), or a profession whose switch is on Alt. Never what the bank alt gets to
+--- sell or to wait for a price or a later phase.
+function Held.Stores(r)
+    return type(r) == "table" and r.action == "mail" and r.route == "bank" and not r.to
+        and (r.pinned == true or r.altPick == true or r.craftBank == true)
+end
+
+--- A mail the game confirmed. `mail`: { to, attached = { { itemID, count, item } } }: Mailer's own (`item`: the
+--- scan's, with its verdict), or one sent with Blizzard's button (no verdict: it stores nothing). What it
+--- stores on another of this account's characters is on its way there; what this character held for the
+--- recipient is held no more. Returns how many units it recorded and how many it gave back.
+function Held.Sent(mail)
+    if type(mail) ~= "table" or not mail.to or type(MailworthyDB) ~= "table" then return 0, 0 end
+    local stored, given = 0, 0
+    local mine = itemsOf(myKey(), mail.to)
+    local alt = Held.On() and ownCharacter(mail.to) or nil
+    for _, stack in ipairs(mail.attached or {}) do
+        local id, count = tonumber(stack.itemID), math.max(1, whole(stack.count))
+        local stores = id and alt and Held.Stores(type(stack.item) == "table" and stack.item.result or nil)
+        local e = id and mine and mine[id]
+        -- What this character stores there is its own: it gives nothing back, and what it had released of the
+        -- other one's is used up by it (Codex review, 2026-12-24).
+        if type(e) == "table" and whole(e.count) > 0 and (not stores or e.out) then
+            local n = math.min(count, whole(e.count))
+            e.count = whole(e.count) - n
+            if e.count == 0 then e.out = nil end
+            if not stores then
+                given = given + n
+                mailOut(e, "away", n)
+            end
+            tidy(mine, id)
+        end
+        if stores then
+            local theirs = itemsOf(ns.Characters.Key(alt.name, alt.realm, alt.faction), ns.PlayerName(), true)
+            local to = Util.Store(theirs, id)
+            mailOut(to, "coming", count)
+            stored = stored + count
+        end
+    end
+    if stored > 0 or given > 0 then
+        ns.Log.Add("held", "mail to %s: %d stored there, %d of theirs given back", tostring(mail.to), stored, given)
+    end
+    if given > 0 then ns.Bags.InputsChanged("held", true) end
+    return stored, given
+end
+
+--- This character took an item out of a mail (LedgerHooks' confirmed take). `header`: { sender, returned,
+--- system, subject }, `item`: { itemID, count }. From a character that stored it here: held from now on, up to what
+--- that one recorded; what it had released is held again (what was released before is this character's own
+--- now). From the bank alt giving it back: it has arrived. This character's own mail coming back: what it
+--- stored is no longer on its way, what it gave back is held again (Codex review, 2026-12-24). Returns how many
+--- units are held from now on, or no longer on their way.
+function Held.Took(header, item)
+    if type(header) ~= "table" or type(item) ~= "table" then return 0 end
+    if header.system and not header.returned then return 0 end
+    local id, count = tonumber(item.itemID), math.max(1, whole(item.count))
+    if not id then return 0 end
+    local here = itemsOf(myKey(), header.sender) -- what this character has for the other one
+    local other = ownCharacter(header.sender)
+    local there = other and itemsOf(ns.Characters.Key(other.name, other.realm, other.faction), ns.PlayerName()) or nil
+    local e = here and here[id]
+    -- Two characters can store on each other, so which of the two this mail was is told by its subject.
+    local deposit = Held.IsDeposit(header.subject)
+    local n, held = 0, 0
+    if header.returned then
+        if deposit ~= false then n = takeOff(there and there[id], "coming", count) end
+        if not deposit then held = takeOff(e, "away", count - n) end
+    else
+        if deposit ~= false then held = takeOff(e, "coming", count, true) end
+        if not deposit then takeOff(there and there[id], "away", count - held, true) end
+    end
+    if held > 0 then
+        e.count, e.out, e.at = (e.out and 0 or whole(e.count)) + held, nil, Util.Now()
+        n = n + held
+    end
+    if here then tidy(here, id) end
+    if there then tidy(there, id) end
+    if n > 0 then
+        ns.Log.Add("held", "%d of item %s from %s's mail%s", n, tostring(id), tostring(header.sender),
+            header.returned and " (came back)" or ": held for them")
+        ns.Bags.InputsChanged("held", true)
+    end
+    return n
+end
+
+--- What this character holds: itemID -> { list = { { to, count, at, known }, ... } (the latest first; `known`:
+--- a character of this account it can be mailed back to), released = the names of those whose share the row's
+--- Me released (theirs is not in `list`), or nil }; nil when it holds nothing or the feature is off. A copy: a
+--- scan uses the counts up.
+function Held.Current()
+    local owners = Held.On() and store()[myKey() or ""] or nil
+    if type(owners) ~= "table" then return nil end
+    local out
+    for _, rec in pairs(owners) do
+        local named = type(rec) == "table" and type(rec.name) == "string" and type(rec.items) == "table"
+        for id, e in pairs(named and rec.items or {}) do
+            if type(e) == "table" and whole(e.count) > 0 then
+                out = out or {}
+                out[id] = out[id] or { list = {} }
+                if e.out then
+                    out[id].released = out[id].released or {}
+                    table.insert(out[id].released, rec.name)
+                else
+                    table.insert(out[id].list, { to = rec.name, count = whole(e.count), at = tonumber(e.at) or 0,
+                        known = ownCharacter(rec.name) ~= nil })
+                end
+            end
+        end
+    end
+    for _, h in pairs(out or {}) do
+        if h.released then table.sort(h.released) end
+        table.sort(h.list, function(a, b)
+            if a.at ~= b.at then return a.at > b.at end
+            return a.to < b.to
+        end)
+    end
+    return out
+end
+
+--- Does this character hold anything (the bag tags then draw on a main that never sent too)? Asked for
+--- every bag button drawn: it builds nothing.
+function Held.Any()
+    if not Held.On() then return false end
+    for _, rec in pairs(Util.Table(store()[myKey() or ""])) do
+        for _, e in pairs(type(rec) == "table" and type(rec.items) == "table" and rec.items or {}) do
+            if type(e) == "table" and whole(e.count) > 0 then return true end
+        end
+    end
+    return false
+end
+
+--- For /mw report: how many items are held and are on their way here, and for how many characters.
+function Held.Describe()
+    if not Held.On() then return "off" end
+    local owners, items, coming = 0, 0, 0
+    for _, rec in pairs(Util.Table(store()[myKey() or ""])) do
+        local any = false
+        for _, e in pairs(type(rec) == "table" and type(rec.items) == "table" and rec.items or {}) do
+            if type(e) == "table" then
+                if whole(e.count) > 0 then items, any = items + 1, true end
+                if inMail(e, "coming") > 0 then coming, any = coming + 1, true end
+            end
+        end
+        if any then owners = owners + 1 end
+    end
+    return string.format("%d item(s) held, %d on the way, for %d character(s), send back %s", items, coming, owners,
+        Held.SendingBack() and "on" or "off")
+end
+
+--- The row's switch: Me (`out`: released, its normal rule) or Held. Not while a send runs (what is on its way
+--- was previewed). Returns true when it was saved.
+function Held.Release(itemID, out)
+    if ns.Mailer.Busy() then return false end
+    local any = false
+    for _, rec in pairs(Util.Table(store()[myKey() or ""])) do
+        local e = type(rec) == "table" and type(rec.items) == "table" and rec.items[itemID] or nil
+        if type(e) == "table" and whole(e.count) > 0 then
+            e.out, any = out and true or nil, true
+        end
+    end
+    if any then
+        ns.Log.Add("held", "item %s %s", tostring(itemID), out and "released to its normal rule" or "held again")
+        ns.Bags.InputsChanged("held")
+    end
+    return any
+end
+
+-- Send back ---------------------------------------------------------------------------------------------
+
+function Held.SendingBack() return back and Held.On() end
+
+function Held.SetBack(value)
+    back = value == true
+    ns.Log.Add("held", "send back %s", back and "on" or "off")
+    ns.Bags.InputsChanged("send back")
+end
+
+ns.On("MAIL_CLOSED", function()
+    if back then Held.SetBack(false) end
+end)
+
+-- The scan (Bags.Evaluate) --------------------------------------------------------------------------------
+
+--- Which of `slots` ({ bag, slot, count }) are held, from `list` (Held.Current's, used up in place as
+--- Returns.Split does): whole stacks, the biggest first, never past what was recorded. Returns the parts
+--- ({ to, known, slots, count }), the stacks merged from several characters' items ({ names, slots, count })
+--- or nil, and the slots left over.
+function Held.Split(slots, list)
+    local known = {}
+    for _, o in ipairs(list) do known[o.to] = o.known end
+    local parts, left = ns.Returns.Split(slots, list)
+    for _, p in ipairs(parts) do p.known = known[p.to] end
+    local total, names = 0, {}
+    for _, o in ipairs(list) do
+        if o.count > 0 then
+            total = total + o.count
+            names[#names + 1] = o.to
+        end
+    end
+    if #names < 2 then return parts, nil, left end
+    -- Fits no one character's count, but all of theirs together: a merged stack.
+    local mixed, rest = { names = names, slots = {}, count = 0 }, {}
+    local bySize = {}
+    for _, s in ipairs(left) do bySize[#bySize + 1] = s end
+    table.sort(bySize, function(a, b)
+        if a.count ~= b.count then return a.count > b.count end
+        if a.bag ~= b.bag then return a.bag < b.bag end
+        return a.slot < b.slot
+    end)
+    local taken = {}
+    for _, s in ipairs(bySize) do
+        if s.count <= total then
+            taken[s], total, mixed.count = true, total - s.count, mixed.count + s.count
+            local n = s.count
+            for _, o in ipairs(list) do
+                local use = math.min(n, o.count)
+                o.count, n = o.count - use, n - use
+            end
+        end
+    end
+    for _, s in ipairs(left) do table.insert(taken[s] and mixed.slots or rest, s) end
+    return parts, #mixed.slots > 0 and mixed or nil, rest
+end
+
+local function firstName(name) return tostring(name):match("^(%S+)") or tostring(name) end
+
+--- Pure: "Ann", "Ann and Bob": who a row is held for, in its reason.
+function Held.Names(names)
+    local out = {}
+    for i, name in ipairs(names) do out[i] = firstName(name) end
+    return Util.ListText(out, "nobody")
+end
+
+--- Pure: the verdict that keeps stacks held for `names`; `mixed`: one stack of several characters' items.
+function Held.Keep(item, names, mixed)
+    return ns.Valuation.Keep(ns.Valuation.K.heldFor, { heldFor = names, mixed = mixed or nil,
+        vendor = (tonumber(item.vendor) or 0) * (item.count or 1) },
+        Held.Names(names) .. (mixed and " (a merged stack: split it to send it back)" or ""))
+end
+
+--- Pure: the verdict that mails held stacks back to `to`: a return (its chip, tag and subject), its own group.
+function Held.Result(to, stacks, settings)
+    return { action = "mail", route = "return", to = to, sendBack = true, what = Held.WHAT, reason = Held.REASON,
+        postage = (settings and settings.postage or 0) * stacks }
+end
+
+--- Pure: the Held place on a row's switch, beside the item's own rule (Me); `names`: who it is held for.
+function Held.Choice(names)
+    return { key = Held.KEY, held = true, scope = "held", label = Held.LABEL, names = names }
+end

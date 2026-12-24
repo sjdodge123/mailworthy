@@ -107,7 +107,8 @@ end
 local function mailerBusy() return ns.Mailer and ns.Mailer.Busy() end
 
 local function takeSnapshot()
-    if Ledger.On() and not mailerBusy() then snapshot = readSendTab() end
+    -- What a mail sent by hand gives back is counted with the ledger off too (Held.lua).
+    if (Ledger.On() or (ns.Held and ns.Held.On())) and not mailerBusy() then snapshot = readSendTab() end
 end
 
 local function onSendMail(to, subject)
@@ -190,6 +191,11 @@ local function commit(take)
     if ns.HandDown and take.item then
         local ok, err = pcall(ns.HandDown.Took, take.item.itemID)
         if not ok then ns.Log.Caught("handdown", "take error: %s", tostring(err)) end
+    end
+    -- Something another character of the account stored here (Held.lua): held for it from now on.
+    if ns.Held and take.item then
+        local ok, err = pcall(ns.Held.Took, h, take.item)
+        if not ok then ns.Log.Caught("held", "take error: %s", tostring(err)) end
     end
     if not Ledger.On() then return end -- the hooks are in for the auction history alone
     local items = {}
@@ -277,8 +283,9 @@ function Ledger.Pending() return #pendingTakes, pendingSend ~= nil end
 
 local hooked = false
 function Ledger.Install()
-    -- The take hooks serve the auction history too (Auctions.lua), with the ledger switched off.
-    local wanted = Ledger.On() or (ns.Auctions and ns.Auctions.On())
+    -- The take hooks serve the auction history (Auctions.lua) and what is held here (Held.lua) too, with the
+    -- ledger switched off.
+    local wanted = Ledger.On() or (ns.Auctions and ns.Auctions.On()) or (ns.Held and ns.Held.On())
     if hooked or not wanted or type(hooksecurefunc) ~= "function" then return end
     hooked = true
     -- A hook's own error never reaches the game's function it follows, and is never dropped unsaid
@@ -317,7 +324,11 @@ ns.On("MAIL_SEND_SUCCESS", function()
     local mail = pendingSend
     pendingSend = nil
     snapshot = { items = {}, money = 0, cod = 0 }
-    if mail and not mailerBusy() then Ledger.RecordSent(mail, "mail") end
+    if mail and not mailerBusy() then
+        Ledger.RecordSent(mail, "mail")
+        -- Sent back by hand counts as given back (Held.lua): it stores nothing.
+        if ns.Held then ns.Held.Sent({ to = mail.to, attached = mail.items }) end
+    end
 end)
 ns.On("MAIL_SUCCESS", function(itemID) settle(tonumber(itemID), true) end)
 ns.On("MAIL_FAILED", function(itemID)

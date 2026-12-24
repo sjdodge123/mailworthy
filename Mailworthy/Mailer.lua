@@ -641,6 +641,9 @@ local function credit(mail)
     -- A spare bag handed down to an alt (HandDown.lua): on its way, so the next isn't sent for the same slot.
     local okHand, errHand = pcall(ns.HandDown.Sent, mail)
     if not okHand then ns.Log.Caught("mailer", "hand down error: %s", tostring(errHand)) end
+    -- What the bank alt holds for this character from now on, or gave back to one (Held.lua).
+    local okHeld, errHeld = pcall(ns.Held.Sent, mail)
+    if not okHeld then ns.Log.Caught("mailer", "held error: %s", tostring(errHeld)) end
     -- A guild template rule's mail (Contributions.lua): its rule, revision and stack units, or nil.
     local okTag, guild = pcall(ns.Contributions.Tag, mail)
     if not okTag then

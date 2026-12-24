@@ -20,20 +20,22 @@ local function nextPickText(item)
     local text = ns.Routes.PickLabel(nextState, choices, item.bankRow ~= nil or item.bankHere == true)
     if nextState == ns.Routes.ALT then text = text .. " (to " .. S.firstName(ns.Config.BankAlt()) .. ")" end
     for _, r in ipairs(choices) do
-        if r.key == nextState then
+        if r.key == nextState and not r.held then
             -- (a kept row's AH has no player of its own: it goes to the bank alt, to be sold)
             local to = r.ah and ns.Config.BankAlt() or ns.Routes.Recipient(r)
             text = text .. " (to " .. S.firstName(to) .. (r.ah and ", to sell" or "") .. ")"
         end
     end
+    -- Releasing what is held for another character, or holding it again (Held.lua), is saved too.
+    if nextState == ns.Held.KEY or item.pickState == ns.Held.KEY then return text, true, true end
     return text, item.bankRow ~= nil and (nextState == ns.Routes.MINE or nextState == ns.Routes.ALT)
 end
 
 --- Pure: the controller's line for Square on a row with a switch.
 local function squareLine(item)
-    local text, saved = nextPickText(item)
+    local text, saved, held = nextPickText(item)
     return ns.Gamepad.Glyph(ns.Gamepad.FACE_LEFT) .. " " .. text
-        .. (saved and ": where it banks, remembered." or ": where it goes this visit.")
+        .. (held and ": remembered on this character." or saved and ": where it banks, remembered." or ": where it goes this visit.")
 end
 
 --- What a row's tooltip adds under the item's own (operator, 2026-11-09: "add a click to
@@ -55,6 +57,7 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
         end
         local where = (UI.PinnedHere(r) and "BH: it stays, to bank here: you pinned it, and "
                 .. tostring(ns.Pins.ModeText()) .. ".")
+            or (r.heldFor and ("BH: held for " .. ns.Util.ListText(r.heldFor, "nobody") .. ": Send back mails it to them."))
             or (ns.Valuation.BankForCraft(r) and ("BH: bank it here: " .. UI.WhyKept(r) .. "."))
             or ("It stays: " .. UI.StayReason(r) .. ".")
         return where, busy and UI.BUSY_LINE or (verb .. " to lock it, so it always stays."), pick
@@ -231,6 +234,8 @@ function UI.PickLines(item, pad, busy)
         elseif r.foodTo then -- Food.lua: the character of this account the food is best for
             line(r.key, string.format("%s: to %s, your character (%s)", ns.Routes.PickLabel(r.key, choices),
                 S.firstName(r.to), ns.Food.ToText(r)))
+        elseif r.held then -- Held.lua: stored here by another character of the account
+            line(r.key, "Held: it stays for " .. ns.Util.ListText(r.names or {}, "nobody") .. " until Send back")
         elseif r.ah then -- a kept row's way to the auction house (Routes.SellChoice): this visit only
             line(r.key, string.format("AH: to %s (your bank alt), to sell; this visit only%s",
                 S.firstName(ns.Config.BankAlt()), r.spike and (": " .. ns.Valuation.SpikeText(r.spike)) or ""))
@@ -248,14 +253,15 @@ function UI.PickLines(item, pad, busy)
     end
     if not busy then
         -- What a visit's pick is, by name: a kept row's AH, a binding, or both.
-        local sell, bound = false, false
+        local sell, bound, held = false, false, false
         for _, r in ipairs(choices) do
-            if r.ah then sell = true else bound = true end
+            if r.held then held = true elseif r.ah then sell = true else bound = true end
         end
         local banked = item.bankRow ~= nil
         local visit = (sell and bound and "AH, a friend or the guild is") or (sell and "AH is")
             or (bound and "a friend or the guild is") or nil
-        lines[#lines + 1] = (banked and visit and ("Here and Alt are remembered on this character; " .. visit .. " for this visit."))
+        lines[#lines + 1] = (held and not visit and "Remembered on this character until more of it is stored here.")
+            or (banked and visit and ("Here and Alt are remembered on this character; " .. visit .. " for this visit."))
             or (banked and "Remembered on this character until you change it.")
             or "For this visit: cleared when the mailbox closes."
     end

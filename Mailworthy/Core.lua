@@ -66,6 +66,8 @@ ns.Features = { DEFAULTS = {
     -- Food.lua: a buffed food goes to the character of this account it is best for (or stays on this one),
     -- and a Food binding's player gets the kind they eat
     food = true,
+    -- Held.lua: what a character stores on the bank alt stays there, held for it, and Send back mails it back
+    held = true,
     askProfession = true, -- MailBanners.lua: a barely trained profession that keeps something is asked about once
 } }
 
