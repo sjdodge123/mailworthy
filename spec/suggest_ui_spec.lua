@@ -97,16 +97,23 @@ describe("suggested bindings for your alts", function()
             assert.equal("Brann Engineering", crafters()[2], "taken back")
         end)
 
-        it("a profession one of the player's bindings names: only that very binding's row, marked bound", function()
+        -- operator, 2026-12-23 ("I want a more dynamic way to route them", several alts with similar professions):
+        -- before, the other alts of a bound profession dropped off.
+        it("a profession bound to one of your alts still lists the others; one given to a friend or to you doesn't", function()
             account()
             ns.Routes.Add(SADIE, TAIL)
             assert.same({ "Brann Blacksmithing", "Brann Engineering", "Sadie Enchanting", "Sadie Tailoring (bound)",
-                "Wren Cooking" }, crafters(), "Wren's Tailoring drops off")
+                "Wren Cooking", "Wren Tailoring" }, crafters(), "Wren's Tailoring stays: both can be bound")
             ns.Routes.Add("Bob Surname", BS)
-            assert.same({ "Brann Engineering", "Sadie Enchanting", "Sadie Tailoring (bound)", "Wren Cooking" }, crafters(),
-                "Blacksmithing goes to a friend already")
+            assert.same({ "Brann Engineering", "Sadie Enchanting", "Sadie Tailoring (bound)", "Wren Cooking",
+                "Wren Tailoring" }, crafters(), "Blacksmithing goes to a friend already")
+            ns.Routes.Add(ns.PlayerName(), ENG)
+            assert.same({ "Sadie Enchanting", "Sadie Tailoring (bound)", "Wren Cooking", "Wren Tailoring" }, crafters(),
+                "Engineering is this character's")
+            ns.Routes.Remove(ns.Routes.Key(ENG, ns.PlayerName()))
             ns.Config.SetBankAlt(SADIE)
-            assert.same({ "Brann Engineering", "Sadie Tailoring (bound)", "Vela Alchemy", "Vela Cooking", "Wren Cooking" },
+            assert.same({ "Brann Engineering", "Sadie Tailoring (bound)", "Vela Alchemy", "Vela Cooking", "Wren Cooking",
+                "Wren Tailoring" },
                 crafters(), "the bank alt isn't suggested (Sadie's Enchanting), but a binding to it still shows as bound")
         end)
 
@@ -125,18 +132,6 @@ describe("suggested bindings for your alts", function()
             assert.same({ "Brann Blacksmithing", "Sadie Enchanting" }, rows(ns.Suggest.Alts()))
             ns.Routes.Add(SADIE, ENCH)
             assert.equal(140, ns.Routes.Active()[1].skill, "and a binding to her still reads her skill")
-        end)
-
-        it("Bind all's choice (BestCrafters): one per profession, the higher skill; a known skill before an unknown", function()
-            local list = {
-                { name = "A", profession = TAIL, skill = 40 }, { name = "B", profession = TAIL, skill = 150 },
-                { name = "C", profession = TAIL }, { name = "D", profession = ENCH }, { name = "E", profession = ENCH },
-                { name = "F", profession = BS, skill = 300, bound = true }, { name = "G", profession = BS, skill = 1 },
-            }
-            local out = {}
-            for _, s in ipairs(ns.Routes.BestCrafters(list)) do out[#out + 1] = s.name end
-            assert.same({ "B", "D", "G" }, out)
-            assert.same({}, ns.Routes.BestCrafters(nil))
         end)
     end)
 
@@ -444,12 +439,12 @@ describe("suggested bindings for your alts", function()
             assert.equal(5000, ns.Routes.Get(ns.Routes.Key(BS, BRANN)).cap)
         end)
 
-        it("two alts with one profession: binding one drops the other's row; taken back, it returns", function()
+        it("two alts with one profession: binding one leaves the other's row; pressed again it is taken back", function()
             _G.MailworthySuggestBind4:Click()
             assert.same({ "Brann Blacksmithing", "Brann Engineering", "Sadie Enchanting", "Sadie Tailoring (bound)",
-                "Wren Cooking" }, rows(ns.SuggestUI.List()))
+                "Wren Cooking", "Wren Tailoring" }, rows(ns.SuggestUI.List()))
             _G.MailworthySuggestBind4:Click()
-            assert.equal(6, #ns.SuggestUI.List())
+            assert.equal("Sadie Tailoring", rows(ns.SuggestUI.List())[4])
         end)
 
         it("Not for <name>: never suggested again, here, at the next login or at the mailbox; a second press takes it back", function()
@@ -469,17 +464,17 @@ describe("suggested bindings for your alts", function()
             assert.equal("Brann Engineering", rows(ns.SuggestUI.List())[1], "opened again: the declined row is gone")
         end)
 
-        it("Bind all: every open row, the higher skill for a shared profession, declined rows left alone", function()
+        it("Bind all: every open row, both alts of a shared profession, declined rows left alone", function()
             _G.MailworthySuggestNot2:Click() -- not Engineering for Brann
-            assert.equal("Bind all (4)", _G.MailworthySuggestAll:GetText())
+            assert.equal("Bind all (5)", _G.MailworthySuggestAll:GetText())
             _G.MailworthySuggestAll:Click()
             assert.same({ "Blacksmithing" }, bindingTo(BRANN))
-            assert.same({ "Enchanting", "Tailoring" }, bindingTo(SADIE), "Tailoring to the tailor at 150, not the one at 40")
-            assert.same({ "Cooking" }, bindingTo(WREN))
+            assert.same({ "Enchanting", "Tailoring" }, bindingTo(SADIE), "the tailor at 150")
+            assert.same({ "Cooking", "Tailoring" }, bindingTo(WREN), "and the one at 40")
             assert.same({}, bindingTo(VELA), "never the bank alt")
             assert.is_false(_G.MailworthySuggestAll:IsShown(), "nothing left")
             assert.equal("Done", _G.MailworthySuggestDone:GetText())
-            assert.truthy(ns.SuggestUI.Hint():find("Bound 4", 1, true))
+            assert.truthy(ns.SuggestUI.Hint():find("Bound 5", 1, true))
         end)
 
         it("Bind all stops at the bindings limit and says why", function()
@@ -553,7 +548,7 @@ describe("suggested bindings for your alts", function()
             assert.is_true(frame():IsShown())
             _G.MailworthySuggestAll:Click()
             assert.is_false(button:IsShown(), "all bound: Mail routing lists them itself")
-            assert.equal(5, #ns.Routes.Personal(), "one per profession: Tailoring to Sadie only")
+            assert.equal(6, #ns.Routes.Personal(), "every row, both tailors")
             frame():Hide()
             ns.Fire("PLAYER_LOGIN")
             login()

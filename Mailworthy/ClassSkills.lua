@@ -65,7 +65,7 @@ ClassSkills.LOCKBOXES = {
 -- takes them like its class skill's items: whatever their price, under its cap (4A); on a character of that
 -- class they stay (5A); the vendor-bought ones are listed too (6A). Soul Shards are soulbound (a hard keep
 -- already); a hunter's ammo has its own rule (Ammo.lua); a warrior has none. Light Feather is a mage's and
--- a priest's: the first binding (Routes.Before) takes it, as with any item two bindings match. Not the vials
+-- a priest's: the first binding (Routes.Order) takes it, as with any item two bindings match. Not the vials
 -- (Empty, Leaded, Crystal) a rogue's poisons use: Alchemy uses them as much, and a rogue binding took an
 -- alchemist's vials past "me first" (Codex review, 2026-12-02); they follow the normal rule as before.
 -- itemID -> { class token = the spell that uses it up } (the keep's reason: "your Water Walking needs it").

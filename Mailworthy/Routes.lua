@@ -511,17 +511,62 @@ end
 
 local GROUP = { character = 1, account = 2, visit = 2, group = 2, guild = 3 }
 
---- Pure: of two bindings that both take an item, `a` goes first: this character's, then the
---- account's, then the guild's (this character's win, personal wins), then within one of those
---- the recipient with the lower skill in their profession (`skill`, Routes.Active; operator,
---- 2026-11-07, Blacksmithing and Engineering both taking metal and stone: "Lowest skill first",
---- so both crafters keep levelling), a known skill before an unknown one; else the list's order.
-function Routes.Before(a, b)
-    local ga, gb = GROUP[a.scope] or 2, GROUP[b.scope] or 2
-    if ga ~= gb then return ga < gb end
-    local sa, sb = tonumber(a.skill), tonumber(b.skill)
-    if sa and sb then return sa < sb end
-    return sa ~= nil and sb == nil
+-- This account's other characters here, by Util.NameKey.
+local function ownAlts()
+    local alts = {}
+    for _, entry in ipairs(ns.Characters.Mailable()) do
+        local key = Util.NameKey(Routes.Clean(entry.name))
+        if key then alts[key] = true end
+    end
+    return alts
+end
+
+--- Pure: the bindings of `list` that all take `item`, in the order they get it (a new list; the first is
+--- the one Routes.Divert uses):
+--- * this character's, then the account's, then the guild's (this character's win, personal wins);
+--- * within one of those the recipient with the lower skill in their profession (`skill`, Routes.Active;
+---   operator, 2026-11-07, Blacksmithing and Engineering both taking metal and stone: "Lowest skill
+---   first", so both crafters keep levelling), a known skill before an unknown one; else the list's order;
+--- * except this account's own characters (`own`) bound for the SAME profession: they stand in that order
+---   as one, at the lowest skill among them, and among them the highest skill gets it (operator, 2026-12-23,
+---   pick "Highest skill first": "Linen goes to the Tailoring 110 alt until it reaches 115, then to the 34
+---   alt. Finishes one crafter first."). One that is past the material (Tiers; it takes it only to convert
+---   it, or by a row's pick) comes after those that still use it. As one, because pair by pair it would
+---   have no first: own 110 before own 34, own 34 before a friend's 60, the friend's 60 before own 110.
+---   So whether a friend or one of your own gets a material is decided as before.
+--- `tiers` false: the tier table is off, nobody is past anything.
+function Routes.Order(list, item, tiers)
+    local rows, groups = {}, {}
+    for i, r in ipairs(list or {}) do
+        local scope, skill, profession = GROUP[r.scope] or 2, tonumber(r.skill) or math.huge, tonumber(r.profession)
+        local row = { r = r, i = i, scope = scope, skill = skill, place = skill, unit = i,
+            past = tiers ~= false and profession ~= nil and ns.Tiers.Outgrown(profession, item.itemID, r.skill) }
+        if r.own and profession and scope ~= GROUP.guild then
+            local id = scope .. "|" .. profession
+            local g = groups[id] or {}
+            groups[id], row.group = g, g
+            -- where its first lowest-skilled member stands, so a tie with anyone else falls as it did before
+            if not g.place or skill < g.place then g.place, g.unit = skill, i end
+        end
+        rows[i] = row
+    end
+    for _, row in ipairs(rows) do
+        if row.group then row.place, row.unit = row.group.place, row.group.unit end
+    end
+    table.sort(rows, function(a, b)
+        if a.scope ~= b.scope then return a.scope < b.scope end
+        if a.place ~= b.place then return a.place < b.place end
+        if a.unit ~= b.unit then return a.unit < b.unit end
+        if a.past ~= b.past then return b.past end
+        if a.skill ~= b.skill then -- the same profession's own characters: the highest, an unknown one last
+            if a.skill == math.huge or b.skill == math.huge then return b.skill == math.huge end
+            return a.skill > b.skill
+        end
+        return a.i < b.i
+    end)
+    local out = {}
+    for i, row in ipairs(rows) do out[i] = row.r end
+    return out
 end
 
 --- Pure: divert an item to a binding. `verdict` is Valuation.Evaluate's result for the
@@ -532,7 +577,7 @@ end
 --- (Routes.GearBeaten: disenchanting pays no more than selling it), a fifth, when no binding took it, the
 --- guild food or potion rule that left it off for its member's level (Routes.GuildFits).
 --- Several bindings taking the item (metal and stone: Blacksmithing and Engineering): the first
---- by Routes.Before; its cap and its Gear switch decide, as if it were the only one.
+--- by Routes.Order; its cap and its Gear switch decide, as if it were the only one.
 function Routes.Divert(item, verdict, price, settings, routes)
     if not Routes.Divertible(verdict, price) then return nil end
     -- Me first (operator, 2026-11-14: "Make me a profit/level my professions first, then the same to
@@ -549,10 +594,7 @@ function Routes.Divert(item, verdict, price, settings, routes)
     -- character doesn't keep it here; another binding or the regular rules take it.
     local takers, outgrown, levelOff = Routes.Takers(item, verdict, price, unit, routes, settings and settings.tiers,
         settings and settings.priceOf, item.known)
-    local route
-    for _, r in ipairs(takers) do
-        if not route or Routes.Before(r, route) then route = r end
-    end
+    local route = Routes.Order(takers, item, settings and settings.tiers)[1]
     if not route then return nil, nil, outgrown, nil, levelOff end
     -- Me first too for the best bandage or potion this character can use (Valuation's `best` keep,
     -- BestKeep.lua; operator, 2026-12-06, pick "Me first"): no binding takes it, a Healing potions or Mana
@@ -594,7 +636,7 @@ function Routes.Takers(item, verdict, price, unit, routes, tiers, priceOf, notMe
     end
     -- Food bindings: only the ones the food fits best (Food.TierFor: Intellect food to a Caster food
     -- binding before a Healer food one), among the player's own and among the guild's rules apart: a
-    -- binding of the player's own comes before any guild rule, however well that one fits (Routes.Before;
+    -- binding of the player's own comes before any guild rule, however well that one fits (Routes.Order;
     -- operator, 2026-11-14: "then the same to my friend rules, then the same to my guild rules").
     local kind = type(item.food) == "table" and item.food.kind or nil
     if kind then
@@ -700,7 +742,7 @@ end
 -- route the copper bar to Jold for that round of sending"): the item goes where the player picked, for
 -- this visit (cleared at MAIL_CLOSED, like Skip once). The choices are the item's own verdict ("mine":
 -- keep / AH / DE / V / bank) and each binding whose profession or class takes it, friends' before the
--- guild's (Routes.Before). A pick wins over the profession keep, the binding's price cap, its Gear switch
+-- guild's (Routes.Order). A pick wins over the profession keep, the binding's price cap, its Gear switch
 -- and the tier table (operator: "my click wins"), never over a hard keep, a pin, a failed price call, a
 -- class binding's price rule, Return to sender or a binding naming this character.
 
@@ -714,7 +756,7 @@ Routes.ALT = "alt"
 Routes.HERE = "here" -- a banked row's own rule, with Routes.ALT (Routes.BankBase); never a pick state
 local picks = {} -- item link -> Routes.MINE, Routes.ALT or a binding's key
 
---- Pure: the bindings a row's button can send `item` to, in order (Routes.Before): those whose
+--- Pure: the bindings a row's button can send `item` to, in order (Routes.Order): those whose
 --- profession or class takes it (the tier table aside), not naming this character. `verdict` is the
 --- item's own (Valuation.Evaluate's, before any binding); none for what no binding may take.
 function Routes.Choices(item, verdict, price, settings, routes)
@@ -727,12 +769,8 @@ function Routes.Choices(item, verdict, price, settings, routes)
     end
     local unit = Routes.Units(item, price, settings)
     local list = Routes.Takers(item, verdict, price, unit, routes, false, nil, true, true)
-    table.sort(list, function(a, b)
-        if Routes.Before(a, b) then return true end
-        if Routes.Before(b, a) then return false end
-        return tostring(a.key) < tostring(b.key)
-    end)
-    return list
+    table.sort(list, function(a, b) return tostring(a.key) < tostring(b.key) end) -- what Order leaves tied
+    return Routes.Order(list, item, settings and settings.tiers)
 end
 
 --- Pure: a verdict for what this character banks itself (BH): a bank-here pin, or what its own profession
@@ -998,11 +1036,15 @@ function Routes.Count() return #Routes.List() end
 --- The bindings in force for this mailbox visit (not skipped once), each with the
 --- recipient's `skill` (Routes.Skill) for the material tiers. The guild roster is walked once for
 --- all of them (every bag scan calls this).
+--- `own`: its mail goes to one of this account's characters (Routes.Order: your own alts of one profession).
 function Routes.Active()
     local list, cache = {}, {}
+    local alts = ownAlts()
     for _, r in ipairs(Routes.List()) do
         if not skipped[r.key] then
             r.skill = Routes.Skill(r, cache)
+            local to = Routes.Recipient(r)
+            r.own = (Routes.IsMe(to) or alts[Util.NameKey(Routes.Clean(to)) or ""] == true) or nil
             -- A guild food or potion rule (Guild.Rules): the member's level and class are the roster's now.
             if r.scope == "guild" and (Routes.IsFood(r) or Routes.IsPotions(r)) then
                 r.level, r.toClass, r.member = Routes.Member(r.to, cache)
@@ -1519,7 +1561,7 @@ function Routes.RestoreOffer(name, profession) dismissals()[offerKey(name, profe
 ---
 --- The count is what the binding would really do (Codex review, 2026-11-09): every item of the scan is
 --- run through Routes.Divert with the bindings in force plus the suggested one, as the next scan
---- will, so another binding that wins the item (lower skill, its cap), the crafter's real skill
+--- will, so another binding that wins the item (Routes.Order, its cap), the crafter's real skill
 --- (Routes.Skill: the roster's or their Mailworthy's, not only the saved rank), the price cap and
 --- the hard keeps all count; and an item staying today that the binding would take counts too.
 --- A binding whose mail would be redirected to another character (Routes.Recipient) isn't suggested.
@@ -1636,17 +1678,18 @@ end
 --- then by profession: { name, profession, professionName, skill, key, bound, class }.
 --- `bound`: the player already has that very binding (the row shows Bound). Otherwise never the bank alt
 --- (`bankAlt`), this character, a profession this character has itself (me first), a profession one of the
---- player's own bindings already names (two alts with one profession: both are listed until one is bound),
+--- player's own bindings gives to a friend or to this character (alts that share a profession are all listed,
+--- also once one of them is bound: Routes.Order shares the materials out; operator, 2026-12-23),
 --- a pair the player said "Not for" to (Routes.DismissOffer), or a binding whose mail would be redirected
 --- to another character (Routes.Recipient); as Routes.Suggestions leaves them out. A guild rule for the
 --- profession doesn't hide the row: the player's own bindings come before the guild's.
 --- It makes no binding and mails nothing: a row becomes a binding only on a press (Routes.Add).
 function Routes.AltCrafters(bankAlt)
-    local mine, taken, bound = {}, {}, {}
+    local mine, taken, bound, alts = {}, {}, {}, ownAlts()
     for _, p in ipairs(ns.Characters.Professions() or {}) do mine[tonumber(p.skillLine) or -1] = true end
     for _, r in ipairs(Routes.Personal()) do
         if r.profession then
-            taken[tonumber(r.profession) or -1] = true
+            if not alts[Util.NameKey(Routes.Clean(r.to)) or ""] then taken[tonumber(r.profession) or -1] = true end
             bound[r.key] = true
         end
     end
@@ -1680,25 +1723,6 @@ function Routes.AltCrafters(bankAlt)
     end)
     return out
 end
-
---- Pure: of the rows not bound yet (Routes.AltCrafters), the one to bind for each profession: the alt with
---- the highest skill in it (a known skill before an unknown one), else the first by name. In the list's order.
-function Routes.BestCrafters(list)
-    local best = {}
-    for _, s in ipairs(list or {}) do
-        if not s.bound then
-            local b = best[s.profession]
-            local skill, held = tonumber(s.skill), b and tonumber(b.skill)
-            if not b or (skill and (not held or skill > held)) then best[s.profession] = s end
-        end
-    end
-    local out = {}
-    for _, s in ipairs(list or {}) do
-        if best[s.profession] == s then out[#out + 1] = s end
-    end
-    return out
-end
-
 
 --- This character as a candidate: for a guild template rule naming its author (2026-11-07: "I
 --- should be able to set routing to me in the guild template as well"), and for a binding of the

@@ -1451,6 +1451,109 @@ describe("critical path: mailing", function()
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [ENGINEER] = true })
     end)
 
+    -- Rule changed on purpose (operator, 2026-12-23, pick "Highest skill first": "Linen goes to the Tailoring 110
+    -- alt until it reaches 115, then to the 34 alt"): between this account's own characters bound for one
+    -- profession, the highest skill that still needs the material. Friends and two professions on one
+    -- material stay "Lowest skill first" (the case above, unchanged).
+    describe("two of your own alts with one profession", function()
+        local SADIE, WREN, ANN = "Sadie Ember", "Wren Ashdown", "Ann Other"
+        local TAILORING, LINEN, WOOL = 197, 2589, 2592
+        local function tailor(name, rank)
+            MailworthyDB.characters[ns.Characters.Key(name, "Classic Beta PvP", "Alliance")] = { name = name,
+                realm = "Classic Beta PvP", faction = "Alliance", level = 20,
+                professions = { { skillLine = TAILORING, rank = rank } } }
+        end
+        local function linen(count)
+            local cloth = WowStub.item(LINEN, "Linen Cloth", { count = count or 20, sell = 13, class = 7, subclass = 5 })
+            WowStub.setBag(0, 16, cloth)
+            prices[cloth.hyperlink] = 100
+        end
+        before_each(function()
+            tailor(SADIE, 110)
+            tailor(WREN, 34)
+            linen()
+            -- dear cloth would go to the bank alt over the bindings' cap: that rule has its own cases
+            prices[WowStub.link(WOOL, "Wool Cloth")] = 100
+        end)
+
+        it("bound by Bind all (mouse): the higher one gets it until it is done with it, then the other; sent as previewed", function()
+            WowStub.runTimers(ns.Suggest.LOGIN_DELAY)
+            _G.MailworthySuggestAll:Click()
+            assert.equal(2, ns.Routes.Count(), "both tailors are bound")
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            local preview = previewed(ns)
+            assert.equal(SADIE, preview[LINEN], "110: five more points of linen")
+            assert.equal(SADIE, preview[WOOL])
+            _G.MailworthyMailSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [SADIE] = true })
+            -- Sadie reaches 115: linen goes to Wren, wool still to Sadie
+            tailor(SADIE, 115)
+            linen(7)
+            WowStub.setBag(5, 1, WowStub.item(WOOL, "Wool Cloth", { count = 20, sell = 33, class = 7, subclass = 5 }))
+            ns.Fire("BAG_UPDATE_DELAYED")
+            preview = previewed(ns)
+            assert.equal(WREN, preview[LINEN])
+            assert.equal(SADIE, preview[WOOL])
+            assert.truthy(table.concat(ns.MailWindow.Texts().to, "\n"):find(WREN, 1, true), "named on a To: line")
+            local before = #WowStub.state.sent
+            _G.MailworthyMailSend:Click()
+            deliver(ns)
+            local got = {}
+            for i = before + 1, #WowStub.state.sent do
+                for _, it in ipairs(WowStub.state.sentItems[i]) do got[it.itemID] = WowStub.state.sent[i].name end
+            end
+            assert.same(preview, got, "what was previewed is what went")
+        end)
+
+        it("a friend with the same profession: gets it only when lower than both, as before; a lock still wins", function()
+            WowStub.state.guild = { clubId = 7, name = "Bank Of Azeroth", members = {
+                { name = ANN, online = true, professions = { TAILORING }, ranks = { 60 } } } }
+            ns.Routes.Add(ANN, TAILORING)
+            ns.Routes.Add(WREN, TAILORING)
+            ns.Routes.Add(SADIE, TAILORING)
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            assert.equal(SADIE, previewed(ns)[LINEN], "Wren (34) is below Ann (60), so it is your own; of those, Sadie")
+            WowStub.state.guild.members[1].ranks = { 20 }
+            ns.Fire("BAG_UPDATE_DELAYED")
+            assert.equal(ANN, previewed(ns)[LINEN], "Ann (20) is below both")
+            ns.Locks.ToggleItem(LINEN, WowStub.link(LINEN, "Linen Cloth"), "spec")
+            ns.Fire("BAG_UPDATE_DELAYED")
+            local preview = previewed(ns)
+            assert.is_nil(preview[LINEN])
+            _G.MailworthyMailSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [ANN] = true })
+        end)
+
+        it("a skill that moves the linen between the preview and Send holds Send (controller)", function()
+            ns.Routes.Add(WREN, TAILORING)
+            ns.Routes.Add(SADIE, TAILORING)
+            WowStub.state.gamepadUI = true
+            WowStub.state.activeFrame = MailFrame
+            mailbox()
+            local watcher = _G.MailworthyPadWatcher
+            watcher.scripts.OnUpdate(watcher, 0.2)
+            _G.MailworthyPadTriangle:Click()
+            assert.equal(SADIE, previewed(ns)[LINEN])
+            tailor(SADIE, 120) -- the list on screen hasn't redrawn
+            watcher.scripts.OnUpdate(watcher, 0.2)
+            ns.Nav.Select(_G.MailworthyMailSend)
+            WowStub.state.now = WowStub.state.now + 1
+            _G.MailworthyPadCross:Click()
+            assert.is_false(ns.Mailer.Busy())
+            assert.equal(0, #WowStub.state.sent, "nothing goes while a recipient differs from the list shown")
+            local preview = previewed(ns)
+            assert.equal(WREN, preview[LINEN])
+            WowStub.state.now = WowStub.state.now + 1
+            _G.MailworthyPadCross:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [WREN] = true, [SADIE] = true })
+        end)
+    end)
+
     -- Rule added on purpose (operator, 2026-11-30, on an item tagged V at a 3s 3-day median while the last
     -- scan said 29s: "the current price is 29s, it might be worth the risk to ah it"; picked "Long shot to
     -- AH"). Before, a price the median lowered under the vendor's kept the item whatever the last scan said.

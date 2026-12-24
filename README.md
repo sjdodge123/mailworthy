@@ -238,11 +238,11 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   First Aid, Leatherworking, Tailoring) with **Bind** (an ordinary binding for all your characters:
   that profession's materials go to that character instead of the bank alt, and stay on it when you play
   it; pressed again it takes it back) and **Not for <name>** (never suggested again; a second press takes
-  that back while the window is open), **Bind all** (two characters with one profession: the higher
-  skill) and **Not now**. Nothing is bound without a press. Each character and profession opens the
+  that back while the window is open), **Bind all** (every row; characters who share a profession: the
+  highest skill gets each material until it is done with it, then the next) and **Not now**. Nothing is bound without a press. Each character and profession opens the
   window once; what you left is under Settings > Mail routing... > **Suggested (N)...** and in Quick
   setup's step 3. Never your bank alt, a profession the character you are on has itself, or a profession
-  you already bound. Logging in mid-fight, the window waits for the fight to end; with the controller UI
+  you already bound to a friend. Logging in mid-fight, the window waits for the fight to end; with the controller UI
   on it waits for the Mailworthy window at your next mailbox (a window of ours takes the D-pad while it
   is open), and closes with the mailbox. Off: Settings > Bags and more > **Suggestions: off**, or `/mw feature altBindings off`.
 - **Who runs Mailworthy:** wherever Mailworthy's windows name a player (the friends and guild
@@ -302,7 +302,9 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   Guild window, or on the Bindings heading of the Mailworthy window. Like a binding, a rule
   takes only the profession's primary materials. When two rules take the same material
   (metal and stone: Blacksmithing and Engineering), it goes to whichever recipient has the lower
-  skill in their profession, so both keep levelling. Your own bindings come
+  skill in their profession, so both keep levelling. (Your own characters bound for one
+  profession are the exception: the highest skill that still needs the material gets it, so one
+  crafter finishes first. With tailors at 110 and 34, linen goes to the first until 115, then to the other.) Your own bindings come
   first, and a rule for a profession you have yourself is left out (a tailor keeps their
   cloth). Skip once works on guild rules too. Any guildmate running Mailworthy passes a copy on
   to whoever logs in (hidden addon messages), so the guild master doesn't need to be online; a

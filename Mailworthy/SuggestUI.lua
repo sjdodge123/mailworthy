@@ -7,7 +7,7 @@
 --                   binding made in this window since it opened (one made elsewhere is Mail routing's).
 --   Not for <name>  never suggest that character for that profession again (Routes.DismissOffer, the mailbox
 --                   suggestion's store). The row stays, lit, until the window closes: a second press takes it back.
---   Bind all (N)    every row still open, the higher skill when two alts share a profession (Routes.BestCrafters).
+--   Bind all (N)    every row still open; alts that share a profession are all bound (Routes.Order shares out).
 --   Mail routing... the bindings themselves (cap, scope, Remove).
 --   Not now / Done  closes it.
 -- It opens by itself a few seconds after a login that has a pair not shown before (Suggest.LoginCheck; with
@@ -120,7 +120,7 @@ function UI.ToBind()
     for _, s in ipairs(rows()) do
         if not s.bound and not s.declined then open[#open + 1] = s end
     end
-    return ns.Routes.BestCrafters(open)
+    return open
 end
 
 -- A binding changed here: the other windows that show bindings follow (the mail window's list first).
@@ -313,7 +313,8 @@ function UI.Create()
     hint:SetWidth(WIDTH - 56)
     hint:SetJustifyH("LEFT")
     bindAll = W.AutoGrow(W.Button(win.frame, "Bind all", 110, pressAll, "MailworthySuggestAll"), 110)
-    W.Tip(bindAll, nil, "Bind every row still open. Two characters with one profession: the one with the higher skill.")
+    W.Tip(bindAll, nil, "Bind every row still open. Characters who share a profession: the highest skill gets each "
+        .. "material until it is done with it, then the next.")
     bindAll:Hide()
     routingButton = W.Button(win.frame, "Mail routing...", 120, function() ns.RoutesUI.Show(win.frame) end,
         "MailworthySuggestRouting")
