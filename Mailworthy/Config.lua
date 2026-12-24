@@ -111,7 +111,8 @@ function Config.RestoreProfessionMode(undo)
 end
 
 --- This character's switches, one per crafting profession it has, then its class's own skills
---- (ClassSkills: here or off): { { key, name, rank, mode, mats, classSkill } }.
+--- (ClassSkills: here or off): { { key, name, rank, mode, mats, classSkill, set } }. `set`: the player set
+--- this profession's own switch (else `mode` is what the old setting, or the default, says).
 function Config.ProfessionSwitches()
     local v, list = Config.Values(), {}
     for _, p in ipairs(ns.Characters.Professions()) do
@@ -119,7 +120,7 @@ function Config.ProfessionSwitches()
         local known = ns.Valuation.PROFESSION_MATS[id or -1]
         if known then
             list[#list + 1] = { key = id, name = known.name, rank = type(p) == "table" and tonumber(p.rank) or nil,
-                mode = ns.Valuation.ProfessionMode(v, id), mats = known.mats }
+                mode = ns.Valuation.ProfessionMode(v, id), mats = known.mats, set = modes()[id] ~= nil }
         end
     end
     for _, id in ipairs(ns.ClassSkills.OfClass(ns.Classes.Mine())) do

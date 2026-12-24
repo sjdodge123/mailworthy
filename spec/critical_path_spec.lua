@@ -1451,6 +1451,65 @@ describe("critical path: mailing", function()
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [ENGINEER] = true })
     end)
 
+    -- The question about a barely trained profession (operator, 2026-12-23, pick "Ask once at the mailbox"):
+    -- no new recipient or send path, it sets that profession's Here | Alt | Off as Settings does.
+    describe("a profession trained only for a quest", function()
+        local LINEN, MEAT, ORE = 2589, 2672, 2770
+        before_each(function()
+            WowStub.state.professions = {
+                { index = 1, name = "Blacksmithing", rank = 60, maxRank = 75, skillLine = 164 },
+                { index = 2, name = "First Aid", rank = 5, maxRank = 75, skillLine = 129 } }
+            local cloth = WowStub.item(LINEN, "Linen Cloth", { count = 20, sell = 13, class = 7, subclass = 5 })
+            WowStub.setBag(0, 16, cloth)
+            prices[cloth.hyperlink] = 9000
+        end)
+
+        it("unanswered nothing changes; Off (mouse) lets its meat go and the real profession still keeps its ore", function()
+            WowStub.state.professions[2] = { index = 2, name = "Cooking", rank = 1, maxRank = 75, skillLine = 185 }
+            local meat = WowStub.item(MEAT, "Stringy Wolf Meat", { count = 10, sell = 4, class = 7, subclass = 8 })
+            WowStub.setBag(0, 16, meat)
+            prices[meat.hyperlink] = 9000
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            local preview = previewed(ns)
+            assert.is_nil(preview[MEAT], "asked, not answered: it stays as before")
+            assert.is_nil(preview[ORE])
+            _G.MailworthyMailAskOff:Click()
+            preview = previewed(ns)
+            assert.equal(BANK_ALT, preview[MEAT], "previewed before anything goes")
+            assert.is_nil(preview[ORE], "Blacksmithing at 60 still uses Copper Ore")
+            assert.equal(0, #WowStub.state.sent, "the answer sends nothing by itself")
+            _G.MailworthyMailSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
+
+        it("Alt (controller): its cloth to the bank alt to hold, never a locked one; Here keeps it", function()
+            WowStub.state.gamepadUI = true
+            WowStub.state.activeFrame = MailFrame
+            ns.Locks.ToggleItem(LINEN, WowStub.link(LINEN, "Linen Cloth"), "spec")
+            WowStub.setBag(0, 17, WowStub.item(2592, "Wool Cloth", { count = 5, sell = 33, class = 7, subclass = 5 }))
+            mailbox()
+            local watcher = _G.MailworthyPadWatcher
+            watcher.scripts.OnUpdate(watcher, 0.2)
+            _G.MailworthyPadTriangle:Click()
+            watcher.scripts.OnUpdate(watcher, 0.2)
+            assert.is_nil(previewed(ns)[2592])
+            ns.Nav.Select(_G.MailworthyMailAskAlt)
+            WowStub.state.now = WowStub.state.now + 1
+            _G.MailworthyPadCross:Click()
+            assert.equal("alt", ns.Config.ProfessionMode(129))
+            local preview = previewed(ns)
+            assert.equal(BANK_ALT, preview[2592])
+            assert.is_nil(preview[LINEN], "locked")
+            ns.Nav.Select(_G.MailworthyMailSend)
+            WowStub.state.now = WowStub.state.now + 1
+            _G.MailworthyPadCross:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
+    end)
+
     -- Rule changed on purpose (operator, 2026-12-23, pick "Highest skill first": "Linen goes to the Tailoring 110
     -- alt until it reaches 115, then to the 34 alt"): between this account's own characters bound for one
     -- profession, the highest skill that still needs the material. Friends and two professions on one
