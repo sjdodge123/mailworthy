@@ -362,13 +362,13 @@ describe("potions bindings", function()
             "junk",
         }, list)
         assert.equal(0, ns.Routes.SplitPotions(nil))
-        -- a full list of twelve Potions bindings: twenty-four after, none lost, and no more can be added
+        -- a full list of Potions bindings: twice as many after, none lost, and no more can be added
         local full = ns.Util.Store(MailworthyDB, "routes", (ns.Util.RealmKey()))
-        for i = 1, ns.Routes.MAX do full[i] = { to = "Friend " .. string.char(64 + i), potions = true, cap = 1000, at = i } end
+        for i = 1, ns.Routes.MAX do full[i] = { to = "Friend Number" .. i, potions = true, cap = 1000, at = i } end
         assert.equal(ns.Routes.MAX, ns.Routes.MigratePotions())
         assert.equal(2 * ns.Routes.MAX, ns.Routes.Count())
-        assert.same({ nil, "too many bindings" }, { ns.Routes.Add("One More", 171) })
-        assert.equal("Friend A", to(GREATER_MANA), "the first still gets them")
+        assert.same({ nil, ns.Routes.FULL }, { ns.Routes.Add("One More", 171) })
+        assert.equal("Friend Number1", to(GREATER_MANA), "the first still gets them")
     end)
 
     it("two Mana potions bindings, one naming this character: the bindings' usual order decides (Codex review)", function()

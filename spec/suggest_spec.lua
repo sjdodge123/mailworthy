@@ -160,12 +160,12 @@ describe("suggested bindings", function()
             assert.equal("account", ns.Routes.List()[1].scope)
         end)
 
-        it("a Bind that fails (too many bindings) leaves the short-lived one in place (Codex review)", function()
+        it("a Bind that fails (the list is full) leaves the short-lived one in place (Codex review)", function()
             ns.Routes.AddTemp(GRACE, TAILORING, "group")
             for i = 1, ns.Routes.MAX do ns.Routes.Add("Friend Number" .. i, "MAGE") end
             local r, why = ns.Routes.Add(GRACE, TAILORING)
             assert.is_nil(r)
-            assert.equal("too many bindings", why)
+            assert.equal("100 bindings is the limit: remove one first", why)
             assert.equal(1, #ns.Routes.Temp(), "still bound while grouped")
         end)
 

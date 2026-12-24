@@ -179,6 +179,15 @@ describe("quick setup", function()
             assert.is_true(ns.RoutesUI.Frame():IsShown())
         end)
 
+        it("3 a Bind with no room for it says why, in chat", function()
+            for i = 1, ns.Routes.MAX do ns.Routes.Add("Friend Number" .. i, "MAGE") end
+            ns.SetupUI.SetStep("routing")
+            _G.MailworthySetupBind1:Click()
+            assert.is_nil(ns.Routes.Get(ns.Routes.Key(165, VELA)))
+            assert.equal("Bind", _G.MailworthySetupBind1:GetText())
+            assert.truthy(table.concat(WowStub.printed, "\n"):find("Not bound: 100 bindings is the limit", 1, true))
+        end)
+
         -- The operator's screenshot, 2026-12-11: ten bindings, "Your bindings: ..." on four lines, drawn
         -- over the first row.
         it("3 a bindings line that wraps pushes the rows down, never under it", function()

@@ -71,7 +71,10 @@ ns.Routes = Routes
 Routes.CAP_STEPS = { 50, 100, 500, 1000, 2500, 5000, 10000, 20000, 50000, 100000, 250000, 500000, 1000000 }
 -- 10s each for a new binding (Valuation.DEFAULT_CAP). A saved binding keeps the cap it has.
 Routes.DEFAULT_CAP = ns.Valuation.DEFAULT_CAP
-Routes.MAX = 12             -- bindings per scope
+-- Bindings per scope: a guard against a damaged save, not a limit a player should meet (a player, 2026-12-23:
+-- "Max bindings reached on Mailworthy. Why is there a max binding?"; it was 12, with no reason on record).
+Routes.MAX = 100
+Routes.FULL = Routes.MAX .. " bindings is the limit: remove one first" -- why nothing more is added
 Routes.SCOPES = { account = "All my characters", character = "This character" }
 Routes.SCOPE_REPORT = { account = "all my characters", character = "this character", guild = "guild template",
     visit = "this visit", group = "while grouped" }
@@ -1080,7 +1083,7 @@ function Routes.Add(name, what, opts)
     if find(key) then return nil, "already bound" end
     local scope = opts.scope == "character" and "character" or "account"
     local list = listFor(scope)
-    if #list >= Routes.MAX then return nil, "too many bindings" end
+    if #list >= Routes.MAX then return nil, Routes.FULL end
     local i = tempIndex(key)
     if i then table.remove(temp, i) end -- bound for good: the short-lived one goes (only once it is saved)
     list[#list + 1] = route
@@ -1189,12 +1192,12 @@ end
 function Routes.Temp() return tempCopies() end
 function Routes.ClearTemp() temp = {} end
 
---- Move a binding between "account" and "character".
+--- Move a binding between "account" and "character". Returns true, or false and, when that list is full, why.
 function Routes.SetScope(key, scope)
     local list, i, r, current = find(key)
     if not list or current == scope or not Routes.SCOPES[scope] then return false end
     local target = listFor(scope)
-    if #target >= Routes.MAX then return false end
+    if #target >= Routes.MAX then return false, Routes.FULL end
     table.remove(list, i)
     target[#target + 1] = r
     ns.Log.Add("routes", "%s to %s now %s", Routes.What(r), r.to, scope)

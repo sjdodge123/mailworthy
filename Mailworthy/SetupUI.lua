@@ -309,7 +309,8 @@ local function createRouting()
             local s = r.suggestion
             if not s or ns.Mailer.Busy() then return end
             if not s.bound then
-                if ns.Routes.Add(s.name, s.profession) then boundHere[s.key] = true end
+                local route, why = ns.Routes.Add(s.name, s.profession)
+                if route then boundHere[s.key] = true else ns.Print("Not bound: " .. tostring(why) .. ".") end
             elseif boundHere[s.key] then
                 ns.Routes.Remove(s.key)
                 boundHere[s.key] = nil

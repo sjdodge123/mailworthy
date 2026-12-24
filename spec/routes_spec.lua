@@ -1004,6 +1004,35 @@ describe("bindings", function()
             assert.is_true(f:IsShown())
         end)
 
+        -- A player, 2026-12-23: "Max bindings reached on Mailworthy. Why is there a max binding?" (it was 12).
+        it("thirty bindings: all kept, all mailed, all on a page; a full list says the limit", function()
+            for i = 1, 30 do assert.truthy(ns.Routes.Add("Friend Number" .. i, ENCHANTING)) end
+            assert.equal(30, ns.Routes.Count())
+            assert.equal(30, #ns.Routes.Active())
+            ns.RoutesUI.Show()
+            local seen, pages = {}, 0
+            repeat
+                pages = pages + 1
+                for i = 1, ns.RoutesUI.BINDING_ROWS do
+                    local remove = _G["MailworthyFriendsRemove" .. i]
+                    if remove:IsShown() then seen[#seen + 1] = i end
+                end
+                if #seen < 30 then _G.MailworthyFriendsBindPage:Click() end
+            until #seen >= 30 or pages > 30
+            assert.equal(30, #seen)
+            for i = 31, ns.Routes.MAX do assert.truthy(ns.Routes.Add("Friend Number" .. i, ENCHANTING)) end
+            assert.same({ nil, "100 bindings is the limit: remove one first" }, { ns.Routes.Add(BOB, ENCHANTING) })
+            assert.truthy(ns.Routes.Add(BOB, ENCHANTING, { scope = "character" }), "a list of its own")
+            ns.RoutesUI.Refresh()
+            ns.RoutesUI.Frame():Hide()
+            ns.RoutesUI.Show() -- this character's binding is the first row: the account's list has no room for it
+            assert.equal("This character", _G.MailworthyFriendsScope1:GetText())
+            _G.MailworthyFriendsScope1:Click()
+            assert.equal("This character", _G.MailworthyFriendsScope1:GetText())
+            assert.equal("|cffff8040Not changed: 100 bindings is the limit: remove one first.|r",
+                ns.RoutesUI.HintLabel():GetText())
+        end)
+
         it("each binding row: cap stepper, scope, where the mail goes, and Remove", function()
             ns.RoutesUI.Show()
             _G.MailworthyFriendsAdd:Click()

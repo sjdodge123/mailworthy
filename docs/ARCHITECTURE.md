@@ -552,7 +552,7 @@ A binding record: `{to, profession = skillLineID | class = "MAGE" | potions = "h
 a potions binding also `toClass` (the bound player's class token when it was known at binding time, or nil).
 `potions = true` is 0.51's and 0.52's one binding for both kinds: `Routes.MigratePotions` (PLAYER_LOGIN) replaces it,
 in this character's list and every realm's, with the two (healing only when `toClass` has no mana), where it was, same
-`cap` and `at`; a list may then hold more than `Routes.MAX`. Until then it is no binding. A build from before these
+`cap` and `at`; a list may then hold more than `Routes.MAX` (100 a list since v0.56.0, 12 before; `Routes.FULL` is what a refused `Add` or `SetScope` says). Until then it is no binding. A build from before these
 leaves such a record alone (0.50 and older list only records with a profession or a class; 0.51 and 0.52 only
 `potions = true`).
 
