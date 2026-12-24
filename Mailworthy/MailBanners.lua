@@ -1,6 +1,10 @@
 -- The mail window's notices, over the bindings block (MailWindow.lua): each is a label and 0-2
 -- buttons on its right, shown only when it has something to say (UX review A5: one helper for all).
 --   setup  nothing is set up yet (no bank alt, no binding): Setup and Not now (SetupUI.lua)
+--   ask    a profession barely trained (skill 25 or below) that keeps something in the bags and whose switch
+--          was never set: "First Aid is at 5. Leveling it here?" with that switch, Here | Alt | Off. Any
+--          answer is saved and it is never asked again (operator, 2026-12-23, pick "Ask once at the
+--          mailbox"; a player trained Cooking and First Aid only for quests and everything was banked)
 --   stale  prices are old: rescan Auctionator (Stale.lua)
 --   owed   pay back: what another player mailed this account beyond what it mailed back (Ledger.lua);
 --          only this side ever shows. One line (operator, 2026-11-29: "reduce the real estate the ledger
@@ -62,7 +66,8 @@ local function placeBanner(b, y)
 end
 
 
-local stale, owed, setup
+local stale, owed, setup, ask
+local asked -- the Config.ProfessionSwitches entry the question on screen is about
 
 --- The width of the owed line's Ledger... button as drawn (MailIdeas puts Ideas left of it).
 function S.LedgerWidth() return W.WidthOf(owed.buttons[1], S.LEDGER_WIDTH) end
@@ -76,6 +81,16 @@ function S.CreateBanners()
     setup = banner({ height = 32, labelY = 0, buttonY = 2, buttons = {
         { "Setup", 70, function() ns.SetupUI.Show(S.frame) end, "MailworthyMailSetupStart" },
         { "Not now", 76, function() ns.SetupUI.Dismiss() end, "MailworthyMailSetupNot" } } })
+    local switch = {}
+    for i, mode in ipairs(ns.Valuation.MODES) do
+        switch[i] = { ns.SettingsUI.MODE_TEXT[mode], 56, function() UI.AnswerProfession(mode) end,
+            "MailworthyMailAsk" .. ns.SettingsUI.MODE_TEXT[mode] }
+    end
+    ask = banner({ height = 32, labelY = -5, buttonY = 0, buttons = switch })
+    if ask.label.SetWordWrap then ask.label:SetWordWrap(false) end -- one line: never onto the notice under it
+    for i, mode in ipairs(ns.Valuation.MODES) do
+        W.Tip(ask.buttons[i], nil, function() return ns.SettingsUI.ProfessionTip(asked, mode) end)
+    end
     stale = banner({ height = 32, labelY = 0, buttonY = 0 })
     owed = banner({ height = 28, labelY = -5, buttonY = 0, ownLabel = true, buttons = {
         { "Ledger...", S.LEDGER_WIDTH, function() ns.LedgerUI.Show(S.frame) end, "MailworthyMailLedger" } } })
@@ -96,6 +111,60 @@ function S.CreateBanners()
     for _, w in pairs(meter) do w:Hide() end
     S.CreateIdeas()
     S.CreateSuggestions()
+end
+
+--- The profession to ask about for a scan (Config.ProfessionSwitches' entry), or nil: a crafting profession
+--- at SetupUI.LOW_SKILL or below whose switch nobody set, on Here, that keeps something of `result` in the
+--- bags right now. One at a time: the next is asked once this one is answered.
+function UI.AskProfession(result)
+    if not ns.Features.On("askProfession") then return nil end
+    local settings = result and result.settings or {}
+    -- Does this profession keep `item`: the one named on its row, or another that uses it too (linen: the
+    -- row says Tailoring, and First Aid keeps it as well; Codex review, 2026-12-24)?
+    local function keeps(p, item)
+        local r = item.result
+        if not r or not r.neededBy or r.ownSkill then return false end
+        if r.neededBy == p.name then return true end
+        for _, own in ipairs(settings.professions or {}) do
+            if type(own) == "table" and tonumber(own.skillLine) == p.key then
+                return ns.Valuation.NeededBy(item, { own }, settings.tiers, settings.priceOf) ~= nil
+            end
+        end
+        return false
+    end
+    for _, p in ipairs(ns.Config.ProfessionSwitches()) do
+        if not p.classSkill and not p.set and p.mode == "here" and p.rank and p.rank <= ns.SetupUI.LOW_SKILL then
+            for _, item in ipairs(result and result.keep or {}) do
+                if keeps(p, item) then return p end
+            end
+        end
+    end
+    return nil
+end
+
+--- Pure: the question.
+function UI.AskText(p)
+    if not p then return nil end
+    return string.format("%s is at %d. Leveling it here?", tostring(p.name), p.rank)
+end
+
+--- Here, Alt or Off pressed on the question: that profession's switch, saved as Settings saves it.
+function UI.AnswerProfession(mode)
+    local p = asked
+    if not p or ns.Mailer.Busy() then return false end
+    -- Only the question on screen is answered: a profession unlearned, or set elsewhere, since it was drawn
+    -- is asked no more (Codex review, 2026-12-24).
+    local now = UI.AskProfession(S.result)
+    if not now or now.key ~= p.key then
+        UI.Refresh()
+        return false
+    end
+    if not ns.Config.SetProfessionMode(p.key, mode, "mailbox question") then return false end
+    ns.Print(string.format("%s: %s on this character. Settings changes it.", p.name, ns.SettingsUI.MODE_TEXT[mode]))
+    if ns.BankAlt then ns.BankAlt.Redraw() end
+    ns.Mailer.Dismiss()
+    UI.Refresh()
+    return true
 end
 
 --- Pure: the copper this Send would pay `owner` back: the list's mail to that player (any character
@@ -157,10 +226,15 @@ function UI.OwedText(debts)
     return text
 end
 
---- The notices for a scan; sets `shown.stale`, `shown.owed`, `shown.suggest` (UI.Layout).
+--- The notices for a scan; sets `shown.setup`, `shown.ask`, `shown.stale`, `shown.owed`, `shown.suggest` (UI.Layout).
 function S.FillBanners(result, ctx, shown)
     shown.setup = setBanner(setup, not ctx.busy and ns.SetupUI.Wanted()
         and "New here? Setup takes four steps: your bank alt, your professions, your friends, the controls." or nil)
+    asked = not ctx.busy and UI.AskProfession(result) or nil
+    shown.ask = setBanner(ask, UI.AskText(asked))
+    if asked then
+        for i, mode in ipairs(ns.Valuation.MODES) do W.SetToggled(ask.buttons[i], asked.mode == mode) end
+    end
     local okStale, nudge = pcall(ns.Stale.Current)
     shown.stale = setBanner(stale, okStale and ns.Stale.Text(nudge) or nil)
     local debts = ns.Ledger.On() and ns.Ledger.Debts() or {}
@@ -188,6 +262,7 @@ end
 --- Place the notices that show from `y` down (UI.Layout); returns the y under them.
 function S.LayoutBanners(y, n)
     if n.setup then y = placeBanner(setup, y) end
+    if n.ask then y = placeBanner(ask, y) end
     if n.stale then y = placeBanner(stale, y) end
     if n.owed then
         -- One line: the text, the meter, what this Send pays, then Ideas (MailIdeas, when there are any)

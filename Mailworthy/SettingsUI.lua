@@ -562,7 +562,7 @@ function UI.ProfessionText(p)
     return tostring(p.name) .. (p.rank and (" |cffaaaaaa" .. p.rank .. "|r") or "")
 end
 
---- Pure: what a switch's state does, for its tooltip. `p`: a Config.ProfessionSwitches entry.
+--- What a switch's state does, for its tooltip (Alt: and what it does without a bank alt to mail). `p`: a Config.ProfessionSwitches entry.
 function UI.ProfessionTip(p, mode)
     if not p then return "" end
     local what = string.format("%s (%s)", tostring(p.name), tostring(p.mats))
@@ -571,6 +571,8 @@ function UI.ProfessionTip(p, mode)
             or ", to bank on this character (BH), until you outgrow them.")
     elseif mode == "alt" then
         return what .. ": Alt. Its materials are mailed to your bank alt to hold (BA), until you outgrow them."
+            .. (ns.Config.IsBankAltHere() and " This is your bank alt, so they stay here."
+                or not ns.Config.BankAlt() and " You have no bank alt yet, so they stay until you pick one." or "")
     end
     return what .. ": Off. You aren't leveling it here: its materials are valued like anything else, "
         .. "sold if it pays, else left for the vendor."

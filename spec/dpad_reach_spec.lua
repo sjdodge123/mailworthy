@@ -166,6 +166,21 @@ describe("D-pad reach in every view", function()
         assertNavigable("mailbox window, no bank alt, no bindings", 3)
     end)
 
+    it("the mailbox window asking about a barely trained profession: Here, Alt, Off", function()
+        WowStub.state.professions = { { index = 1, name = "First Aid", rank = 5, maxRank = 75, skillLine = 129 } }
+        WowStub.setBag(0, 2, WowStub.item(2589, "Linen Cloth", { count = 10, sell = 5, class = 7, subclass = 5 }))
+        MailFrame:Show()
+        SendMailFrame:Show()
+        WowStub.state.activeFrame = MailFrame
+        ns.MailWindow.Show("send")
+        tick()
+        for _, mode in ipairs({ "Here", "Alt", "Off" }) do assert.is_true(_G["MailworthyMailAsk" .. mode]:IsVisible(), mode) end
+        assertNavigable("mailbox window with the profession question", 6)
+        ns.Routes.Add(BOB, ENCHANTING)
+        ns.MailWindow.Refresh()
+        assertNavigable("mailbox window with the profession question and a binding", 8)
+    end)
+
     it("the mailbox window with an own-crafter offer: Bind and Not for <name>", function()
         MailworthyDB.characters[ns.Characters.Key("Sadie Ember", "Classic Beta PvP", "Alliance")] = {
             name = "Sadie Ember", realm = "Classic Beta PvP", faction = "Alliance", class = "MAGE", level = 30,
