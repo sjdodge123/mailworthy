@@ -39,6 +39,7 @@ Held.LABEL = "Held"
 Held.WHAT = "Held items"      -- the "To:" line's note and the mail run's group
 Held.REASON = "held here for them"
 Held.AWAY_DAYS = 62           -- 30 days with who got it, then 30 more in our own mailbox after it came back
+Held.MAIL_DAYS = 30           -- how long the game keeps a mail with an item before it goes back
 Held.COMING_DAYS = 31         -- the game returns a mail after 30 days: what is still on its way then isn't
 
 local back = false -- Send back, this mailbox visit
@@ -106,12 +107,22 @@ local function mailOut(e, field, n)
     e[field] = kept
 end
 -- Up to `n` units off it, the oldest first. `byThem`: the one it was mailed to took it, so it is no older than a
--- mail can wait before the game returns it.
-local function takeOff(e, field, n, byThem)
+-- mail can wait before the game returns it. `sentAt` (nil: not known): when the mail taken was sent, the entry
+-- nearest to it first (a newer mail can be taken before an older one; Codex review, 2026-12-24).
+local function takeOff(e, field, n, byThem, sentAt)
     if type(e) ~= "table" then return 0 end
     local used = 0
     local _, kept = inMail(e, field)
-    for _, m in ipairs(kept) do
+    local order = {}
+    for i, m in ipairs(kept) do
+        order[i] = { m = m, i = i, off = sentAt and math.abs((tonumber(m.at) or 0) - sentAt) or 0 }
+    end
+    table.sort(order, function(a, b)
+        if a.off ~= b.off then return a.off < b.off end
+        return a.i < b.i
+    end)
+    for _, o in ipairs(order) do
+        local m = o.m
         if not byThem or age(m) <= Held.COMING_DAYS * 86400 then
             local use = math.min(n - used, whole(m.count))
             m.count, used = whole(m.count) - use, used + use
@@ -185,11 +196,12 @@ function Held.Sent(mail)
 end
 
 --- This character took an item out of a mail (LedgerHooks' confirmed take). `header`: { sender, returned,
---- system, subject }, `item`: { itemID, count }. From a character that stored it here: held from now on, up to what
---- that one recorded; what it had released is held again (what was released before is this character's own
---- now). From the bank alt giving it back: it has arrived. This character's own mail coming back: what it
---- stored is no longer on its way, what it gave back is held again (Codex review, 2026-12-24). Returns how many
---- units are held from now on, or no longer on their way.
+--- system, subject, expires (minutes: when it leaves the mailbox) }, `item`: { itemID, count }. From a
+--- character that stored it here: held from now on, up to what that one recorded; what it had released is held
+--- again (what was released before is this character's own now). From the bank alt giving it back: it has
+--- arrived. This character's own mail coming back: what it stored is no longer on its way, what it gave back is
+--- held again (Codex review, 2026-12-24). Returns how many units are held from now on, or no longer on their
+--- way.
 function Held.Took(header, item)
     if type(header) ~= "table" or type(item) ~= "table" then return 0 end
     if header.system and not header.returned then return 0 end
@@ -201,13 +213,16 @@ function Held.Took(header, item)
     local e = here and here[id]
     -- Two characters can store on each other, so which of the two this mail was is told by its subject.
     local deposit = Held.IsDeposit(header.subject)
+    -- A mail with an item waits 30 days, so when it leaves the mailbox says when it was sent.
+    local expires = tonumber(header.expires)
+    local sentAt = expires and expires * 60 - Held.MAIL_DAYS * 86400 or nil
     local n, held = 0, 0
     if header.returned then
         if deposit ~= false then n = takeOff(there and there[id], "coming", count) end
         if not deposit then held = takeOff(e, "away", count - n) end
     else
-        if deposit ~= false then held = takeOff(e, "coming", count, true) end
-        if not deposit then takeOff(there and there[id], "away", count - held, true) end
+        if deposit ~= false then held = takeOff(e, "coming", count, true, sentAt) end
+        if not deposit then takeOff(there and there[id], "away", count - held, true, sentAt) end
     end
     if held > 0 then
         e.count, e.out, e.at = (e.out and 0 or whole(e.count)) + held, nil, Util.Now()
