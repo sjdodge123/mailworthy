@@ -92,7 +92,7 @@ end
 --- (a pin always shows its BA / BH tag) and the items whose Here | Alt it saved (BankWhere.lua: the
 --- player's own choice, like a pin).
 function BankAlt.Wanted()
-    return ns.Features.On("bankAltTags") and (BankAlt.Active() or ns.Pins.Any() or ns.BankWhere.Any())
+    return ns.Features.On("bankAltTags") and (BankAlt.Active() or ns.Pins.Any() or ns.BankWhere.Any() or ns.Held.Any())
 end
 
 --- Mailer: a send finished. Tag this main's bags from now on.
@@ -135,7 +135,7 @@ function BankAlt.Refresh()
             -- An Alt picked at the mailbox (Routes.ToBankAlt) keeps its tag too: the player chose it (Codex review).
             -- So does a side saved on its row (BankWhere.lua): Alt, or Here on a material its profession mails.
             if mode == nil and not (item.result and (item.result.pinned or item.result.altPick
-                    or item.result.remembered)) then
+                    or item.result.remembered or item.result.heldFor)) then -- (or what it holds: Held.lua)
                 item.advice, item.verdict = nil, nil
             end
             local tag = item.verdict and BankAlt.Tag(item.verdict)
@@ -348,6 +348,10 @@ local function tagText(verdict, item, settings)
     elseif verdict == "v" and r.vendorPin then
         return string.format("Vendor it (%s): you pinned it for the vendor (Settings > Pinned items lists them).%s", money(r.vendor),
             r.bound and " Soulbound, so it can't be mailed, but a vendor buys it." or "") .. unpin
+    elseif verdict == "here" and r.heldFor then
+        return string.format("Held for %s: they stored it here, so it is never sold or mailed on. Send back at the mailbox "
+            .. "mails it to them; Me on its row there puts it on this character's own rule.", ns.Util.ListText(r.heldFor, "nobody"))
+            .. (r.mixed and " One stack of several characters' items: split it to send it back." or "")
     elseif verdict == "here" then
         return "Bank it here: you pinned it, and " .. (HERE_BECAUSE[ns.Pins.HereBecause()] or HERE_BECAUSE.setting) .. "."
             .. unpin
@@ -384,6 +388,8 @@ local function tagText(verdict, item, settings)
         -- they mailed, and Return to sender needn't be on.
         return string.format("Goes back to %s at the mailbox: a payback you picked for them; it counts off what you owe.",
             tostring(r.to))
+    elseif verdict == "return" and r.sendBack then
+        return string.format("Goes back to %s at the mailbox: held here for them, and Send back is on.", tostring(r.to))
     elseif verdict == "return" then
         return string.format("Goes back to %s at the mailbox: they mailed it to you, and Return to sender is on.",
             tostring(r.to))
@@ -503,7 +509,7 @@ local function onTooltip(tooltip, data)
     -- (Codex review, 2026-12-06: of two bags, one staying and one for an alt, both tooltips said the same).
     local slot = ownerSlot(tooltip)
     local shown, shownResult = windowItem(link, itemID, slot)
-    if not shown and not BankAlt.Active() and not ns.Pins.Any() then return end
+    if not shown and not BankAlt.Active() and not ns.Pins.Any() and not ns.Held.Any() then return end
     local c = shown and { result = shownResult } or current()
     local inSlot = not shown and slot and c.bySlot[slot] or nil
     if inSlot and link and inSlot.link ~= link then inSlot = nil end

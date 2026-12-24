@@ -66,7 +66,7 @@ end
 function UI.StayText(r)
     local text = UI.StayReason(r)
     if r.vendorPin then return P.Hex(P.V.fg) .. "V " .. text .. "|r" end
-    if UI.PinnedHere(r) or ns.Valuation.BankForCraft(r) then
+    if UI.PinnedHere(r) or ns.Valuation.BankForCraft(r) or ns.Valuation.Is(r, ns.Valuation.K.heldFor) then
         return P.Hex(P.BH.fg) .. "BH " .. text .. "|r"
     end
     return text
@@ -202,7 +202,7 @@ end
 UI.SEGMENTS = 5
 -- A segment is as wide as its label needs (W.Grow; operator, 2026-11-30: "i dont like the ... collapsing
 -- labels"): these are the least it takes, and its width where the client can't measure text.
-local SEG_WIDTH = { Here = 44, Alt = 36, AH = 34, Me = 34, Friend = 52, Guild = 48 }
+local SEG_WIDTH = { Here = 44, Held = 44, Alt = 36, AH = 34, Me = 34, Friend = 52, Guild = 48 }
 local SEG_OTHER = 52 -- a payback's first name
 local SWITCH_ROOM = 110 -- a Mailing row's room for its switch, left of the gain: a wider one takes it from the name
 local NAME_WIDTH, CHIP_WIDTH = 240, 100 -- a Mailing row's item name and its chip

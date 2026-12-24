@@ -181,6 +181,24 @@ describe("D-pad reach in every view", function()
         assertNavigable("mailbox window with the profession question and a binding", 8)
     end)
 
+    it("the mailbox window holding another character's items: Send back, off and on", function()
+        local me = ns.Characters.Key(ns.Characters.Current())
+        MailworthyDB.characters[ns.Characters.Key("Sadie Ember", "Classic Beta PvP", "Alliance")] = {
+            name = "Sadie Ember", realm = "Classic Beta PvP", faction = "Alliance", class = "MAGE", level = 30 }
+        MailworthyDB.held = { [me] = { ["sadie ember"] = { name = "Sadie Ember", items = { [2592] = { count = 10, at = 1 } } } } }
+        WowStub.setBag(0, 3, WowStub.item(2592, "Wool Cloth", { count = 10, sell = 5, class = 7, subclass = 5 }))
+        MailFrame:Show()
+        SendMailFrame:Show()
+        WowStub.state.activeFrame = MailFrame
+        ns.MailWindow.Show("send")
+        tick()
+        assert.is_true(_G.MailworthyMailSendBack:IsVisible())
+        assertNavigable("mailbox window with Send back", 4)
+        _G.MailworthyMailSendBack:Click()
+        assert.is_true(ns.Widgets.IsToggled(_G.MailworthyMailSendBack))
+        assertNavigable("mailbox window with Send back on", 4)
+    end)
+
     it("the mailbox window with an own-crafter offer: Bind and Not for <name>", function()
         MailworthyDB.characters[ns.Characters.Key("Sadie Ember", "Classic Beta PvP", "Alliance")] = {
             name = "Sadie Ember", realm = "Classic Beta PvP", faction = "Alliance", class = "MAGE", level = 30,
