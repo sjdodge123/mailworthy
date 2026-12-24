@@ -7,6 +7,7 @@ local MAIN = "Rettana Quilwrit"
 local ALT = "Roknua Themicrulah"
 local CID = "Cid Other"
 local ORE, WOOL = 2770, 2592
+local BACK = "Mailworthy: Held items"
 
 describe("held for another character", function()
     local ns, S, prices
@@ -47,7 +48,7 @@ describe("held for another character", function()
     end
     local function take(from, id, count, o)
         o = o or {}
-        S.inbox = { { sender = from, subject = "for you", daysLeft = 29, returned = o.returned,
+        S.inbox = { { sender = from, subject = o.subject or "Mailworthy", daysLeft = 29, returned = o.returned,
             items = { { itemID = id, name = "x", count = count } } } }
         TakeInboxItem(1, 1)
         ns.Fire("MAIL_SUCCESS", id)
@@ -124,12 +125,57 @@ describe("held for another character", function()
             hold(ORE, 20)
             ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
             assert.is_nil(ns.Held.Current())
-            take(MAIN, ORE, 20, { returned = true })
+            take(MAIN, ORE, 20, { returned = true, subject = BACK })
             assert.equal(20, ns.Held.Current()[ORE].list[1].count)
             ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
             login(MAIN)
-            take(ALT, ORE, 20)
+            take(ALT, ORE, 20, { subject = "by hand" })
             assert.is_nil(MailworthyDB.held[key(ALT)][MAIN:lower()].items[ORE], "arrived: nothing left to come back")
+        end)
+
+        it("two characters storing on each other: a mail is told by its subject (Codex review)", function()
+            hold(ORE, 20) -- MAIN's, on ALT
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } }) -- given back
+            ns.Held.Sent({ to = MAIN, attached = { stored(ORE, 20) } })              -- ALT's own, stored on MAIN
+            take(MAIN, ORE, 20, { returned = true, subject = BACK })
+            assert.equal(20, ns.Held.Current()[ORE].list[1].count, "the give-back returned: held again")
+            assert.equal(20, MailworthyDB.held[key(MAIN)][ALT:lower()].items[ORE].coming, "ALT's is still on its way")
+            login(MAIN)
+            take(ALT, ORE, 20)
+            assert.equal(ALT, ns.Held.Current()[ORE].list[1].to)
+            assert.equal(20, MailworthyDB.held[key(ALT)][MAIN:lower()].items[ORE].count, "and MAIN's still held there")
+        end)
+
+        it("what comes back is held again, though the rest was released meanwhile (Codex review)", function()
+            hold(ORE, 40)
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
+            ns.Held.Release(ORE, true)
+            take(MAIN, ORE, 20, { returned = true, subject = BACK })
+            local h = ns.Held.Current()[ORE]
+            assert.is_nil(h.released)
+            assert.equal(20, h.list[1].count, "what was released before is this character's own")
+        end)
+
+        it("a mail too old to come back isn't given a new date by the next one (Codex review)", function()
+            hold(ORE, 40)
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
+            S.serverTime = S.serverTime + 70 * 86400
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
+            assert.equal(20, MailworthyDB.held[key(ALT)][MAIN:lower()].items[ORE].away)
+            login(MAIN)
+            ns.Held.Sent({ to = ALT, attached = { stored(WOOL, 20) } })
+            S.serverTime = S.serverTime + 70 * 86400
+            ns.Held.Sent({ to = ALT, attached = { stored(WOOL, 5) } })
+            assert.equal(5, MailworthyDB.held[key(ALT)][MAIN:lower()].items[WOOL].coming)
+        end)
+
+        it("which mails store: the bank alt's own subject, numbered or not (pure)", function()
+            for _, s in ipairs({ "Mailworthy", "Mailworthy 2/3" }) do assert.is_true(ns.Held.IsDeposit(s), s) end
+            for _, s in ipairs({ BACK, "Mailworthy 1/2: Held items", "Mailworthy: returned to you", "ore", "" }) do
+                assert.is_false(ns.Held.IsDeposit(s), s)
+            end
+            assert.is_nil(ns.Held.IsDeposit(nil))
+            assert.is_true(ns.Held.IsDeposit(ns.Mailer.Subject({ { attached = {} } }, 1)))
         end)
 
         it("a character's release is its own: what another stores after it is held (Codex review)", function()

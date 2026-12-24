@@ -1554,6 +1554,12 @@ describe("critical path: mailing", function()
             deliver(ns)
             assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
             local main = WowStub.state.name
+            local subject -- of the mail that carried the ore, as it went
+            for i, mail in ipairs(WowStub.state.sent) do
+                for _, it in ipairs(WowStub.state.sentItems[i]) do
+                    if it.itemID == ORE then subject = mail.subject end
+                end
+            end
             local rec = MailworthyDB.held[ns.Characters.Key(BANK_ALT, "Classic Beta PvP", "Alliance")][main:lower()]
             assert.equal(20, rec.items[ORE].coming, "what was stored is on its way, for the main")
             assert.is_nil(rec.items[6515], "a green mailed for the auction house is the bank alt's to sell")
@@ -1563,7 +1569,7 @@ describe("critical path: mailing", function()
             ns.Fire("PLAYER_LOGIN")
             MailworthyDB.ledger = nil -- the sent mails above were checked: this visit's are its own
             useAuctionator(prices)
-            WowStub.state.inbox = { { sender = main, subject = "for you", daysLeft = 29,
+            WowStub.state.inbox = { { sender = main, subject = subject, daysLeft = 29,
                 items = { { itemID = ORE, name = "Copper Ore", count = 20 } } } }
             TakeInboxItem(1, 1)
             ns.Fire("MAIL_SUCCESS", ORE)

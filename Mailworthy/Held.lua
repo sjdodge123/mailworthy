@@ -83,6 +83,31 @@ end
 
 local function whole(n) return math.max(0, math.floor(tonumber(n) or 0)) end
 
+-- What is in the mail: "coming" (stored, sentAt) or "away" (given back, awayAt), `days` until it can't be any
+-- more. A count that old is dropped before anything is added to it or taken off it (Codex review, 2026-12-24:
+-- adding to one gave it a fresh date).
+local IN_MAIL = { coming = { since = "sentAt", days = Held.COMING_DAYS }, away = { since = "awayAt", days = Held.AWAY_DAYS } }
+local function inMail(e, field)
+    local m = IN_MAIL[field]
+    if whole(e[field]) > 0 and Util.Now() - (tonumber(e[m.since]) or 0) > m.days * 86400 then e[field] = 0 end
+    return whole(e[field])
+end
+local function mailOut(e, field, n) e[field], e[IN_MAIL[field].since] = inMail(e, field) + n, Util.Now() end
+local function takeOff(e, field, n)
+    if type(e) ~= "table" then return 0 end
+    local use = math.min(n, inMail(e, field))
+    e[field] = whole(e[field]) - use
+    return use
+end
+
+--- Pure: is a mail with this subject one that stores (Mailer.Subject's for the bank alt: "Mailworthy",
+--- "Mailworthy 1/2")? Everything else to a character of this account can only give back: a Mailworthy mail for
+--- something ("Mailworthy: Held items"), or one sent by hand. nil: no subject to tell by.
+function Held.IsDeposit(subject)
+    if type(subject) ~= "string" then return nil end
+    return subject:find(ns.Mailer.SUBJECT .. "$") ~= nil or subject:find(ns.Mailer.SUBJECT .. " %d+/%d+$") ~= nil
+end
+
 -- An entry with nothing left to say is dropped.
 local function tidy(items, itemID)
     local e = items[itemID]
@@ -112,13 +137,13 @@ function Held.Sent(mail)
         if type(e) == "table" and whole(e.count) > 0 then
             local n = math.min(count, whole(e.count))
             e.count, given = whole(e.count) - n, given + n
-            e.away, e.awayAt = whole(e.away) + n, Util.Now()
+            mailOut(e, "away", n)
             if e.count == 0 then e.out = nil end
         end
         if id and alt and Held.Stores(type(stack.item) == "table" and stack.item.result or nil) then
             local theirs = itemsOf(ns.Characters.Key(alt.name, alt.realm, alt.faction), ns.PlayerName(), true)
             local to = Util.Store(theirs, id)
-            to.coming, to.sentAt = whole(to.coming) + count, Util.Now()
+            mailOut(to, "coming", count)
             stored = stored + count
         end
     end
@@ -129,20 +154,8 @@ function Held.Sent(mail)
     return stored, given
 end
 
--- Up to `n` units off an entry's `field` ("coming" or "away"); none once its mail is older than `days`.
-local function takeOff(e, field, since, days, n)
-    if type(e) ~= "table" then return 0 end
-    local use = math.min(n, whole(e[field]))
-    if use > 0 and Util.Now() - (tonumber(e[since]) or 0) > days * 86400 then
-        e[field] = 0
-        return 0
-    end
-    e[field] = whole(e[field]) - use
-    return use
-end
-
 --- This character took an item out of a mail (LedgerHooks' confirmed take). `header`: { sender, returned,
---- system }, `item`: { itemID, count }. From a character that stored it here: held from now on, up to what
+--- system, subject }, `item`: { itemID, count }. From a character that stored it here: held from now on, up to what
 --- that one recorded; what it had released is held again (what was released before is this character's own
 --- now). From the bank alt giving it back: it has arrived. This character's own mail coming back: what it
 --- stored is no longer on its way, what it gave back is held again (Codex review, 2026-12-24). Returns how many
@@ -156,18 +169,19 @@ function Held.Took(header, item)
     local other = ownCharacter(header.sender)
     local there = other and itemsOf(ns.Characters.Key(other.name, other.realm, other.faction), ns.PlayerName()) or nil
     local e = here and here[id]
-    local n
+    -- Two characters can store on each other, so which of the two this mail was is told by its subject.
+    local deposit = Held.IsDeposit(header.subject)
+    local n, held = 0, 0
     if header.returned then
-        n = takeOff(there and there[id], "coming", "sentAt", Held.COMING_DAYS, count)
-        local again = takeOff(e, "away", "awayAt", Held.AWAY_DAYS, count - n)
-        if again > 0 then
-            e.count, e.at = whole(e.count) + again, Util.Now()
-            n = n + again
-        end
+        if deposit ~= false then n = takeOff(there and there[id], "coming", count) end
+        if not deposit then held = takeOff(e, "away", count - n) end
     else
-        n = takeOff(e, "coming", "sentAt", Held.COMING_DAYS, count)
-        if n > 0 then e.count, e.out, e.at = (e.out and 0 or whole(e.count)) + n, nil, Util.Now() end
-        takeOff(there and there[id], "away", "awayAt", Held.AWAY_DAYS, count - n)
+        if deposit ~= false then held = takeOff(e, "coming", count) end
+        if not deposit then takeOff(there and there[id], "away", count - held) end
+    end
+    if held > 0 then
+        e.count, e.out, e.at = (e.out and 0 or whole(e.count)) + held, nil, Util.Now()
+        n = n + held
     end
     if here then tidy(here, id) end
     if there then tidy(there, id) end
