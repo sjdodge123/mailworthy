@@ -22,8 +22,9 @@
 -- seen by LedgerHooks' post-hooks on the mailbox.
 --
 -- MailworthyDB.held[<holder: Characters.Key>][<owner: Util.NameKey>] = { name, items = { [itemID] = {
---   coming, sentAt (mailed, not taken out of the mail yet), count, at (held), out (released),
---   away, awayAt (given back, not taken out of the mail there yet: held again if that mail returns) } } }
+--   count, at (held here), out (released),
+--   coming = { { count, at }, ... } (mailed here, not taken out of the mail yet),
+--   away = { { count, at }, ... } (given back, not taken out of the mail there: held again if it returns) } } }
 -- A field of its own: the mail ledger's log is pruned. Switch: /mw feature held.
 local _, ns = ...
 
@@ -83,21 +84,49 @@ end
 
 local function whole(n) return math.max(0, math.floor(tonumber(n) or 0)) end
 
--- What is in the mail: "coming" (stored, sentAt) or "away" (given back, awayAt), `days` until it can't be any
--- more. A count that old is dropped before anything is added to it or taken off it (Codex review, 2026-12-24:
--- adding to one gave it a fresh date).
-local IN_MAIL = { coming = { since = "sentAt", days = Held.COMING_DAYS }, away = { since = "awayAt", days = Held.AWAY_DAYS } }
+-- What is in the mail: `coming` (stored) and `away` (given back), a list of { count, at } each, one per stack
+-- mailed: a sum with one date let a new mail give an old one its date (Codex review, 2026-12-24). What is too old
+-- to be in any mailbox is dropped.
+local IN_MAIL = { coming = Held.COMING_DAYS, away = Held.AWAY_DAYS }
+local function age(m) return Util.Now() - (tonumber(m.at) or 0) end
 local function inMail(e, field)
-    local m = IN_MAIL[field]
-    if whole(e[field]) > 0 and Util.Now() - (tonumber(e[m.since]) or 0) > m.days * 86400 then e[field] = 0 end
-    return whole(e[field])
+    local kept, total = {}, 0
+    for _, m in ipairs(type(e[field]) == "table" and e[field] or {}) do
+        if type(m) == "table" and whole(m.count) > 0 and age(m) <= IN_MAIL[field] * 86400 then
+            kept[#kept + 1] = m
+            total = total + whole(m.count)
+        end
+    end
+    e[field] = total > 0 and kept or nil
+    return total, kept
 end
-local function mailOut(e, field, n) e[field], e[IN_MAIL[field].since] = inMail(e, field) + n, Util.Now() end
-local function takeOff(e, field, n)
+local function mailOut(e, field, n)
+    local _, kept = inMail(e, field)
+    kept[#kept + 1] = { count = n, at = Util.Now() }
+    e[field] = kept
+end
+-- Up to `n` units off it, the oldest first. `byThem`: the one it was mailed to took it, so it is no older than a
+-- mail can wait before the game returns it.
+local function takeOff(e, field, n, byThem)
     if type(e) ~= "table" then return 0 end
-    local use = math.min(n, inMail(e, field))
-    e[field] = whole(e[field]) - use
-    return use
+    local used = 0
+    local _, kept = inMail(e, field)
+    for _, m in ipairs(kept) do
+        if not byThem or age(m) <= Held.COMING_DAYS * 86400 then
+            local use = math.min(n - used, whole(m.count))
+            m.count, used = whole(m.count) - use, used + use
+        end
+    end
+    inMail(e, field)
+    return used
+end
+
+-- An entry with nothing left to say is dropped.
+local function tidy(items, itemID)
+    local e = items[itemID]
+    if type(e) == "table" and whole(e.count) == 0 and inMail(e, "coming") == 0 and inMail(e, "away") == 0 then
+        items[itemID] = nil
+    end
 end
 
 --- Pure: is a mail with this subject one that stores (Mailer.Subject's for the bank alt: "Mailworthy",
@@ -106,12 +135,6 @@ end
 function Held.IsDeposit(subject)
     if type(subject) ~= "string" then return nil end
     return subject:find(ns.Mailer.SUBJECT .. "$") ~= nil or subject:find(ns.Mailer.SUBJECT .. " %d+/%d+$") ~= nil
-end
-
--- An entry with nothing left to say is dropped.
-local function tidy(items, itemID)
-    local e = items[itemID]
-    if type(e) == "table" and whole(e.count) == 0 and whole(e.coming) == 0 and whole(e.away) == 0 then items[itemID] = nil end
 end
 
 --- Pure: is this verdict one that stores the item on the bank alt (BA by the player's own choice): a bank
@@ -133,14 +156,21 @@ function Held.Sent(mail)
     local alt = Held.On() and ownCharacter(mail.to) or nil
     for _, stack in ipairs(mail.attached or {}) do
         local id, count = tonumber(stack.itemID), math.max(1, whole(stack.count))
+        local stores = id and alt and Held.Stores(type(stack.item) == "table" and stack.item.result or nil)
         local e = id and mine and mine[id]
-        if type(e) == "table" and whole(e.count) > 0 then
+        -- What this character stores there is its own: it gives nothing back, and what it had released of the
+        -- other one's is used up by it (Codex review, 2026-12-24).
+        if type(e) == "table" and whole(e.count) > 0 and (not stores or e.out) then
             local n = math.min(count, whole(e.count))
-            e.count, given = whole(e.count) - n, given + n
-            mailOut(e, "away", n)
+            e.count = whole(e.count) - n
             if e.count == 0 then e.out = nil end
+            if not stores then
+                given = given + n
+                mailOut(e, "away", n)
+            end
+            tidy(mine, id)
         end
-        if id and alt and Held.Stores(type(stack.item) == "table" and stack.item.result or nil) then
+        if stores then
             local theirs = itemsOf(ns.Characters.Key(alt.name, alt.realm, alt.faction), ns.PlayerName(), true)
             local to = Util.Store(theirs, id)
             mailOut(to, "coming", count)
@@ -176,8 +206,8 @@ function Held.Took(header, item)
         if deposit ~= false then n = takeOff(there and there[id], "coming", count) end
         if not deposit then held = takeOff(e, "away", count - n) end
     else
-        if deposit ~= false then held = takeOff(e, "coming", count) end
-        if not deposit then takeOff(there and there[id], "away", count - held) end
+        if deposit ~= false then held = takeOff(e, "coming", count, true) end
+        if not deposit then takeOff(there and there[id], "away", count - held, true) end
     end
     if held > 0 then
         e.count, e.out, e.at = (e.out and 0 or whole(e.count)) + held, nil, Util.Now()
@@ -248,7 +278,7 @@ function Held.Describe()
         for _, e in pairs(type(rec) == "table" and type(rec.items) == "table" and rec.items or {}) do
             if type(e) == "table" then
                 if whole(e.count) > 0 then items, any = items + 1, true end
-                if whole(e.coming) > 0 then coming, any = coming + 1, true end
+                if inMail(e, "coming") > 0 then coming, any = coming + 1, true end
             end
         end
         if any then owners = owners + 1 end

@@ -9,6 +9,13 @@ local CID = "Cid Other"
 local ORE, WOOL = 2770, 2592
 local BACK = "Mailworthy: Held items"
 
+--- Units of a record's `coming` or `away` (a list, one entry per stack mailed).
+local function units(list)
+    local n = 0
+    for _, m in ipairs(list or {}) do n = n + m.count end
+    return n
+end
+
 describe("held for another character", function()
     local ns, S, prices
 
@@ -91,7 +98,7 @@ describe("held for another character", function()
 
         it("on its way until the bank alt takes it out of the mail, then held, never more than was stored", function()
             ns.Held.Sent({ to = ALT, attached = { stored(ORE, 20) } })
-            assert.equal(20, MailworthyDB.held[key(ALT)][MAIN:lower()].items[ORE].coming)
+            assert.equal(20, units(MailworthyDB.held[key(ALT)][MAIN:lower()].items[ORE].coming))
             login(ALT)
             assert.is_nil(ns.Held.Current(), "still in the mail")
             assert.equal("0 item(s) held, 1 on the way, for 1 character(s), send back off", ns.Held.Describe())
@@ -139,7 +146,7 @@ describe("held for another character", function()
             ns.Held.Sent({ to = MAIN, attached = { stored(ORE, 20) } })              -- ALT's own, stored on MAIN
             take(MAIN, ORE, 20, { returned = true, subject = BACK })
             assert.equal(20, ns.Held.Current()[ORE].list[1].count, "the give-back returned: held again")
-            assert.equal(20, MailworthyDB.held[key(MAIN)][ALT:lower()].items[ORE].coming, "ALT's is still on its way")
+            assert.equal(20, units(MailworthyDB.held[key(MAIN)][ALT:lower()].items[ORE].coming), "ALT's is still on its way")
             login(MAIN)
             take(ALT, ORE, 20)
             assert.equal(ALT, ns.Held.Current()[ORE].list[1].to)
@@ -161,12 +168,42 @@ describe("held for another character", function()
             ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
             S.serverTime = S.serverTime + 70 * 86400
             ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
-            assert.equal(20, MailworthyDB.held[key(ALT)][MAIN:lower()].items[ORE].away)
+            assert.equal(20, units(MailworthyDB.held[key(ALT)][MAIN:lower()].items[ORE].away))
             login(MAIN)
             ns.Held.Sent({ to = ALT, attached = { stored(WOOL, 20) } })
             S.serverTime = S.serverTime + 70 * 86400
             ns.Held.Sent({ to = ALT, attached = { stored(WOOL, 5) } })
-            assert.equal(5, MailworthyDB.held[key(ALT)][MAIN:lower()].items[WOOL].coming)
+            assert.equal(5, units(MailworthyDB.held[key(ALT)][MAIN:lower()].items[WOOL].coming))
+        end)
+
+        it("each mail has its own date: the older one is gone when its time is up, not later (Codex review)", function()
+            hold(ORE, 40)
+            local function away() return units(MailworthyDB.held[key(ALT)][MAIN:lower()].items[ORE].away) end
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
+            S.serverTime = S.serverTime + 40 * 86400
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
+            assert.equal(40, away())
+            local t = S.serverTime
+            login(MAIN)
+            S.serverTime = t + 5 * 86400
+            take(ALT, ORE, 20, { subject = BACK }) -- the newer one: the game returned the other 15 days ago
+            assert.equal(20, away())
+            login(ALT)
+            S.serverTime = t + 25 * 86400
+            take(MAIN, ORE, 20, { returned = true, subject = "a gift" })
+            assert.is_nil(ns.Held.Current(), "the older one is past its time: nothing comes back")
+        end)
+
+        it("storing on a character this one holds for: gives nothing back, and uses up what was released (Codex review)", function()
+            hold(ORE, 20)
+            record(MAIN)
+            ns.Held.Sent({ to = MAIN, attached = { stored(ORE, 15) } }) -- ALT's own ore, beside what it holds
+            assert.equal(20, ns.Held.Current()[ORE].list[1].count, "MAIN's stay MAIN's")
+            ns.Held.Release(ORE, true)
+            ns.Held.Sent({ to = MAIN, attached = { stored(ORE, 20) } })
+            assert.is_nil(ns.Held.Current())
+            assert.is_nil(MailworthyDB.held[key(ALT)][MAIN:lower()].items[ORE], "no claim left behind")
+            assert.equal(35, units(MailworthyDB.held[key(MAIN)][ALT:lower()].items[ORE].coming))
         end)
 
         it("which mails store: the bank alt's own subject, numbered or not (pure)", function()

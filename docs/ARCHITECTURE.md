@@ -530,7 +530,7 @@ server side.
 | `settings` | `[key] = value` (only what the player touched; defaults in `Valuation.DEFAULTS`, flags in `Config.FLAGS` (`hideSuggestions`: Settings > Suggestions off; `hideNeeds`: Settings > Tell crafters off; `vendorClosed` / `bankClosed`: Quick setup's Open at a merchant / Open at the bank off, read through `Config.Opens`), `tooltips` = "full" / "short" / "off") | Config |
 | `bankAlts` | `[realm|faction] = name` | Config |
 | `bags` | `["name|realm|faction"] = { carried = { size of bag slots 1-4 }, bank = { size of each bag slot bought in the bank } or nil (never seen), spare = { slots of each plain bag lying in its bags }, at, bankAt, sent = { { slots, at } } (plain bags this account's characters mailed it, by any route; struck off as it takes each out of the mail, dropped after 30 days) }`; a size: 0 empty, a plain bag's slots, negative for a quiver or a profession bag | HandDown |
-| `held` | `[holder Characters.Key][owner Util.NameKey] = { name, items = { [itemID] = { coming, sentAt, count, at, out, away, awayAt } } }`: `away` given back and not taken out of the mail there yet (held again if it returns), `coming` mailed and not taken out of the mail yet, `count` held, `out` released on the row | Held |
+| `held` | `[holder Characters.Key][owner Util.NameKey] = { name, items = { [itemID] = { count, at, out, coming, away } } }`: `count` held, `out` released on the row; `coming` (stored) and `away` (given back) are what is in the mail, a list of `{ count, at }`, one per stack | Held |
 | `names` | `{ {name, realm, faction} }`, 40 | Config |
 | `realms` | `[realm] = {firstSeen}` | Config |
 | `realmIDs` *init* | `[GUID server ID] = realm name` as the game named it, or `false` once it named two for the ID | Characters |

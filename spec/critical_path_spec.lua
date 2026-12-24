@@ -1561,7 +1561,7 @@ describe("critical path: mailing", function()
                 end
             end
             local rec = MailworthyDB.held[ns.Characters.Key(BANK_ALT, "Classic Beta PvP", "Alliance")][main:lower()]
-            assert.equal(20, rec.items[ORE].coming, "what was stored is on its way, for the main")
+            assert.equal(20, rec.items[ORE].coming[1].count, "what was stored is on its way, for the main")
             assert.is_nil(rec.items[6515], "a green mailed for the auction house is the bank alt's to sell")
             -- On the bank alt: taken out of the mail, held, and back to the main on Send back.
             ns = loadAddon({ db = MailworthyDB, charDB = {} })
