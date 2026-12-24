@@ -600,8 +600,8 @@ local function value(item, ctx)
     Bags.ApplySendSwitches(item, ctx.settings, ctx.priced)
     -- Held for another character and released (Held.lua): on its own rule, with Held on its switch to undo it.
     local h = ctx.settings.held and ctx.settings.held[item.itemID] or nil
-    if h and h.out and not ns.Valuation.HardKeep(item.result) and not ns.Valuation.Unmailable(item.result) then
-        item.choices[#item.choices + 1] = ns.Held.Choice(ns.Held.Owners(h.list))
+    if h and h.released and not ns.Valuation.HardKeep(item.result) and not ns.Valuation.Unmailable(item.result) then
+        item.choices[#item.choices + 1] = ns.Held.Choice(h.released)
     end
 end
 
@@ -747,15 +747,17 @@ end
 --- back"), before anything else is decided about it: those stacks stay ("held for <name>") past this
 --- character's own price rules, professions, bank pins and bindings, or go back to who they are held for while
 --- Send back or Return to sender is on. Never a hard keep, a soulbound item, one whose data isn't loaded or a
---- vendor pin (the player's own later word), nor a released one. Files them; returns the groups left for the
---- normal rule. `owedFor`: Return to sender's list (owedReader): what goes back here is not owed there too.
+--- vendor pin (the player's own later word), nor a released one; those follow the rules they had (Return
+--- to sender goes past a pin, as for anything). Only to a character this account still has (`known`).
+--- Files them; returns the groups left for the normal rule. `owedFor`: Return to sender's list (owedReader): what
+--- goes back here is not owed there too.
 local function takeHeld(ctx, result, stacksTo, owedFor)
     local settings, free = ctx.settings, {}
     local lists = {} -- itemID -> its owners' counts, a copy used up over the item's groups
     for _, item in ipairs(ctx.groups) do
         local h = settings.held and settings.held[item.itemID] or nil
         local own
-        if h and not h.out and not item.bound then
+        if h and #h.list > 0 and not item.bound then
             gatherFacts(item, ctx)
             own = item.vendor ~= nil and ns.Valuation.Evaluate(item, item.price, settings) or nil
         end
@@ -769,7 +771,7 @@ local function takeHeld(ctx, result, stacksTo, owedFor)
             local parts, mixed, left = ns.Held.Split(item.slots, lists[item.itemID])
             for _, p in ipairs(parts) do
                 local part = Bags.Part(item, p.slots)
-                if settings.returns then
+                if settings.returns and p.known then
                     part.result = ns.Returns.Result(p.to, #p.slots, settings)
                     for _, o in ipairs(owedFor(item.itemID) or {}) do
                         if ns.Util.NameKey(o.to) == ns.Util.NameKey(p.to) then o.count = math.max(0, o.count - p.count) end

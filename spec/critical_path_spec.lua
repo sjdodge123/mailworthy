@@ -1557,6 +1557,29 @@ describe("critical path: mailing", function()
             local rec = MailworthyDB.held[ns.Characters.Key(BANK_ALT, "Classic Beta PvP", "Alliance")][main:lower()]
             assert.equal(20, rec.items[ORE].coming, "what was stored is on its way, for the main")
             assert.is_nil(rec.items[6515], "a green mailed for the auction house is the bank alt's to sell")
+            -- On the bank alt: taken out of the mail, held, and back to the main on Send back.
+            ns = loadAddon({ db = MailworthyDB, charDB = {} })
+            WowStub.state.name = BANK_ALT
+            ns.Fire("PLAYER_LOGIN")
+            MailworthyDB.ledger = nil -- the sent mails above were checked: this visit's are its own
+            useAuctionator(prices)
+            WowStub.state.inbox = { { sender = main, subject = "for you", daysLeft = 29,
+                items = { { itemID = ORE, name = "Copper Ore", count = 20 } } } }
+            TakeInboxItem(1, 1)
+            ns.Fire("MAIL_SUCCESS", ORE)
+            WowStub.state.inbox = {}
+            local ore = WowStub.item(ORE, "Copper Ore", { count = 20, sell = 5, class = 7, subclass = 7 })
+            WowStub.setBag(0, 1, ore)
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            assert.same({}, previewed(ns), "held")
+            _G.MailworthyMailSendBack:Click()
+            preview = previewed(ns)
+            assert.same({ [ORE] = main }, preview)
+            _G.MailworthyMailSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [main] = true })
+            assert.equal(20, count(ORE, main))
         end)
 
         it("Send back (mouse): off, nothing goes; on, previewed to its owner and exactly that is sent", function()
@@ -1608,6 +1631,8 @@ describe("critical path: mailing", function()
             _G.MailworthyMailButton:Click()
             _G.MailworthyMailSendBack:Click()
             assert.same({ [ORE] = ELI }, previewed(ns))
+            _G.MailworthyMailReturn:Click()
+            assert.same({ [ORE] = ELI }, previewed(ns), "nor with Return to sender (Codex review)")
             ns.Fire("MAIL_CLOSED")
             assert.is_false(ns.Held.SendingBack())
             mailbox()

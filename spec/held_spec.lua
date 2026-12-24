@@ -120,6 +120,40 @@ describe("held for another character", function()
             assert.is_nil(ns.Held.Current())
         end)
 
+        it("given back in a mail that returns unopened: held again; one its owner took is gone (Codex review)", function()
+            hold(ORE, 20)
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
+            assert.is_nil(ns.Held.Current())
+            take(MAIN, ORE, 20, { returned = true })
+            assert.equal(20, ns.Held.Current()[ORE].list[1].count)
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20 } } })
+            login(MAIN)
+            take(ALT, ORE, 20)
+            assert.is_nil(MailworthyDB.held[key(ALT)][MAIN:lower()].items[ORE], "arrived: nothing left to come back")
+        end)
+
+        it("a character's release is its own: what another stores after it is held (Codex review)", function()
+            record(CID)
+            hold(ORE, 20)
+            hold(ORE, 12, CID)
+            ns.Held.Release(ORE, true)
+            login(MAIN)
+            ns.Held.Sent({ to = ALT, attached = { stored(ORE, 5) } })
+            login(ALT)
+            take(MAIN, ORE, 5)
+            local h = ns.Held.Current()[ORE]
+            assert.same({ CID }, h.released)
+            assert.equal(1, #h.list)
+            assert.equal(5, h.list[1].count)
+            put(1, ORE, "Copper Ore", 5)
+            put(2, ORE, "Copper Ore", 12)
+            local held = 0
+            for _, item in ipairs(rows("keep", ORE)) do
+                if item.result.heldFor then held = held + item.count end
+            end
+            assert.equal(5, held)
+        end)
+
         it("given back by any mail to its owner, Blizzard's Send button too, with the ledger off", function()
             hold(ORE, 20)
             ns.HandleSlash("feature ledger off")
@@ -135,7 +169,8 @@ describe("held for another character", function()
         it("damaged saved variables hold nothing and break nothing", function()
             for _, bad in ipairs({ 5, { [key(MAIN)] = 5 }, { [key(MAIN)] = { x = 5 } }, { [key(MAIN)] = { x = { name = "X", items = 5 } } },
                 { [key(MAIN)] = { x = { name = "X", items = { [ORE] = 5 } } } },
-                { [key(MAIN)] = { x = { items = { [ORE] = { count = 5 } } } } } }) do
+                { [key(MAIN)] = { x = { items = { [ORE] = { count = 5 } } } } },
+                { [key(MAIN)] = { x = { name = {}, items = { [ORE] = { count = 5 } } } } } }) do
                 MailworthyDB.held = bad
                 put(1, ORE, "Copper Ore", 20)
                 assert.is_nil(ns.Held.Current())
@@ -240,7 +275,7 @@ describe("held for another character", function()
             ns.Held.Sent({ to = ALT, attached = { stored(ORE, 5) } })
             login(ALT)
             take(MAIN, ORE, 5)
-            assert.is_false(ns.Held.Current()[ORE].out)
+            assert.is_nil(ns.Held.Current()[ORE].released)
             assert.equal(5, ns.Held.Current()[ORE].list[1].count, "what was released is this character's own")
         end)
 

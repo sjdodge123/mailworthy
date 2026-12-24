@@ -222,7 +222,8 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   bindings. They go back **only to the character of this account that stored them** (this realm and faction), shown in
   the preview like any recipient, and only while **Send back** is on (a toggle for the visit, off again at
   MAIL_CLOSED) or Return to sender is; never more than was stored, never a stack merged of several characters'
-  items. Never past a hard keep or a vendor pin; the row's Me releases an item to the bank alt's own rules (saved,
+  items. Never past a hard keep; a vendor-pinned item follows the rules it had (Return to sender still wins over a
+  pin). A mail given back that returns unopened is held again. The row's Me releases an item to the bank alt's own rules (saved,
   until Held is pressed or more of it is stored). `/mw feature held`; off, those items follow the rules they had.
 - Re-check each slot right before attaching it; skip anything that changed. Right before each mail goes,
   the Send Mail tab must carry exactly the stacks that mail attached, nothing else and nothing missing
