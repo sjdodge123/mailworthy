@@ -483,10 +483,10 @@ describe("suggested bindings for your alts", function()
         end)
 
         it("Bind all stops at the bindings limit and says why", function()
-            for i = 1, ns.Routes.MAX - 1 do ns.Routes.Add("Friend " .. string.char(64 + i), "MAGE") end
+            for i = 1, ns.Routes.MAX - 1 do ns.Routes.Add("Friend Number" .. i, "MAGE") end
             _G.MailworthySuggestAll:Click()
             assert.equal(ns.Routes.MAX, #ns.Routes.Personal(), "one more fitted, then the list was full")
-            assert.truthy(ns.SuggestUI.Hint():find("too many bindings", 1, true))
+            assert.truthy(ns.SuggestUI.Hint():find("100 bindings is the limit", 1, true))
         end)
 
         it("while a mail run is going no press changes a binding or a dismissal", function()

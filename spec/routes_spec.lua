@@ -1004,6 +1004,43 @@ describe("bindings", function()
             assert.is_true(f:IsShown())
         end)
 
+        -- A player, 2026-12-23: "Max bindings reached on Mailworthy. Why is there a max binding?" (it was 12).
+        it("thirty bindings: all kept, all in force, each on a page once; a full list says the limit", function()
+            for i = 1, 30 do assert.truthy(ns.Routes.Add("Friend Number" .. i, ENCHANTING)) end
+            assert.equal(30, ns.Routes.Count())
+            assert.equal(30, #ns.Routes.Active())
+            assert.truthy(ns.Routes.Remove(ns.Routes.Key(ENCHANTING, "Friend Number30")))
+            assert.truthy(ns.Routes.Add("Friend Number30", 197))
+            local linen = { itemID = 2589, classID = 7, subclassID = 5, quality = 1, count = 20, vendor = 10 }
+            assert.equal("Friend Number30", ns.Routes.Divert(linen, { action = "mail", route = "ah" },
+                { ah = 100, age = 0 }, ns.Bags.Settings(), ns.Routes.Active()).to, "the thirtieth takes its cloth")
+            ns.RoutesUI.Show()
+            -- each row's cap "+" pressed once on every page: a binding shown twice or never would tell
+            for _ = 1, math.ceil(30 / ns.RoutesUI.BINDING_ROWS) do
+                for i = 1, ns.RoutesUI.BINDING_ROWS do
+                    local up = _G["MailworthyFriendsCapUp" .. i]
+                    if up:IsShown() then up:Click() end
+                end
+                _G.MailworthyFriendsBindPage:Click()
+            end
+            for _, r in ipairs(ns.Routes.Personal()) do assert.equal(2500, r.cap, r.to .. ": on one page, once") end
+            for i = 31, ns.Routes.MAX do assert.truthy(ns.Routes.Add("Friend Number" .. i, ENCHANTING)) end
+            assert.same({ nil, "100 bindings is the limit: remove one first" }, { ns.Routes.Add(BOB, ENCHANTING) })
+            assert.truthy(ns.Routes.Add(BOB, ENCHANTING, { scope = "character" }), "a list of its own")
+            ns.RoutesUI.Refresh()
+            ns.RoutesUI.Frame():Hide()
+            ns.RoutesUI.Show() -- this character's binding is the first row: the account's list has no room for it
+            assert.equal("This character", _G.MailworthyFriendsScope1:GetText())
+            _G.MailworthyFriendsScope1:Click()
+            assert.equal("This character", _G.MailworthyFriendsScope1:GetText())
+            assert.equal("|cffff8040Not changed: 100 bindings is the limit: remove one first.|r",
+                ns.RoutesUI.HintLabel():GetText())
+            ns.Routes.Remove(ns.Routes.Key(ENCHANTING, "Friend Number31"))
+            _G.MailworthyFriendsScope1:Click()
+            assert.equal("account", ns.Routes.Get(ns.Routes.Key(ENCHANTING, BOB)).scope)
+            assert.equal("", ns.RoutesUI.HintLabel():GetText(), "it moved: the refusal goes")
+        end)
+
         it("each binding row: cap stepper, scope, where the mail goes, and Remove", function()
             ns.RoutesUI.Show()
             _G.MailworthyFriendsAdd:Click()

@@ -181,7 +181,10 @@ local function createBindingRows()
         row.capDown = W.Button(frame, "-", 26, function() step(-1) end, "MailworthyFriendsCapDown" .. i)
         row.capUp = W.Button(frame, "+", 26, function() step(1) end, "MailworthyFriendsCapUp" .. i)
         row.scope = W.Button(frame, "", 150, function()
-            if row.key and row.kind == "route" then ns.Routes.ToggleScope(row.key) end
+            if row.key and row.kind == "route" then
+                local moved, why = ns.Routes.ToggleScope(row.key)
+                if moved then setHint("") elseif why then setHint("|cffff8040Not changed: " .. why .. ".|r") end
+            end
             UI.Refresh()
         end, "MailworthyFriendsScope" .. i)
         -- The Gear switch (an Enchanting binding or draft rule only): one press, the text is the rule.

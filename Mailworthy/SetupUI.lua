@@ -286,11 +286,19 @@ function UI.Suggestions()
     return list
 end
 
+-- Bindings named in step 3's line before "and N more" (Codex review, 2026-12-24: with 100 to a list the
+-- line could push the step's buttons off the screen). Mail routing lists them all.
+UI.BINDINGS_NAMED = 12
+
 --- Pure: "Your bindings: Enchanting to Bob, Leatherworking to Vela" / "No bindings yet: ...".
 function UI.BindingsText(routes)
     if #routes == 0 then return "No bindings yet: everything worth selling goes to your bank alt." end
     local parts = {}
-    for _, r in ipairs(routes) do
+    for i, r in ipairs(routes) do
+        if i > UI.BINDINGS_NAMED then
+            return string.format("Your bindings: %s and %d more (Add a binding... lists them all).",
+                table.concat(parts, ", "), #routes - UI.BINDINGS_NAMED)
+        end
         parts[#parts + 1] = tostring(ns.Routes.What(r)) .. " to " .. (tostring(r.to):match("^(%S+)") or tostring(r.to))
     end
     return "Your bindings: " .. table.concat(parts, ", ") .. "."
@@ -309,7 +317,8 @@ local function createRouting()
             local s = r.suggestion
             if not s or ns.Mailer.Busy() then return end
             if not s.bound then
-                if ns.Routes.Add(s.name, s.profession) then boundHere[s.key] = true end
+                local route, why = ns.Routes.Add(s.name, s.profession)
+                if route then boundHere[s.key] = true else ns.Print("Not bound: " .. tostring(why) .. ".") end
             elseif boundHere[s.key] then
                 ns.Routes.Remove(s.key)
                 boundHere[s.key] = nil
