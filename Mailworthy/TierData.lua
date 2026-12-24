@@ -11,12 +11,16 @@ T.DONE = {
         { 2450, 125, "Briarthorn" },                 -- Lesser Healing Potion
         { 1475, 150, "Small Venom Sac" },            -- Anti-Venom
         { 2592, 150, "Wool Cloth" },                 -- Silk Bandage learn 150
+        { 3174, 160, "Spider Ichor" },               -- Simple Poultice
         { 2453, 175, "Bruiseweed" },                 -- Healing Potion
         { 4306, 210, "Silk Cloth" },                 -- Mageweave Bandage learn 210
         { 3357, 215, "Liferoot" },                   -- Greater Healing Potion
+        { 1468, 220, "Murloc Fin" },                 -- Clever Poultice
         { 4338, 260, "Mageweave Cloth" },            -- Runecloth Bandage learn 260
         { 8838, 270, "Sungrass" },                   -- Superior Healing Potion
         { 4304, 280, "Thick Leather" },              -- Leather Tourniquet
+        { 7070, 285, "Elemental Water" },            -- Superior Poultice
+        { 255645, 290, "Swollen Venom Sac" },        -- Potent Anti-Venom
     },
     [164] = { -- Blacksmithing
         { 2589, 105, "Linen Cloth" },                -- outside its main materials
@@ -51,6 +55,7 @@ T.DONE = {
         { 1705, 265, "Lesser Moonstone" },           -- outside its main materials
         { 4338, 265, "Mageweave Cloth" },            -- outside its main materials
         { 7075, 270, "Core of Earth" },              -- outside its main materials
+        { 11184, 270, "Blue Power Crystal" },        -- outside its main materials
         { 7972, 275, "Ichor of Undeath" },           -- outside its main materials
         { 11139, 275, "Large Glowing Shard" },       -- outside its main materials
         { 3864, 280, "Citrine" },                    -- outside its main materials
@@ -67,7 +72,10 @@ T.DONE = {
         { 13926, 290, "Golden Pearl" },              -- outside its main materials
         { 249410, 290, "Sulfuric Acid" },            -- outside its main materials
         { 249432, 290, "Sandpaper" },                -- outside its main materials
+        { 7067, 295, "Elemental Earth" },            -- outside its main materials
         { 8153, 295, "Wildvine" },                   -- outside its main materials
+        { 11185, 295, "Green Power Crystal" },       -- outside its main materials
+        { 11188, 295, "Yellow Power Crystal" },      -- outside its main materials
     },
     [165] = { -- Leatherworking
         { 2934, 40, "Ruined Leather Scraps" },       -- Light Leather recipe
@@ -131,6 +139,7 @@ T.DONE = {
         { 8172, 290, "Cured Thick Hide" },
         { 249428, 290, "Pristine Hide" },
         { 14048, 295, "Bolt of Runecloth" },         -- outside its main materials
+        { 15412, 295, "Green Dragonscale" },         -- Green Dragonscale Gauntlets
         { 18240, 295, "Ogre Tannin" },               -- outside its main materials
     },
     [171] = { -- Alchemy
@@ -246,6 +255,7 @@ T.DONE = {
         { 11134, 190, "Lesser Mystic Essence" },     -- outside its main materials
         { 7069, 205, "Elemental Air" },              -- outside its main materials
         { 7070, 205, "Elemental Water" },            -- outside its main materials
+        { 7072, 205, "Naga Scale" },                 -- outside its main materials
         { 3864, 215, "Citrine" },                    -- outside its main materials
         { 4234, 215, "Heavy Leather" },              -- outside its main materials
         { 4337, 215, "Thick Spider's Silk" },        -- Icy Cloak
@@ -254,6 +264,7 @@ T.DONE = {
         { 4305, 220, "Bolt of Silk Cloth" },
         { 4306, 220, "Silk Cloth" },                 -- Crimson Silk Gloves via bolt
         { 11137, 235, "Vision Dust" },               -- outside its main materials
+        { 4589, 245, "Long Elegant Feather" },       -- outside its main materials
         { 10285, 245, "Shadow Silk" },               -- Shadoweave Mask / Boots
         { 1529, 250, "Jade" },                       -- outside its main materials
         { 4304, 250, "Thick Leather" },              -- outside its main materials
@@ -265,6 +276,7 @@ T.DONE = {
         { 11175, 250, "Greater Nether Essence" },    -- outside its main materials
         { 7972, 260, "Ichor of Undeath" },           -- outside its main materials
         { 8831, 275, "Purple Lotus" },               -- outside its main materials
+        { 11040, 275, "Morrowgrain" },               -- outside its main materials
         { 16203, 275, "Greater Eternal Essence" },   -- outside its main materials
         { 7068, 280, "Elemental Fire" },             -- outside its main materials
         { 7077, 280, "Heart of Fire" },              -- outside its main materials
@@ -404,9 +416,10 @@ T.KEEP = {
     [164] = { -- Blacksmithing
         [774] = true, [818] = true, [1206] = true, [1210] = true, [1529] = true, [1705] = true, [2318] = true,
         [2319] = true, [2589] = true, [3864] = true, [4234] = true, [4304] = true, [4338] = true, [5498] = true,
-        [5500] = true, [5635] = true, [5637] = true, [7068] = true, [7069] = true, [7070] = true, [7075] = true,
-        [7079] = true, [7081] = true, [7972] = true, [8153] = true, [8831] = true, [10938] = true, [10940] = true,
-        [11139] = true, [13926] = true, [249410] = true, [249427] = true, [249432] = true,
+        [5500] = true, [5635] = true, [5637] = true, [7067] = true, [7068] = true, [7069] = true, [7070] = true,
+        [7075] = true, [7079] = true, [7081] = true, [7972] = true, [8153] = true, [8831] = true, [10938] = true,
+        [10940] = true, [11139] = true, [11184] = true, [11185] = true, [11188] = true, [13926] = true,
+        [249410] = true, [249427] = true, [249432] = true,
     },
     [165] = { -- Leatherworking
         [1206] = true, [1210] = true, [2997] = true, [3182] = true, [3356] = true, [3864] = true, [4096] = true,
@@ -434,10 +447,10 @@ T.KEEP = {
     },
     [197] = { -- Tailoring
         [1210] = true, [1529] = true, [2318] = true, [2319] = true, [2842] = true, [3577] = true, [3864] = true,
-        [4234] = true, [4304] = true, [5498] = true, [5500] = true, [6037] = true, [7067] = true, [7068] = true,
-        [7069] = true, [7070] = true, [7071] = true, [7077] = true, [7079] = true, [7972] = true, [8153] = true,
-        [8831] = true, [10286] = true, [11082] = true, [11134] = true, [11137] = true, [11175] = true, [11178] = true,
-        [16203] = true, [18240] = true, [249391] = true,
+        [4234] = true, [4304] = true, [4589] = true, [5498] = true, [5500] = true, [6037] = true, [7067] = true,
+        [7068] = true, [7069] = true, [7070] = true, [7071] = true, [7072] = true, [7077] = true, [7079] = true,
+        [7972] = true, [8153] = true, [8831] = true, [10286] = true, [11040] = true, [11082] = true, [11134] = true,
+        [11137] = true, [11175] = true, [11178] = true, [16203] = true, [18240] = true, [249391] = true,
     },
     [202] = { -- Engineering
         [774] = true, [818] = true, [1206] = true, [1210] = true, [1529] = true, [1705] = true, [2318] = true,

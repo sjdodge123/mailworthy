@@ -7,6 +7,10 @@
 # Checked 2026-11-06 against Blizzard's Game Data API (namespace static-forever-us, build 1.60.1.70399):
 # every item ID and name, every reagent the API reaches and all five leather conversions match. The API
 # has no recipe colours, so every threshold is still unverified (the in-game tier check, TierCheck.lua).
+# Checked again 2026-12-24 against build 1.60.1.71619 (wago.tools DB2: SkillLineAbility, SpellReagents) and
+# zockify's recipe tables: both give the same grey for every recipe they share, and no row moved between 70790 and
+# 71619 (recipes whose reagents changed: SAF-T Tabs, SAF-T Copper Bomb, Skywall Souffle, Pincer Bites, Runecloth
+# Bag, Stealthman 52, Unsanctified Grenade, five potions' vials). What the check did find is marked 2026-12-24.
 # Rows: (itemID, skill, name, why). Only thresholds below 300 (anything used at 300+ has no row).
 TAILORING = [
  (2589,115,"Linen Cloth","Soft-soled Linen Boots via bolt"),(2996,115,"Bolt of Linen Cloth",""),
@@ -98,11 +102,12 @@ FIRST_AID = [
  (4306,210,"Silk Cloth","Mageweave Bandage learn 210"),(3357,215,"Liferoot","Greater Healing Potion"),
  (4338,260,"Mageweave Cloth","Runecloth Bandage learn 260"),(8838,270,"Sungrass","Superior Healing Potion"),
  (4304,280,"Thick Leather","Leather Tourniquet"),
+ # Kept for good until 2026-12-24, their greys being unknown (the poultices and Potent Anti-Venom):
+ (3174,160,"Spider Ichor","Simple Poultice"),(1468,220,"Murloc Fin","Clever Poultice"),
+ (7070,285,"Elemental Water","Superior Poultice"),(255645,290,"Swollen Venom Sac","Potent Anti-Venom"),
 ]
-# Large Venom Sac, Golden Sansam, Rugged Leather, Huge Venom Sac; and Forever's poultices and Potent
-# Anti-Venom (API check 2026-11-06): Swollen Venom Sac, Murloc Fin, Spider Ichor, Elemental Water,
-# Essence of Water (their greys are unknown, so kept for good).
-FIRST_AID_KEEP_FOREVER = [1288,13464,8170,19441,255645,1468,3174,7070,7080]
+# Large Venom Sac (300), Golden Sansam (330), Rugged Leather (340), Huge Venom Sac (360), Essence of Water (355).
+FIRST_AID_KEEP_FOREVER = [1288,13464,8170,19441,7080]
 
 # Leatherworking: leather up-conversions use their direct grey; past it, Tiers.CONVERT decides by AH prices.
 LEATHERWORKING = [
@@ -121,6 +126,7 @@ LEATHERWORKING = [
  (4304,275,"Thick Leather","own recipes; then converts to Rugged"),
  (8169,290,"Thick Hide","Mender's mail belts via Cured Thick Hide"),(8172,290,"Cured Thick Hide",""),
  (8150,290,"Deeprock Salt",""),(249428,290,"Pristine Hide",""),
+ (15412,295,"Green Dragonscale","Green Dragonscale Gauntlets"), # 2026-12-24
 ]
 CONVERT_LW = [(2934,2318,3),(2318,2319,4),(2319,4234,5),(4234,4304,6),(4304,8170,6)]
 
@@ -147,7 +153,8 @@ OUT = {
        (11134,190,"Lesser Mystic Essence"),(11137,235,"Vision Dust"),(11175,250,"Greater Nether Essence"),
        (16203,275,"Greater Eternal Essence"),(11178,280,"Large Radiant Shard"),(5500,160,"Iridescent Pearl"),
        (1210,175,"Shadowgem"),(5498,175,"Small Lustrous Pearl"),(3864,215,"Citrine"),(1529,250,"Jade"),
-       (18240,295,"Ogre Tannin"),(7071,215,"Iron Buckle")],
+       (18240,295,"Ogre Tannin"),(7071,215,"Iron Buckle"),
+       (7072,205,"Naga Scale"),(4589,245,"Long Elegant Feather"),(11040,275,"Morrowgrain")], # 2026-12-24
  165: [(7067,290,"Elemental Earth"),(7070,290,"Elemental Water"),(5500,290,"Iridescent Pearl"),
        (3864,290,"Citrine"),(3182,290,"Spider's Silk"),(7971,290,"Black Pearl"),(14048,295,"Bolt of Runecloth"),
        (18240,295,"Ogre Tannin"),(8153,285,"Wildvine"),(7075,285,"Core of Earth"),(7077,265,"Heart of Fire"),
@@ -167,7 +174,9 @@ OUT = {
        (4234,255,"Heavy Leather"),(249427,280,"Pristine Leather"),(4304,285,"Thick Leather"),
        (2589,105,"Linen Cloth"),(4338,265,"Mageweave Cloth"),(8831,290,"Purple Lotus"),(8153,295,"Wildvine"),
        (10940,185,"Strange Dust"),(10938,185,"Lesser Magic Essence"),(11139,275,"Large Glowing Shard"),
-       (249432,290,"Sandpaper"),(249410,290,"Sulfuric Acid")],
+       (249432,290,"Sandpaper"),(249410,290,"Sulfuric Acid"),
+       (7067,295,"Elemental Earth"),(11184,270,"Blue Power Crystal"),(11185,295,"Green Power Crystal"), # 2026-12-24
+       (11188,295,"Yellow Power Crystal")],
  202: [(774,270,"Malachite"),(1210,200,"Shadowgem"),(1705,265,"Lesser Moonstone"),(1529,285,"Jade"),
        (4611,225,"Blue Pearl"),(818,270,"Tigerseye"),(1206,200,"Moss Agate"),(3864,270,"Citrine"),
        (2318,160,"Light Leather"),(2319,230,"Medium Leather"),(4234,265,"Heavy Leather"),

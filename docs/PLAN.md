@@ -439,6 +439,14 @@ them) then I just keep going to the AH. Same methodology for all crafting materi
   parts in the tier check, as in the table. Left for the in-game check: Light Hide (Dark Leather
   Gloves no longer uses Cured Light Hide), Phoenix Bindings (Bolt of Woolen Cloth, learn 125),
   the Lesser essences (the API has no essence conversions), First Aid's trainer bandages.
+- **Check of 2026-12-24** (a player: "update the list of items that are kept for each profession based on updated wow
+  forever crafting guides"): client 1.60.1.71619's DB2 (wago.tools: `SkillLineAbility`, `SpellReagents`) and zockify's
+  recipe tables give the same grey for every recipe they share, and no threshold moved since 70790. First Aid's Spider Ichor
+  (160), Murloc Fin (220), Elemental Water (285) and Swollen Venom Sac (290) were kept for good only because their greys
+  were unknown: they end now. Missing and added: Elemental Earth and the Blue, Green and Yellow Power Crystals
+  (Blacksmithing), Naga Scale, Long Elegant Feather and Morrowgrain (Tailoring), Green Dragonscale's end (Leatherworking,
+  295). Not changed: herbs without a row (operator), goggles, holiday recipes, First Aid's cloth rule. Open: Raw Rockscale
+  Cod ends at 230, but the client also has Specklefin Feast (grey 310), which zockify names in its text and not in its table.
 - **Beyond the subclasses** (`Tiers.KEEP`, `Valuation.Uses`): each profession keeps the exact
   other materials it levels with (rows below 300; operator: "levelling ones only"), so
   valuables used at 300 still go to the AH. Kept for good: First Aid's 300 reagents, Oily

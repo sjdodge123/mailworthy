@@ -10,7 +10,8 @@
 --
 -- Which skill (research 2026-11-06, every Forever recipe of every crafting profession:
 -- zockify's Forever tables from client 1.60.1.70790, Tailoring and Blacksmithing also against
--- the client's DB2 tables; item IDs on Wowhead's Forever tooltips; tools/tiers/data.py):
+-- the client's DB2 tables; item IDs on Wowhead's Forever tooltips; tools/tiers/data.py; checked again
+-- 2026-12-24 against client 1.60.1.71619's DB2 and zockify's tables, which agree on every grey they share):
 --   - First Aid cloth: where the next bandage is learnable (the operator's rule: Linen 80).
 --   - everything else: where the last non-holiday recipe using the material, directly or through
 --     a part the profession makes (bolts, cured hides, grinding stones, blasting powders, tubes),
