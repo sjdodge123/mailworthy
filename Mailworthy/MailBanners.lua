@@ -87,6 +87,7 @@ function S.CreateBanners()
             "MailworthyMailAsk" .. ns.SettingsUI.MODE_TEXT[mode] }
     end
     ask = banner({ height = 32, labelY = -5, buttonY = 0, buttons = switch })
+    if ask.label.SetWordWrap then ask.label:SetWordWrap(false) end -- one line: never onto the notice under it
     for i, mode in ipairs(ns.Valuation.MODES) do
         W.Tip(ask.buttons[i], nil, function() return ns.SettingsUI.ProfessionTip(asked, mode) end)
     end
@@ -117,14 +118,26 @@ end
 --- bags right now. One at a time: the next is asked once this one is answered.
 function UI.AskProfession(result)
     if not ns.Features.On("askProfession") then return nil end
-    local keeps = {}
-    for _, item in ipairs(result and result.keep or {}) do
-        local by = item.result and item.result.neededBy
-        if by then keeps[by] = true end
+    local settings = result and result.settings or {}
+    -- Does this profession keep `item`: the one named on its row, or another that uses it too (linen: the
+    -- row says Tailoring, and First Aid keeps it as well; Codex review, 2026-12-24)?
+    local function keeps(p, item)
+        local r = item.result
+        if not r or not r.neededBy or r.ownSkill then return false end
+        if r.neededBy == p.name then return true end
+        for _, own in ipairs(settings.professions or {}) do
+            if type(own) == "table" and tonumber(own.skillLine) == p.key then
+                return ns.Valuation.NeededBy(item, { own }, settings.tiers, settings.priceOf) ~= nil
+            end
+        end
+        return false
     end
     for _, p in ipairs(ns.Config.ProfessionSwitches()) do
-        if not p.classSkill and not p.set and p.mode == "here" and p.rank and p.rank <= ns.SetupUI.LOW_SKILL
-            and keeps[p.name] then return p end
+        if not p.classSkill and not p.set and p.mode == "here" and p.rank and p.rank <= ns.SetupUI.LOW_SKILL then
+            for _, item in ipairs(result and result.keep or {}) do
+                if keeps(p, item) then return p end
+            end
+        end
     end
     return nil
 end
@@ -139,6 +152,13 @@ end
 function UI.AnswerProfession(mode)
     local p = asked
     if not p or ns.Mailer.Busy() then return false end
+    -- Only the question on screen is answered: a profession unlearned, or set elsewhere, since it was drawn
+    -- is asked no more (Codex review, 2026-12-24).
+    local now = UI.AskProfession(S.result)
+    if not now or now.key ~= p.key then
+        UI.Refresh()
+        return false
+    end
     if not ns.Config.SetProfessionMode(p.key, mode, "mailbox question") then return false end
     ns.Print(string.format("%s: %s on this character. Settings changes it.", p.name, ns.SettingsUI.MODE_TEXT[mode]))
     if ns.BankAlt then ns.BankAlt.Redraw() end
