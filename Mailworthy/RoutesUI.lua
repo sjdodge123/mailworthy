@@ -183,7 +183,7 @@ local function createBindingRows()
         row.scope = W.Button(frame, "", 150, function()
             if row.key and row.kind == "route" then
                 local moved, why = ns.Routes.ToggleScope(row.key)
-                if not moved and why then setHint("|cffff8040Not changed: " .. why .. ".|r") end
+                if moved then setHint("") elseif why then setHint("|cffff8040Not changed: " .. why .. ".|r") end
             end
             UI.Refresh()
         end, "MailworthyFriendsScope" .. i)
