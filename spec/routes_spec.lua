@@ -142,6 +142,68 @@ describe("bindings", function()
             assert.equal(engineerCapFree, capRoute)
         end)
 
+        -- operator, 2026-12-23, pick "Highest skill first": "Linen goes to the Tailoring 110 alt until it reaches
+        -- 115, then to the 34 alt. Finishes one crafter first." Between this account's own characters only.
+        it("your own alts with one profession: the highest skill that still needs it; friends and overlaps as before", function()
+            local linen = { itemID = 2589, classID = 7, subclassID = 5, quality = 1, count = 20, stacks = 1, vendor = 1 }
+            local D = ns.Valuation.DEFAULTS
+            local function r(name, skill, opts)
+                local route = { to = name, profession = 197, key = name, skill = skill, scope = "account", own = true }
+                for k, v in pairs(opts or {}) do route[k] = v end
+                return route
+            end
+            local friend = { own = false }
+            local function order(routes, item, tiers)
+                local names = {}
+                for i, x in ipairs(ns.Routes.Order(routes, item or linen, tiers)) do names[i] = x.to end
+                return table.concat(names, " ")
+            end
+            local function to(routes, item)
+                local v = ns.Routes.Divert(item or linen, { action = "mail" }, nil, D, routes)
+                return v and v.to
+            end
+            assert.equal("High", to({ r("Low", 34), r("High", 110) }))
+            assert.equal("High", to({ r("High", 110), r("Low", 34) }), "whatever the list's order")
+            assert.equal("Low", to({ r("Low", 34), r("High", 115) }), "done with linen at 115: the next one")
+            assert.is_nil(to({ r("Low", 120), r("High", 200) }), "both done with it: the normal rule")
+            assert.equal("Low", to({ r("New"), r("Low", 34) }), "an unknown skill last")
+            assert.equal("Mid", to({ r("Low", 34), r("High", 116), r("Mid", 90) }))
+            -- a friend between them: your own stand together at their lowest skill, so no order loops
+            for _, list in ipairs({ { 1, 2, 3 }, { 1, 3, 2 }, { 2, 1, 3 }, { 2, 3, 1 }, { 3, 1, 2 }, { 3, 2, 1 } }) do
+                local all, routes = { r("Low", 34), r("High", 110), r("Friend", 60, friend) }, {}
+                for i, n in ipairs(list) do routes[i] = all[n] end
+                assert.equal("High Low Friend", order(routes))
+            end
+            assert.equal("Friend High Low", order({ r("Low", 70), r("High", 110), r("Friend", 60, friend) }),
+                "the friend is lower than either: lowest skill first, as before")
+            assert.equal("Friend Other", order({ r("Other", 110, friend), r("Friend", 60, friend) }), "two friends: the lower")
+            -- another scope, another profession, a guild rule: nothing stands together
+            assert.equal("Here High", order({ r("High", 110), r("Here", 34, { scope = "character" }) }))
+            assert.equal("Low High", order({ r("High", 110, { scope = "guild" }), r("Low", 34, { scope = "guild" }) }))
+            local bar = { itemID = 2840, classID = 7, subclassID = 7, quality = 1, count = 20, stacks = 1, vendor = 1 }
+            assert.equal("Engineer Smith", order({ r("Smith", 150, { profession = 164 }), r("Engineer", 60, { profession = 202 }) }, bar),
+                "Blacksmithing and Engineering: lowest first, your own too")
+            -- a leather past its own recipes still goes to be converted, but first to who still levels on it
+            local leather = { itemID = 2318, classID = 7, subclassID = 6, quality = 1, count = 20, stacks = 1, vendor = 1 }
+            local done = ns.Tiers.Threshold(165, 2318)
+            local lw = { profession = 165 }
+            assert.equal("Low", to({ r("High", done + 50, lw), r("Low", 34, lw) }, leather))
+            assert.equal("High", to({ r("High", done + 50, lw) }, leather), "alone, it converts it")
+            assert.equal("High Low", order({ r("Low", 34), r("High", 200) }, linen, false), "tiers off: nobody is past anything")
+        end)
+
+        it("Active marks the bindings whose mail goes to one of this account's characters", function()
+            MailworthyDB.characters[ns.Characters.Key("Sadie Ember", "Classic Beta PvP", "Alliance")] = {
+                name = "Sadie Ember", realm = "Classic Beta PvP", faction = "Alliance",
+                professions = { { skillLine = 197, rank = 110 } } }
+            ns.Routes.Add("Sadie Ember", 197)
+            ns.Routes.Add("Ann Other", 197)
+            ns.Routes.Add(ns.PlayerName(), 165)
+            local own = {}
+            for _, x in ipairs(ns.Routes.Active()) do own[x.to] = x.own == true end
+            assert.same({ ["Sadie Ember"] = true, ["Ann Other"] = false, [ns.PlayerName()] = true }, own)
+        end)
+
         it("an Enchanting binding also takes green and blue weapons and armor to disenchant", function()
             local route = { to = BOB, profession = ENCHANTING }
             assert.is_true(ns.Routes.Matches(route, { classID = 4, subclassID = 2, quality = 2 }), "green armor")
