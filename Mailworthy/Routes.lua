@@ -543,9 +543,10 @@ function Routes.Order(list, item, tiers)
             past = tiers ~= false and profession ~= nil and ns.Tiers.Outgrown(profession, item.itemID, r.skill) }
         if r.own and profession and scope ~= GROUP.guild then
             local id = scope .. "|" .. profession
-            local g = groups[id] or { unit = i, place = math.huge }
+            local g = groups[id] or {}
             groups[id], row.group = g, g
-            g.place = math.min(g.place, skill)
+            -- where its first lowest-skilled member stands, so a tie with anyone else falls as it did before
+            if not g.place or skill < g.place then g.place, g.unit = skill, i end
         end
         rows[i] = row
     end
@@ -768,6 +769,7 @@ function Routes.Choices(item, verdict, price, settings, routes)
     end
     local unit = Routes.Units(item, price, settings)
     local list = Routes.Takers(item, verdict, price, unit, routes, false, nil, true, true)
+    table.sort(list, function(a, b) return tostring(a.key) < tostring(b.key) end) -- what Order leaves tied
     return Routes.Order(list, item, settings and settings.tiers)
 end
 

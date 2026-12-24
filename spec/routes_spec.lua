@@ -176,6 +176,9 @@ describe("bindings", function()
             end
             assert.equal("Friend High Low", order({ r("Low", 70), r("High", 110), r("Friend", 60, friend) }),
                 "the friend is lower than either: lowest skill first, as before")
+            -- a tie with the lowest of your own falls by the list, as before (Codex review)
+            assert.equal("Friend High Low", order({ r("High", 110), r("Friend", 34, friend), r("Low", 34) }))
+            assert.equal("High Low Friend", order({ r("Low", 34), r("Friend", 34, friend), r("High", 110) }))
             assert.equal("Friend Other", order({ r("Other", 110, friend), r("Friend", 60, friend) }), "two friends: the lower")
             -- another scope, another profession, a guild rule: nothing stands together
             assert.equal("Here High", order({ r("High", 110), r("Here", 34, { scope = "character" }) }))
@@ -1353,6 +1356,10 @@ describe("routing priority and row picks", function()
         assert.same({}, ns.Routes.Choices(scroll, { action = "mail", route = "noprice" }, { ah = nil }, D, { mage }),
             "a class binding still needs an auction price")
         assert.equal(1, #ns.Routes.Choices(scroll, { action = "mail", route = "ah" }, { ah = 100, age = 0 }, D, { mage }))
+        -- nothing between two bindings: by key, whatever the order they were made in (Codex review)
+        local zed, ann = { to = "Zed", profession = 164, key = "164|zed" }, { to = "Ann", profession = 164, key = "164|ann" }
+        list = ns.Routes.Choices(bar, own, { ah = 300, age = 0 }, D, { zed, ann })
+        assert.same({ "Ann", "Zed" }, { list[1].to, list[2].to })
     end)
 
     it("a pick cycles Me, then each choice, then back; Force sends past the cap", function()
