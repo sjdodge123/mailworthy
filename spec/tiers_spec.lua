@@ -71,7 +71,8 @@ describe("material tiers", function()
             assert.equal("your First Aid needs it", reason(4304, 7, 6), "Thick Leather: Leather Tourniquet")
             assert.equal("common item (no price data)", reason(2318, 7, 6), "Light Leather: not First Aid's")
             assert.equal("your First Aid needs it", reason(13464, 7, 9), "Golden Sansam: never outgrown")
-            -- Forever's poultices and Potent Anti-Venom (Game Data API check, 2026-11-06): kept for good.
+            -- Forever's poultices and Potent Anti-Venom: kept until their recipe is grey (2026-12-24; kept for
+            -- good before, their greys being unknown).
             assert.equal("your First Aid needs it", reason(255645, 15, 0), "Swollen Venom Sac: Potent Anti-Venom")
             assert.equal("your First Aid needs it", reason(1468, 7, 8), "Murloc Fin: Clever Poultice")
             assert.equal("your First Aid needs it", reason(7080, 7, 10), "Essence of Water: Powerful Poultice")
@@ -118,6 +119,24 @@ describe("material tiers", function()
             assert.equal("Cooking", needed(13755, 0, 5, 185, 300), "Raw Winter Squid: kept for good")
             assert.equal("Alchemy", needed(6358, 7, 8, 171, 300), "Oily Blackmouth: kept for good (operator)")
             assert.equal("Cooking", needed(3818, 7, 9, 185, 200), "Fadeleaf: Triage Tea to 235")
+        end)
+
+        it("the check of 2026-12-24 (client 1.60.1.71619, and zockify's tables): First Aid's reagents end, eight added", function()
+            local V = ns.Valuation
+            local function kept(id, profession, rank, classID, subclassID)
+                return V.NeededBy({ itemID = id, classID = classID or 7, subclassID = subclassID or 0 },
+                    { { skillLine = profession, rank = rank } }) ~= nil
+            end
+            for _, row in ipairs({
+                { FIRST_AID, 3174, 160 }, { FIRST_AID, 1468, 220 }, { FIRST_AID, 7070, 285 }, { FIRST_AID, 255645, 290 },
+                { 164, 7067, 295 }, { 164, 11184, 270 }, { 164, 11185, 295 }, { 164, 11188, 295 },
+                { TAILORING, 7072, 205 }, { TAILORING, 4589, 245 }, { TAILORING, 11040, 275 }, { 165, 15412, 295, 7, 6 },
+            }) do
+                assert.is_true(kept(row[2], row[1], row[3] - 1, row[4], row[5]), row[2] .. " kept to " .. row[3])
+                assert.is_false(kept(row[2], row[1], row[3], row[4], row[5]), row[2] .. " done at " .. row[3])
+            end
+            assert.is_true(kept(7080, FIRST_AID, 300), "Essence of Water: Powerful Poultice, grey at 355")
+            assert.is_true(kept(1288, FIRST_AID, 299, 15), "Large Venom Sac: Plague Doctor's Laboratory, 300")
         end)
 
         it("leather past its recipes: kept while converting pays, sold when selling pays", function()
