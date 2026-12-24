@@ -196,11 +196,12 @@ function Held.Sent(mail)
 end
 
 --- This character took an item out of a mail (LedgerHooks' confirmed take). `header`: { sender, returned,
---- system, subject, expires (minutes: when it leaves the mailbox) }, `item`: { itemID, count }. From a character
---- that stored it here: held from now on, up to what that one recorded; what it had released is held again (what
---- was released before is this character's own now). From the bank alt giving it back: it has arrived. This character's own mail coming back: what it
---- stored is no longer on its way, what it gave back is held again (Codex review, 2026-12-24). Returns how many
---- units are held from now on, or no longer on their way.
+--- system, subject, expires (minutes: when it leaves the mailbox) }, `item`: { itemID, count }. From a
+--- character that stored it here: held from now on, up to what that one recorded; what it had released is held
+--- again (what was released before is this character's own now). From the bank alt giving it back: it has
+--- arrived. This character's own mail coming back: what it stored is no longer on its way, what it gave back is
+--- held again (Codex review, 2026-12-24). Returns how many units are held from now on, or no longer on their
+--- way.
 function Held.Took(header, item)
     if type(header) ~= "table" or type(item) ~= "table" then return 0 end
     if header.system and not header.returned then return 0 end
