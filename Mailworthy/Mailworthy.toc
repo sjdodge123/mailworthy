@@ -54,6 +54,7 @@ Contributions.lua
 Returns.lua
 Held.lua
 Paybacks.lua
+Moves.lua
 Trip.lua
 Suggest.lua
 Widgets.lua
@@ -82,6 +83,9 @@ MailBindings.lua
 MailTotals.lua
 MailSend.lua
 MailTabs.lua
+BoardModel.lua
+Board.lua
+BoardCarry.lua
 BankAlt.lua
 Vendor.lua
 BankDock.lua

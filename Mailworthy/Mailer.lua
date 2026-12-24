@@ -107,7 +107,7 @@ function Mailer.Plan(items, bankAlt)
         local r = item.result or {}
         local key = r.to and (r.to .. "|" .. tostring(r.what)) or ""
         if not groups[key] then
-            groups[key] = { to = r.to or bankAlt, what = r.to and r.what or nil, items = {},
+            groups[key] = { to = r.to or bankAlt, what = r.to and r.what or nil, person = r.to ~= nil or nil, items = {},
                 returning = r.to ~= nil and r.route == "return" or nil,
                 payback = r.to ~= nil and r.route == "payback" or nil } -- Paybacks.lua: valued by its materials
             if key == "" then table.insert(order, 1, key) else order[#order + 1] = key end
@@ -120,7 +120,8 @@ function Mailer.Plan(items, bankAlt)
         for _, item in ipairs(group.items) do
             for _, s in ipairs(item.slots) do
                 if not currentMail or #currentMail.stacks >= Mailer.PER_MAIL then
-                    currentMail = { to = group.to, what = group.what, returning = group.returning, payback = group.payback,
+                    currentMail = { to = group.to, what = group.what, person = group.person,
+                        returning = group.returning, payback = group.payback,
                         stacks = {} }
                     mails[#mails + 1] = currentMail
                 end
@@ -145,8 +146,10 @@ function Mailer.Blocker(bankAlt, mails)
     local me = tostring(ns.PlayerName()):lower()
     local anyToAlt = not mails or #mails == 0
     for _, mail in ipairs(mails or {}) do
-        if not mail.what then anyToAlt = true end
-        if mail.what and mail.to and tostring(mail.to):lower() == me then
+        -- `person`: a player the plan names; a one-time send (Moves.lua) has no binding, so no `what`.
+        local person = mail.what or mail.person
+        if not person then anyToAlt = true end
+        if person and mail.to and tostring(mail.to):lower() == me then
             return "a binding points at this character: remove it"
         end
     end

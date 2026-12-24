@@ -270,7 +270,7 @@ function BankAlt.OtherLine(item, noBankAlt)
     if r.action == "mail" then
         if r.to then
             return "Mail", string.format("Goes to %s at the mailbox: %s.", tostring(r.to),
-                r.what and (tostring(r.what) .. " binding") or "a binding")
+                r.once and "you moved it there, this visit" or r.what and (tostring(r.what) .. " binding") or "a binding")
         end
         if noBankAlt then
             return "Keep", string.format("Stays in your bags: %s (%s).", type(noBankAlt) == "string" and noBankAlt
@@ -382,7 +382,7 @@ local function tagText(verdict, item, settings)
             tostring(r.to), tostring(r.reason))
     elseif verdict == "friend" then
         return string.format("Goes to %s at the mailbox: %s.", tostring(r.to),
-            r.what and (tostring(r.what) .. " binding") or "a binding")
+            r.once and "you moved it there, this visit" or r.what and (tostring(r.what) .. " binding") or "a binding")
     elseif verdict == "return" and r.route == "payback" then
         -- A payback (Paybacks.lua) shares the R tag: it is something this character made, not something
         -- they mailed, and Return to sender needn't be on.

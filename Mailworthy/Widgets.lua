@@ -795,6 +795,8 @@ end
 
 --- Does this window fold (it has the button: not the pin warning, not with /mw feature windowFold off)?
 function Widgets.CanFold(f) return folds[f] ~= nil end
+--- A window's fold button, or nil.
+function Widgets.FoldButton(f) return folds[f] and folds[f].button or nil end
 
 --- Is this window folded right now (its bar stands in its place)?
 function Widgets.Folded(f)

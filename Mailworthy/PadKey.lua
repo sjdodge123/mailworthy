@@ -8,7 +8,7 @@
 -- (FrameControlsManager:GetActiveFrame(), InputUtil.IsGamepadUIEnabled()):
 --
 --   mail    mail window focused, Mailworthy window closed:  Triangle opens it
---   window  mail window focused, Mailworthy window open:    Triangle closes,
+--   window  mail window focused, Mailworthy window open:    Triangle closes (on the Leather board: to Send, and back),
 --           D-pad moves Mailworthy's highlight (Nav), Cross presses, Circle closes, Square
 --           moves the highlighted row's pick on (switch padPick), R3 folds the window the
 --           highlight is in (Widgets.FoldTop; switch padFold)
@@ -201,11 +201,15 @@ function PadKey.Create()
     -- The watcher stops ticking while the interface is hidden (Alt+Z, a cinematic hides UIParent),
     -- so it can no longer see focus go: let go now, or Cross (jump) and the D-pad stay ours.
     watcher:SetScript("OnHide", function() clear("interface hidden") end)
-    padButton("MailworthyPadTriangle", function() ns.MailButton.Activate("Triangle") end)
+    -- Triangle opens and closes the Mailworthy window; on the Leather board it goes to Send and back (Circle closes).
+    padButton("MailworthyPadTriangle", function()
+        if not ns.Board.PadTriangle() then ns.MailButton.Activate("Triangle") end
+    end)
     padButton("MailworthyPadCross", function() ns.Nav.Press() end)
     -- Square on a highlighted mailbox row: its pick moves on (Me / Friend / Guild; UX review U4).
     padButton("MailworthyPadSquare", function() ns.MailWindow.PadPick() end)
     padButton("MailworthyPadCircle", function()
+        if ns.Board.PadCircle() then return end -- an item in hand on the Leather board: it stays where it was
         local closed = ns.Nav.CloseTop()
         ns.Log.Add("pad", "Circle closed %s", closed and tostring(closed:GetName()) or "nothing")
         -- Back in the window below (the Mailworthy window under the settings): on the button

@@ -335,6 +335,19 @@ function S.FillBanners(result, ctx, shown)
     S.FillSuggestions(result, ctx, shown)
 end
 
+--- What waits in the list, one text each, for the Leather board to say (Board.lua): the question about a
+--- profession first, what an answer or a press here changes; `shown` as S.FillBanners left it.
+function S.Notices(shown)
+    local texts = {}
+    for _, b in ipairs({ shown.ask and ask or false, shown.setup and setup or false, shown.held and held or false,
+        shown.stale and stale or false, shown.owed and owed or false }) do
+        if b then texts[#texts + 1] = b.label:GetText() end
+    end
+    if shown.suggest then texts[#texts + 1] = "A binding is suggested." end
+    if shown.ideas then texts[#texts + 1] = "Something you make would pay back what you owe." end
+    return texts
+end
+
 --- Place the notices that show from `y` down (UI.Layout); returns the y under them.
 function S.LayoutBanners(y, n)
     if n.setup then y = placeBanner(setup, y) end

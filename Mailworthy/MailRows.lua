@@ -390,6 +390,7 @@ end
 --- on, as a click on the row's pick button does, and the highlight follows the item to its row.
 --- Nothing on a row without a pick, nor while a send runs. Returns true when it picked.
 function UI.PadPick()
+    if ns.Board.Showing() then return ns.Board.PadSquare() end -- the Leather board: Square moves the item
     local row = S.rowOf[ns.Nav.Current()]
     if not (row and row.item and S.frame and S.frame:IsVisible()) then return false end
     local link = row.item.link

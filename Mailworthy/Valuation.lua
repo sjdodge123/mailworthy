@@ -865,6 +865,7 @@ Valuation.KINDS = {
     notWorth = { text = "not worth it" },
     heldFor = { text = "held for %s" }, -- stored here by another character of the account (Held.Keep)
     forMe = { text = "%s are for this character" }, -- a binding naming this character (Routes.Force)
+    moved = { text = "you moved it to your bags" }, -- this visit, on the Leather board (Moves.lua)
 }
 
 --- Kind ids for code: `K.locked` is "locked"; a misspelt `K.lokced` errors at once instead of never matching.

@@ -50,12 +50,15 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
     local r = item.result or {}
     local verb = pad and "Press" or "Click"
     local pick = pad and not busy and UI.HasPick(item) and ns.Features.On("padPick") and squareLine(item) or nil
+    if ns.Board.Showing() then -- on the Leather board every item moves, and Square moves it
+        pick = not busy and (not pad or ns.Features.On("padPick")) and ns.Board.MoveLine(pad) or nil
+    end
     if staying then
         if ns.Valuation.Is(r, ns.Valuation.K.locked) then
             return "Locked in Mailworthy: it stays in your bags and is never mailed.",
                 busy and UI.BUSY_LINE or (verb .. " to unlock."), pick
         end
-        local where = (UI.PinnedHere(r) and "BH: it stays, to bank here: you pinned it, and "
+        local where = (not r.moved and UI.PinnedHere(r) and "BH: it stays, to bank here: you pinned it, and "
                 .. tostring(ns.Pins.ModeText()) .. ".")
             or (r.heldFor and ("BH: held for " .. ns.Util.ListText(r.heldFor, "nobody") .. ": Send back mails it to them."))
             or (ns.Valuation.BankForCraft(r) and ("BH: bank it here: " .. UI.WhyKept(r) .. "."))
@@ -63,8 +66,11 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
         return where, busy and UI.BUSY_LINE or (verb .. " to lock it, so it always stays."), pick
     end
     local to = r.to or bankAlt
-    local where = to and ((r.route == "return" and "Going back to " or "Mailing to ") .. S.firstName(to)
-        .. (r.pinned and ": you pinned it for your bank alt (BA)." or ".")) or "Mailing."
+    -- On the board, their whole name: its heading is cut where the screen has no room for a long one.
+    local name = to and (ns.Board.Showing() and tostring(to) or S.firstName(to))
+    local where = to and ((r.route == "return" and "Going back to " or "Mailing to ") .. name
+        .. (r.pinned and not r.moved and ": you pinned it for your bank alt (BA)." or ".")) or "Mailing."
+    if r.moved then where = where .. " You moved it here, for this visit." end
     -- The pin beats this character's own profession (operator, 2026-11-13): said on the row too.
     if r.pinConflict then
         where = where .. string.format(" Your %s uses it, but the pin wins (Settings > Pinned items: Bank here keeps it).",

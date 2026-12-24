@@ -147,7 +147,7 @@ function S.CreateButtons()
     S.sendButton = W.Button(frame, "Send", 236, function()
         if ns.Mailer.Busy() then UI.Stop() else UI.Send() end
     end, "MailworthyMailSend")
-    S.settingsButton = W.Button(frame, "Settings...", 110, function() ns.SettingsUI.Show(frame) end,
+    S.settingsButton = W.Button(frame, "Settings...", 110, function() ns.SettingsUI.Show(S.frame) end,
         "MailworthyMailSettings")
     S.returnButton = W.Button(frame, "Return to sender", 160, function() UI.ToggleReturns() end, "MailworthyMailReturn")
     S.bagsButton = W.Button(frame, "Bags", 66, function() UI.ToggleBags() end, "MailworthyMailBags")

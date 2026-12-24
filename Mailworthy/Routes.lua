@@ -933,6 +933,7 @@ end
 --- nil for a visit's pick or when nothing was saved (a send is running).
 function Routes.Choose(item, state, how)
     if type(item) ~= "table" or not item.link then return nil end
+    ns.Moves.Drop(Routes.PickKey(item)) -- moved on the Leather board before: the switch is the later word
     -- Held for another character (Held.lua): Me releases it to its own rule, Held holds it again; saved.
     if state == ns.Held.KEY or item.pickState == ns.Held.KEY then
         ns.Held.Release(item.itemID, state ~= ns.Held.KEY)

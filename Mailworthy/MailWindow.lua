@@ -36,6 +36,8 @@
 --   MailTotals.lua      the total box: gain, fees, postage, the last run's receipt
 --   MailSend.lua        Send / Stop and "what was previewed is what is sent" (UI.Changed); the Bags button
 --   MailTabs.lua        the tab watcher: Inbox or Send Mail, opening by itself, re-reading
+--   Board.lua           the Leather board (a beta, switch leatherBoard): this window's other face, one board for
+--                       each place mail goes (BoardModel.lua lays it out, BoardCarry.lua moves items)
 --
 -- Created at login (never while a gamepad panel is open), parented to the
 -- showing mail tab; nothing is written into Blizzard's frames or tables.
@@ -107,6 +109,14 @@ function UI.Create()
     -- Settings > Bags and more > Quick setup..., or the first-time notice.
     ns.Nav.Skip(S.setupButton)
     W.Tip(S.setupButton, "Quick setup", function() return ns.SetupUI.TIP end)
+    -- With the Leather board (Board.lua) the lists are one face of this window: their widgets go in a frame of
+    -- their own that the board hides. Without it they are the window's, as they were.
+    if ns.Features.On("leatherBoard") then
+        S.body = CreateFrame("Frame", "MailworthyMailLists", frame)
+        S.body:SetAllPoints(frame)
+        S.body:Show()
+        S.frame = S.body
+    end
     S.CreateTo()
     S.CreateBanners()
     S.CreateBindingsHead()
@@ -116,8 +126,9 @@ function UI.Create()
     S.CreateFlip()
     S.CreateTotals()
     S.CreateButtons()
-    S.legend = W.Label(frame, "GameFontHighlightSmall")
+    S.legend = W.Label(S.frame, "GameFontHighlightSmall")
     S.legend:SetJustifyH("RIGHT")
+    S.frame = frame
 
     frame:SetScript("OnHide", function(self)
         if type(send) == "table" and self:GetParent() ~= send then self:SetParent(send) end
@@ -149,10 +160,16 @@ function UI.Create()
     -- nothing straight above it stays where it is, so a stray Up never lands on Send or Stop.
     ns.Nav.SetWrap(frame, function(dir)
         if not ns.Nav.AtEdge(dir) then return nil end
-        if dir == "up" and S.sendButton:IsShown() and S.sendButton:IsEnabled() then return S.sendButton end
+        local button = ns.Board.Showing() and ns.Board.SendButton() or S.sendButton
+        if dir == "up" and button:IsShown() and button:IsEnabled() then return button end
         if dir == "down" then return true end
         return nil
     end)
+    if S.body then
+        -- The lists are hidden with their own frame too, so what a closed window clears is asked of the window.
+        frame:HookScript("OnHide", function() if not W.Folded(frame) then S.FlipClosed() end end)
+        ns.Board.Create(frame)
+    end
     ns.Log.Add("ui", "mail window created%s", type(send) == "table" and " under SendMailFrame" or "")
     return frame
 end
@@ -228,6 +245,7 @@ function UI.Layout(n)
     at(S.sendButton, 24, y) -- from 24 to 616: the margins the rest of the window keeps
     at(S.settingsButton, 268, y)
     at(S.returnButton, 386, y)
+    ns.Board.PlaceSwitch(y, n.pad)
     at(S.bagsButton, 550, y) -- last on the row: hidden (the controller UI, its switch off), it leaves no gap
     if (n.legend or 0) > 0 then -- the footer under the buttons (Return to sender sits where it was)
         at(S.legend, -24, y - 28, "TOPRIGHT")
@@ -253,7 +271,7 @@ end
 function UI.Refresh(keepScan)
     if not S.frame then return end
     if not keepScan or not S.result then
-        if not ns.Mailer.Busy() then S.result = ns.Bags.Evaluate() end
+        if not ns.Mailer.Busy() then S.result = ns.Board.Timed(ns.Bags.Evaluate) end
     end
     local result = S.result
     if not result then return end
@@ -276,8 +294,16 @@ function UI.Refresh(keepScan)
     S.FillSend(result, ctx, need)
     S.FillReturn(result, ctx)
     S.FillBags(ctx)
-    shown.legend = fillFooter(ctx)
-    S.frame:SetHeight(UI.Layout(shown))
+    local board = ns.Board.Wanted()
+    ns.Board.View(board)
+    if board then
+        ns.Board.Fill(result, ctx, shown) -- the same scan, total and Send as boards (Board.lua)
+    else
+        shown.legend = fillFooter(ctx)
+        shown.pad = ctx.pad
+        S.frame:SetWidth(S.WIDTH)
+        S.frame:SetHeight(UI.Layout(shown))
+    end
     W.FoldSync(S.frame)
     ns.Nav.Revalidate()
     S.refreshTooltip()

@@ -140,6 +140,19 @@ function Bags.Fingerprint()
     return Bags.FingerprintOf(slots, classOf)
 end
 
+--- How many slots each item in the bags fills right now, by link (Moves: has it left the bags?).
+function Bags.Links()
+    local links = {}
+    local container = C_Container or {}
+    for bag = 0, Bags.LastBag() do
+        for slot = 1, tonumber((call(container.GetContainerNumSlots, bag))) or 0 do
+            local info = call(container.GetContainerItemInfo, bag, slot)
+            if type(info) == "table" and info.hyperlink then links[info.hyperlink] = (links[info.hyperlink] or 0) + 1 end
+        end
+    end
+    return links
+end
+
 --- Stacks of the same link (and same bound / in-use state) become one item.
 function Bags.Group(slots)
     local items, byKey = {}, {}
@@ -539,6 +552,14 @@ local function decide(item, ctx)
     if pick == nil and sell and sell.spike and item.where == nil and not ctx.tagHold then
         pick, spiked = ns.Routes.AH, true
     end
+    -- A choice's verdict: how the player it names (or the auction house) gets the item.
+    local function resultOf(r)
+        if r.payback then return ns.Paybacks.Result(item, r, settings) end
+        if r.handDown then return ns.HandDown.Result(item, r, settings) end
+        if r.foodTo then return ns.Food.Result(item, r, settings) end
+        if r.ah then return ns.Routes.ToAuction(item, settings, price, r.spike) end
+        return ns.Routes.Force(item, r, (ns.Routes.Units(item, price, settings)), settings)
+    end
     if pick == ns.Routes.MINE and moved then
         result, pickState = copy(own), pick
         result.picked = true
@@ -551,18 +572,8 @@ local function decide(item, ctx)
     elseif pick and pick ~= ns.Routes.MINE and pick ~= result.key then
         for _, r in ipairs(choices) do
             if r.key == pick then
-                if r.payback then
-                    result = ns.Paybacks.Result(item, r, settings)
-                elseif r.handDown then
-                    result = ns.HandDown.Result(item, r, settings)
-                elseif r.foodTo then
-                    result = ns.Food.Result(item, r, settings)
-                elseif r.ah then
-                    result = ns.Routes.ToAuction(item, settings, price, r.spike)
-                    if spiked then result.reason = "auction house: a price spike" end
-                else
-                    result = ns.Routes.Force(item, r, (ns.Routes.Units(item, price, settings)), settings)
-                end
+                result = resultOf(r)
+                if spiked then result.reason = "auction house: a price spike" end
                 -- (a spike's own move is no press: the send switches still hold it, Bags.ApplySendSwitches)
                 result.picked, pickState = not spiked or nil, pick
             end
@@ -577,7 +588,17 @@ local function decide(item, ctx)
     local spike = sell and sell.spike or nil
     if spike and ctx.tagHold then spike = nil end
     if spike and not result.spike then result.spikeHeld = spike end
-    return { own = own, result = result, choices = choices, pickState = pickState, bankHere = bankHere, alt = alt,
+    -- Moved on the Leather board (Moves.lua; operator, 2026-12-24: one time, to anyone who has a board): the
+    -- player's last word for this visit, after a row's pick, under the limits of one. Not allowed, or not any
+    -- more (its player has no board now): the item stays on the rule above.
+    local move, ruled = ns.Moves.Any() and ns.Moves.For(item) or nil, nil
+    if move then
+        ctx.people = ctx.people or ns.Moves.People(routes)
+        local r = ns.Moves.Apply(item, move, { own = own, price = price, settings = settings, routes = routes,
+            people = ctx.people, choices = choices, resultOf = resultOf, hold = settings.hold or ctx.tagHold })
+        if r then ruled, result = result, r end -- `ruled`: where its rule has it, for a move back there
+    end
+    return { own = own, result = result, ruled = ruled, choices = choices, pickState = pickState, bankHere = bankHere, alt = alt,
         bankRow = base, bankFor = base and own.neededID and { id = own.neededID, name = own.neededBy } or nil,
         spike = spike }
 end
@@ -596,6 +617,7 @@ local function value(item, ctx)
     item.bankHere, item.alt = d.bankHere or nil, d.alt or nil
     item.bankRow, item.bankFor = d.bankRow, d.bankFor
     item.spike = d.spike -- Routes.Choose: while it is on, Here and Alt are both saved sides
+    if ns.Moves.On() then item.own, item.ruled = d.own, d.ruled end -- what a move of it is checked against (Board)
     holdShare(item, ctx.settings)
     Bags.ApplySendSwitches(item, ctx.settings, ctx.priced)
     -- Held for another character and released (Held.lua): on its own rule, with Held on its switch to undo it.
@@ -732,6 +754,7 @@ local function tally(result, item, stacksTo)
         stacksTo[to][group] = (stacksTo[to][group] or 0) + item.stacks
         local each = t.byRecipient[to]
         each.items, each.stacks = each.items + item.count, each.stacks + item.stacks
+        each.once = each.once or item.result.once -- something the player moved to them (Moves.lua)
         if item.result.what and not each.what[item.result.what] then
             each.what[item.result.what] = true
             each.what[#each.what + 1] = item.result.what
@@ -899,6 +922,13 @@ function Bags.Evaluate(settings)
     end
     countMails(result, stacksTo)
     sortLists(result)
+    if ns.Moves.Any() then -- a vendor or bank move whose item has left the bags is over (Moves.Prune)
+        local there = {}
+        for _, list in ipairs({ result.mail, result.keep, result.unmailable }) do
+            for _, item in ipairs(list) do there[ns.Routes.PickKey(item) or false] = true end
+        end
+        ns.Moves.Prune(there)
+    end
     return result
 end
 
