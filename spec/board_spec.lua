@@ -107,6 +107,59 @@ describe("Leather board window", function()
         assert.equal(BANK_ALT, placeOf(2770))
     end)
 
+    it("a board that goes away leaves no gap: the others take its room, in the same window", function()
+        ns.Routes.Add(BOB, ALCHEMY)
+        open()
+        local width, before = ns.MailWindow.shared.frame:GetWidth(), B.boards[1]:GetWidth()
+        assert.is_true(B.boards[2]:IsShown())
+        rowOf(2452).button:Click() -- the only thing for Bob: locked
+        assert.is_false(B.boards[2]:IsShown())
+        assert.equal(width, ns.MailWindow.shared.frame:GetWidth())
+        assert.is_true(B.boards[1]:GetWidth() > 1.9 * before)
+        local _, _, right = WowStub.rect(B.boards[1])
+        local left = WowStub.rect(B.shelves.vendor)
+        assert.is_true(left - right <= ns.BoardModel.SHELF_SPACE + 2, "it ends where the shelves begin")
+    end)
+
+    it("the arrows are on one item at a time: under the mouse, or the controller's highlight", function()
+        local function marked()
+            local list = {}
+            for _, rows in ipairs({ B.cards, B.rows }) do
+                for _, row in ipairs(rows) do
+                    if row.mark:IsVisible() then list[#list + 1] = row.item.itemID end
+                end
+            end
+            return list
+        end
+        local function mouse(row, script) row.button.scripts[script](row.button) end
+        open()
+        assert.same({}, marked())
+        mouse(rowOf(2770), "OnEnter")
+        assert.same({ 2770 }, marked())
+        mouse(rowOf(4865), "OnEnter")
+        assert.same({ 4865 }, marked(), "a shelf's items have them too, and only one shows")
+        mouse(rowOf(4865), "OnLeave")
+        assert.same({}, marked())
+        setup()
+        open(true)
+        assert.is_true(ns.Nav.Select(rowOf(2770).button) ~= false)
+        assert.same({ 2770 }, marked())
+        ns.Nav.Select(rowOf(4865).button)
+        assert.same({ 4865 }, marked())
+        ns.Nav.Select(B.send)
+        assert.same({}, marked())
+        ns.Nav.Select(rowOf(4865).button)
+        press("Square")
+        assert.same({}, marked(), "not with an item in hand")
+    end)
+
+    it("Send tells two players with one first name apart", function()
+        local text = ns.MailWindow.SendText
+        assert.equal("Send to Roknua, Bob", text({ "", BOB }, BANK_ALT, false))
+        assert.equal("Send to Rok Nstone, Rok Androot", text({ "", "Rok Androot" }, "Rok Nstone", false))
+        assert.equal("Send to Rok Nstoneandlonger +1", text({ "", "Rok Androotwithmore" }, "Rok Nstoneandlonger", false))
+    end)
+
     describe("moving with the mouse", function()
         it("the arrows, then a player's button: this visit only, with Undo and Always", function()
             ns.Routes.Add(BOB, ENCHANTING)
@@ -370,9 +423,16 @@ describe("Leather board window", function()
                 ns.MailWindow.Refresh()
                 local what = players .. " players" .. (pad and ", controller" or "")
                 assertNoButtonsOverlap(what)
-                ns.MailWindow.shared.Notices = function() return { "Prices are old.", "And more." } end
+                local function none() end
+                ns.MailWindow.shared.Notices = function()
+                    return { { key = "a", text = "Dana (party, leatherworker, skill 130): send Light Leather x40 and 2 more?",
+                        buttons = { { text = "While grouped", press = none }, { text = "Bind", press = none },
+                            { text = "Not for Bartholomeus", press = none }, { text = "Not now", press = none } } },
+                        { key = "b", text = "Prices are old.", buttons = {} }, { key = "c", text = "And more.", buttons = {} } }
+                end
                 ns.MailWindow.Refresh()
-                assert.is_true(B.answer:IsVisible())
+                assert.is_true(_G.MailworthyBoardNote4:IsVisible())
+                assert.is_true(_G.MailworthyBoardNoteBack:IsVisible())
                 assertNoButtonsOverlap(what .. ", a notice")
                 if B.more:IsVisible() then
                     B.more:Click()
@@ -576,24 +636,131 @@ describe("Leather board window", function()
         assert.is_nil(texts.Bob)
     end)
 
-    it("what waits in the list is said on the board, and its button goes there", function()
-        local S = ns.MailWindow.shared
-        local real = S.Notices
-        S.Notices = function() return { "First Aid is at 5. Leveling it here?", "Prices are old." } end
-        open()
-        assert.is_true(B.answer:IsVisible())
-        assert.truthy(B.notice:GetText():find("First Aid is at 5", 1, true))
-        assert.truthy(B.notice:GetText():find("+1 more", 1, true))
-        B.answer:Click()
-        assert.is_false(ns.Board.Showing())
-        S.Notices = real
+    describe("what waits for an answer is answered on the board", function()
+        local function firstAid()
+            WowStub.state.professions = { { index = 1, name = "First Aid", rank = 5, maxRank = 75, skillLine = 129 } }
+            WowStub.setBag(0, 4, WowStub.item(2589, "Linen Cloth", { count = 10, sell = 5, class = 7, subclass = 5 }))
+        end
+        local function later() WowStub.state.now = WowStub.state.now + 1 end
+        local function note() return B.notice:GetText() end
+
+        it("the First Aid question by mouse: Here, Alt and Off on its line, and Undo", function()
+            firstAid()
+            open()
+            assert.truthy(note():find("First Aid is at 5. Leveling it here?", 1, true))
+            assert.equal("bank", placeOf(2589))
+            assert.same({ "Here", "Alt", "Off" }, { _G.MailworthyBoardNote1:GetText(), _G.MailworthyBoardNote2:GetText(),
+                _G.MailworthyBoardNote3:GetText() })
+            assert.is_true(ns.Widgets.IsToggled(_G.MailworthyBoardNote1), "how it is now")
+            assert.is_false(_G.MailworthyBoardNote4:IsVisible())
+            later()
+            _G.MailworthyBoardNote3:Click()
+            assert.equal("off", ns.Config.Values().professionModes and ns.Config.Values().professionModes[129]
+                or MailworthyCharDB.professionModes[129])
+            assert.equal(BANK_ALT, placeOf(2589), "it follows the normal rule now")
+            assert.is_nil(note():find("First Aid", 1, true))
+            assert.truthy(B.message:GetText():find("First Aid: Off on this character", 1, true))
+            B.undo:Click()
+            assert.truthy(note():find("First Aid is at 5", 1, true), "asked again")
+            assert.equal("bank", placeOf(2589))
+        end)
+
+        it("and by controller; the highlight doesn't land on the next question's button", function()
+            firstAid()
+            open(true)
+            later()
+            ns.Nav.Select(_G.MailworthyBoardNote2)
+            press("Cross")
+            assert.equal(BANK_ALT, placeOf(2589), "Alt: mailed to the bank alt to hold")
+            assert.are_not.equal(_G.MailworthyBoardNote2, ns.Nav.Current())
+            assert.is_true(ns.Nav.Current():IsVisible())
+        end)
+
+        it("one at a time, with a way through them; a double-click never answers the next one", function()
+            local pressed = {}
+            local function entry(key) return { key = key, text = key, buttons = { { text = "Do", press = function()
+                pressed[#pressed + 1] = key end } } } end
+            local list = { entry("one"), entry("two"), entry("three") }
+            ns.MailWindow.shared.Notices = function() return list end
+            open()
+            assert.truthy(note():find("one", 1, true))
+            assert.equal("1/3  >", _G.MailworthyBoardNoteNext:GetText())
+            _G.MailworthyBoardNoteNext:Click()
+            assert.truthy(note():find("two", 1, true))
+            _G.MailworthyBoardNote1:Click()
+            assert.same({}, pressed, "too soon after it came up")
+            later()
+            _G.MailworthyBoardNote1:Click()
+            assert.same({ "two" }, pressed)
+            _G.MailworthyBoardNoteBack:Click()
+            _G.MailworthyBoardNoteBack:Click()
+            assert.truthy(note():find("three", 1, true), "round to the last")
+            ns.MailWindow.shared.Notices = function() return {} end
+            local height = ns.MailWindow.Frame():GetHeight()
+            ns.MailWindow.Refresh()
+            assert.truthy(note():find("Press an item to lock it", 1, true))
+            assert.equal(height, ns.MailWindow.Frame():GetHeight(), "the boards don't move when the last one is answered")
+        end)
+    end)
+
+    describe("the cog on a player's board", function()
+        local function pop() return _G.MailworthyBoardPop end
+        local function rowText(i)
+            for _, b in ipairs({ _G["MailworthyBoardPopRemove" .. i] }) do return b:IsVisible() end
+        end
+        it("says what they get, each binding with Skip and Remove, and Skip all once", function()
+            ns.Routes.Add(BOB, ALCHEMY)
+            ns.Routes.Add(BOB, TAILORING)
+            open()
+            _G.MailworthyBoard2Options:Click()
+            assert.is_true(pop():IsVisible())
+            assert.equal("What " .. BOB .. " gets", pop().title:GetText())
+            assert.is_true(rowText(1))
+            assert.is_true(rowText(2))
+            assert.equal("Skip all once", _G.MailworthyBoardPopFoot1:GetText())
+            _G.MailworthyBoardPopAct1:Click() -- one binding skipped, the other still in force
+            assert.is_true(ns.Routes.Skipped(ns.Routes.Key(ALCHEMY, BOB)) or ns.Routes.Skipped(ns.Routes.Key(TAILORING, BOB)))
+            assert.is_true(pop():IsVisible(), "it stays open")
+            _G.MailworthyBoardPopRemove1:Click()
+            assert.equal(2, #ns.Routes.Personal(), "the first press asks")
+            _G.MailworthyBoardPopRemove1:Click()
+            assert.equal(1, #ns.Routes.Personal())
+            _G.MailworthyBoardPopShade:Click()
+            assert.is_false(pop():IsVisible())
+        end)
+        it("by controller: Cross opens it, the D-pad stays in it, Circle closes it and the window stays", function()
+            ns.Routes.Add(BOB, ALCHEMY)
+            open(true)
+            ns.Nav.Select(_G.MailworthyBoard2Options)
+            press("Cross")
+            assert.is_true(pop():IsVisible())
+            assert.equal(_G.MailworthyBoardPopFoot1, ns.Nav.Current())
+            for _, c in ipairs(ns.Nav.Candidates()) do assert.equal(pop(), c.button:GetParent()) end
+            press("Circle")
+            assert.is_false(pop():IsVisible())
+            assert.is_true(ns.Board.Showing())
+            assert.equal(_G.MailworthyBoard2Options, ns.Nav.Current())
+            press("Square") -- on the cog: Skip once
+            assert.equal(BANK_ALT, placeOf(2452))
+            press("Square")
+            assert.equal(BOB, placeOf(2452))
+        end)
+        it("goes away with its board", function()
+            ns.Routes.Add(BOB, ALCHEMY)
+            open()
+            _G.MailworthyBoard2Options:Click()
+            _G.MailworthyBoardPopRemove1:Click()
+            _G.MailworthyBoardPopRemove1:Click()
+            assert.is_false(pop():IsVisible())
+            assert.is_false(_G.MailworthyBoardPopShade:IsVisible())
+        end)
     end)
 
     it("a page turn, picking up and the highlight never read the bags", function()
-        for i = 1, 12 do
+        for i = 1, 24 do
             WowStub.setBag(1, i, WowStub.item(3000 + i, "Ore " .. i, { count = 5, sell = 5, class = 7, subclass = 7 }))
         end
-        WowStub.state.numSlots[1] = 14
+        WowStub.state.numSlots[1] = 24
         open()
         local reads, real = 0, ns.Bags.Evaluate
         ns.Bags.Evaluate = function(...) reads = reads + 1 return real(...) end

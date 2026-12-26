@@ -9,22 +9,29 @@ local UI = ns.MailWindow
 local S = UI.shared
 local W = ns.Widgets
 
---- Pure: the Send button's text: "Send to Roknua", "Send to Roknua, Bob", "Send to Roknua +2".
+UI.SEND_CHARS = 34 -- the most of two names the button says ("Send to Rok Nstone, Rok Androot")
+
+--- Pure: the Send button's text: "Send to Roknua", "Send to Roknua, Bob", "Send to Roknua +2". Recipients who share
+--- a first name are told apart by their whole ones ("Send to Rok, Rok", seen in game 2026-12-26, said nothing).
 --- `recipients` lists the scan's recipients ("" = the bank alt); `skipped`: the bank alt is skipped.
 function UI.SendText(recipients, bankAlt, isBankAlt, skipped)
     if skipped then bankAlt = nil end
     local firstName = S.firstName
-    local names = {}
+    local names, share = {}, {}
     for _, to in ipairs(recipients or {}) do
-        if to == "" then
-            if bankAlt and not isBankAlt then names[#names + 1] = firstName(bankAlt) end
-        else
-            names[#names + 1] = firstName(to)
+        if to == "" then to = not isBankAlt and bankAlt or nil end
+        if to then
+            names[#names + 1] = to
+            share[firstName(to)] = (share[firstName(to)] or 0) + 1
         end
+    end
+    for i, name in ipairs(names) do
+        if share[firstName(name)] == 1 then names[i] = firstName(name) end
     end
     if #names == 0 then return (bankAlt and not isBankAlt) and ("Send to " .. firstName(bankAlt)) or "Send" end
     if #names > 2 then return string.format("Send to %s +%d", names[1], #names - 1) end
-    return "Send to " .. table.concat(names, ", ")
+    local text = "Send to " .. table.concat(names, ", ")
+    return #text > UI.SEND_CHARS and #names > 1 and string.format("Send to %s +1", names[1]) or text
 end
 
 --- The greyed-out Send button's text on the Inbox (the controller reaches Send Mail with its

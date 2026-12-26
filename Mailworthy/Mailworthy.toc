@@ -86,6 +86,8 @@ MailTabs.lua
 BoardModel.lua
 Board.lua
 BoardCarry.lua
+BoardNotes.lua
+BoardPop.lua
 BankAlt.lua
 Vendor.lua
 BankDock.lua

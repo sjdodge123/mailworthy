@@ -155,7 +155,8 @@ function UI.AskText(p)
     return string.format("%s is at %d. Leveling it here?", tostring(p.name), p.rank)
 end
 
---- Here, Alt or Off pressed on the question: that profession's switch, saved as Settings saves it.
+--- Here, Alt or Off pressed on the question: that profession's switch, saved as Settings saves it. Returns true,
+--- and what takes it back (Config.RestoreProfessionMode).
 function UI.AnswerProfession(mode)
     local p = asked
     if not p or ns.Mailer.Busy() then return false end
@@ -166,12 +167,13 @@ function UI.AnswerProfession(mode)
         UI.Refresh()
         return false
     end
-    if not ns.Config.SetProfessionMode(p.key, mode, "mailbox question") then return false end
+    local undo = ns.Config.SetProfessionMode(p.key, mode, "mailbox question")
+    if not undo then return false end
     ns.Print(string.format("%s: %s on this character. Settings changes it.", p.name, ns.SettingsUI.MODE_TEXT[mode]))
     if ns.BankAlt then ns.BankAlt.Redraw() end
     ns.Mailer.Dismiss()
     UI.Refresh()
-    return true
+    return true, undo
 end
 
 UI.SEND_BACK_TIP = "Puts what this character holds for your others on the list, to go back to them. Nothing goes until you "
@@ -335,17 +337,56 @@ function S.FillBanners(result, ctx, shown)
     S.FillSuggestions(result, ctx, shown)
 end
 
---- What waits in the list, one text each, for the Leather board to say (Board.lua): the question about a
---- profession first, what an answer or a press here changes; `shown` as S.FillBanners left it.
+--- What waits at this mailbox, for the line at the top of the Leather board (BoardNotes.lua), what the player can
+--- answer first: { { key, text, new, meter, buttons = { { text, press, on, tip, items } } }, ... }. Each button does
+--- what the same one here does. `shown` as S.FillBanners left it. What is held for others isn't among them: it has
+--- its own boards there.
 function S.Notices(shown)
-    local texts = {}
-    for _, b in ipairs({ shown.ask and ask or false, shown.setup and setup or false, shown.held and held or false,
-        shown.stale and stale or false, shown.owed and owed or false }) do
-        if b then texts[#texts + 1] = b.label:GetText() end
+    local out = {}
+    local function add(note)
+        note.buttons = note.buttons or {}
+        out[#out + 1] = note
     end
-    if shown.suggest then texts[#texts + 1] = "A binding is suggested." end
-    if shown.ideas then texts[#texts + 1] = "Something you make would pay back what you owe." end
-    return texts
+    if shown.ask then
+        local p, buttons = asked, {}
+        for i, mode in ipairs(ns.Valuation.MODES) do
+            buttons[i] = { text = ns.SettingsUI.MODE_TEXT[mode], on = p.mode == mode,
+                press = function()
+                    local ok, undo = UI.AnswerProfession(mode)
+                    if not ok then return end
+                    ns.Moves.Did(string.format("%s: %s on this character. Settings changes it.", p.name,
+                        ns.SettingsUI.MODE_TEXT[mode]), function() ns.Config.RestoreProfessionMode(undo) end)
+                    UI.Refresh(true)
+                end, tip = function() return ns.SettingsUI.ProfessionTip(p, mode) end }
+        end
+        add({ key = "ask:" .. tostring(p.key), text = ask.label:GetText(), buttons = buttons })
+    end
+    if shown.setup then
+        add({ key = "setup", text = setup.label:GetText(), buttons = {
+            { text = "Setup", press = function() ns.SetupUI.Show(S.frame) end },
+            { text = "Not now", press = function() ns.SetupUI.Dismiss() end } } })
+    end
+    if shown.suggest then
+        for _, note in ipairs(S.SuggestionNotices()) do add(note) end
+    end
+    if shown.owed or shown.ideas then
+        local buttons = {}
+        local ideas, name = UI.Ideas()
+        if shown.ideas and #ideas > 0 then
+            buttons[1] = { text = string.format("Ideas (%d)", #ideas), tip = "What you make that they could use.",
+                press = function() ns.Board.Pop("ideas") end }
+        end
+        if shown.owed then
+            buttons[#buttons + 1] = { text = "Ledger...", press = function() ns.LedgerUI.Show(S.frame) end,
+                tip = function() return UI.OwedTip() end }
+        end
+        local pays = shown.owed and UI.MeterLine() or ""
+        add({ key = "owed", meter = shown.owed and S.owedMeter or nil, buttons = buttons,
+            text = shown.owed and (owed.label:GetText() .. (pays ~= "" and (" · " .. pays) or ""))
+                or string.format("You make something %s could use.", tostring(name)) })
+    end
+    if shown.stale then add({ key = "stale", text = stale.label:GetText() }) end
+    return out
 end
 
 --- Place the notices that show from `y` down (UI.Layout); returns the y under them.

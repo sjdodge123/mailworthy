@@ -6,7 +6,7 @@
 -- It is a view, not a second window (MailWindow.lua's UI.Refresh draws one or the other): the scan, Send with its
 -- "what was previewed is what is sent" check (UI.Send), the total, the fees, the receipt and the notices are the
 -- list's own. "List" here and "Board" there switch, with the mouse and with a controller; the choice is kept
--- (MailworthyDB.mailView). What only the list has (its notices' buttons) is one press away, and said here.
+-- (MailworthyDB.mailView). The line at the top is BoardNotes.lua's, the cog's panel BoardPop.lua's.
 --
 -- Every frame is made at login (Board.Create, from UI.Create) and used again: a page turn or picking an item up
 -- draws from the scan on screen and never reads the bags. The art is Forever's own (atlases read from its
@@ -195,6 +195,29 @@ B.plain = plain
 
 -- An item's button: its icon, name and why; its move mark at the right, for the mouse (the controller moves
 -- with Square, so the mark is no D-pad stop). `size`: the icon's.
+-- The move mark is on one row at a time (operator, 2026-12-26: "the move icon should only appear on the row im
+-- highlighting over, same for controller"): the one under the mouse, or the controller's highlight.
+local function markRow()
+    local now, row = ns.Nav.Current(), B.over
+    if now then row = S.rowOf[now] end
+    if not (row and row.onBoard and row.item) or ns.Mailer.Busy() or B.carry then row = nil end
+    if B.marked and B.marked ~= row then B.marked.mark:Hide() end
+    B.marked = row
+    if row then row.mark:Show() end
+    -- With nothing else to say, the line under the boards says why the item pointed at is where it is.
+    if B.model and not (B.carry or B.said or ns.Moves.UndoText()) then
+        B.message:SetText(row and Board.WhyLine(row.item) or "")
+    end
+end
+Board.MarkRow = markRow
+
+-- The mouse went off a row, or only onto its own mark (which stands on it: the row's OnLeave comes for that too).
+local function left(row)
+    local ok, over = pcall(row.button.IsMouseOver, row.button)
+    if B.over == row and not (ok and over) then B.over = nil end
+    markRow()
+end
+
 local function itemButton(name, size)
     local row = {}
     local b = plain(name, B.frame, 4)
@@ -220,12 +243,19 @@ local function itemButton(name, size)
     mark:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     mark:SetScript("OnClick", function() Board.PickUp(row.item, "arrows") end)
     W.Tip(mark, "Move it", function() return "Press, then press where it goes. Or drag the item there." end)
+    mark:HookScript("OnLeave", function() left(row) end)
     ns.Nav.Skip(mark)
-    mark:Show()
     row.mark = mark
     b:SetScript("OnClick", function() toggleLock(row) end)
-    b:SetScript("OnEnter", function() S.showTooltip(row) end)
-    b:SetScript("OnLeave", function() S.leaveRow(row) end)
+    b:SetScript("OnEnter", function()
+        B.over = row
+        markRow()
+        S.showTooltip(row)
+    end)
+    b:SetScript("OnLeave", function()
+        S.leaveRow(row)
+        left(row)
+    end)
     b:RegisterForDrag("LeftButton")
     b:SetScript("OnDragStart", function() Board.PickUp(row.item, "drag") end)
     b:SetScript("OnDragStop", function() Board.DropUnderMouse() end)
@@ -233,12 +263,17 @@ local function itemButton(name, size)
     return row
 end
 
+--- "Copper Ore x20: auction house: worth 3s more than vendoring": an item, and the reason for where it is.
+function Board.WhyLine(item)
+    local reason = tostring(item.result and item.result.reason or "")
+    return UI.ItemText(item.link, item.count) .. (reason ~= "" and ("|cffaaaaaa: " .. reason .. "|r") or "")
+end
+
 local function fillItem(row, item, staying)
     row.item, row.staying = item, staying
     row.icon:SetTexture(item.icon)
     row.name:SetText(UI.ItemText(item.link, item.count))
     row.why:SetText(staying and Model.Short(item) or Model.Why(item))
-    if ns.Mailer.Busy() then row.mark:Hide() else row.mark:Show() end
     row.button:Show()
 end
 
@@ -246,6 +281,7 @@ local function clearFrom(list, i)
     for j = i, #list do
         list[j].item = nil
         list[j].button:Hide()
+        if B.over == list[j] then B.over = nil end
     end
 end
 
@@ -279,17 +315,23 @@ local function pager(parent, name)
     return p
 end
 
-local function skipBoard(b)
-    if ns.Mailer.Busy() or not b.board then return end
+--- Skip once on a board (Model.Build's), or its Undo: every binding of theirs, or the bank alt.
+function Board.Skip(board)
+    if ns.Mailer.Busy() or not Board.CanSkip(board) then return false end
     ns.Mailer.Dismiss()
-    if b.board.bank then
+    if board.bank then
         ns.Bags.SkipBankAlt(not ns.Bags.BankAltSkipped())
     else
-        for _, key in ipairs(b.board.routes) do
-            if b.board.skipping then ns.Routes.Unskip(key) else ns.Routes.SkipOnce(key) end
+        for _, key in ipairs(board.routes) do
+            if board.skipping then ns.Routes.Unskip(key) else ns.Routes.SkipOnce(key) end
         end
     end
     UI.Refresh()
+    return true
+end
+--- Is there something to skip on it (a food or a spare bag for one of the account's own isn't a binding's)?
+function Board.CanSkip(board)
+    return board ~= nil and not B.ctx.busy and not board.none and (board.bank == true or #board.routes > 0)
 end
 
 local function createBoard(i)
@@ -297,7 +339,7 @@ local function createBoard(i)
     local b = leather(B.frame, name)
     b.pager = pager(b, name .. "Page")
     b.pager.next:SetPoint("BOTTOMLEFT", 36, 5)
-    b.skip = W.AutoGrow(W.Button(b, "Skip once", 76, function() skipBoard(b) end, name .. "Skip"))
+    b.skip = W.AutoGrow(W.Button(b, "Skip once", 76, function() Board.Skip(b.board) end, name .. "Skip"))
     W.Tip(b.skip, nil, function()
         local board = b.board or {}
         local who = tostring(board.name)
@@ -307,6 +349,16 @@ local function createBoard(i)
     end)
     b.skip:SetHeight(BUTTON)
     b.skip:SetPoint("BOTTOMRIGHT", -6, 5)
+    -- The cog: what they get, each binding with its Skip and Remove (BoardPop.lua).
+    b.cog = plain(name .. "Options", b, 3)
+    b.cog:SetSize(18, 18)
+    b.cog:SetPoint("TOPRIGHT", -8, -8)
+    local gear = b.cog:CreateTexture(nil, "ARTWORK")
+    gear:SetAllPoints()
+    if not atlas(gear, "questlog-icon-setting") then gear:SetTexture("Interface\\Buttons\\UI-OptionsButton") end
+    b.cog:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    b.cog:SetScript("OnClick", function() Board.Pop("who", b.board and b.board.key, b.cog) end)
+    W.Tip(b.cog, "Options", function() return "What " .. tostring(b.board and b.board.name or "they") .. " gets, and why." end)
     b.empty = W.Label(b, "GameFontDisableSmall")
     b.empty:SetPoint("TOPLEFT", 14, -Model.HEAD - 4)
     b.empty:SetJustifyH("LEFT")
@@ -326,7 +378,7 @@ local function emptyText(board)
 end
 
 -- A board's name, and what its picture and edge take of the board's width.
-local NAME = 46
+local NAME, COG = 46, 22
 local function nameOf(board) return board.none and "Bank alt" or S.withMark(board.name, board.name) end
 
 -- What an item's name has beside it: on a board (its icon, its handle, the edges), and on a shelf.
@@ -346,7 +398,7 @@ local function measure()
     local head, card, row = B.boards[1].name, B.cards[1].name, B.rows[1]
     for _, board in ipairs(B.model.boards) do
         head:SetText(nameOf(board))
-        needs.col = math.max(needs.col, ownWidth(head) + NAME)
+        needs.col = math.max(needs.col, ownWidth(head) + NAME + COG)
         for _, item in ipairs(board.items) do
             card:SetText(UI.ItemText(item.link, item.count))
             needs.col = math.max(needs.col, ownWidth(card) + ITEM)
@@ -361,22 +413,24 @@ local function measure()
     end
 end
 
--- A board in its place, its items from the pool's card `card` on; returns the next free card.
-local function fillBoard(b, place, card, top, col)
-    local board = place.board
+-- A board in its place, its items from the pool's card `card` on; returns the next free card. `at`: its
+-- column's { x, width } (Model.Spread). A board of more than one lane fills the first one before the next.
+local function fillBoard(b, place, card, top, at)
+    local board, col = place.board, at.width
     b.board = board
-    b.x, b.y = Model.MARGIN + (place.column - 1) * (col + Model.COL_GAP), top - place.y
+    b.x, b.y = at.x, top - place.y
     S.at(b, b.x, b.y)
     b:SetSize(col, place.height)
     b.Paint((board.skipped or board.none or #board.items == 0) and "off" or "on")
     local entry = B.alts[board.none and "" or ns.Util.NameKey(board.name) or ""]
     face(b.face, entry and entry.class)
-    b.name:SetWidth(col - NAME)
+    b.name:SetWidth(col - NAME - COG)
     b.note:SetWidth(col - NAME)
     b.name:SetText(nameOf(board))
     b.note:SetText(Board.NoteText(board, entry ~= nil))
-    local before = b.pager.Show(board.key, #board.items, place.rows)
-    local canSkip = not B.ctx.busy and not board.none and (board.bank or #board.routes > 0)
+    local before = b.pager.Show(board.key, #board.items, place.rows * place.lanes)
+    local canSkip = Board.CanSkip(board)
+    if board.none or B.ctx.busy then b.cog:Hide() else b.cog:Show() end
     b.skip:SetText(board.skipping and "Undo skip" or "Skip once")
     W.SetToggled(b.skip, board.skipping)
     if canSkip then b.skip:Show() else b.skip:Hide() end
@@ -386,13 +440,17 @@ local function fillBoard(b, place, card, top, col)
     b.empty:SetWidth(col - 28)
     b.empty:SetText(#board.items == 0 and emptyText(board) or "")
     b:Show()
-    for i = 1, place.rows do
+    local here = math.min(#board.items - before, place.rows * place.lanes)
+    local lanes = math.max(1, math.ceil(here / place.rows))
+    local each = math.floor((col - 12 - (lanes - 1) * 6) / lanes)
+    for i = 1, here do
         local item, row = board.items[before + i], B.cards[card]
         if item and row then
-            S.at(row.button, b.x + 6, b.y - Model.HEAD - (i - 1) * Model.ROW)
-            row.button:SetSize(col - 12, Model.ROW - 3)
-            row.name:SetWidth(col - ITEM)
-            row.why:SetWidth(col - ITEM)
+            local lane = math.floor((i - 1) / place.rows)
+            S.at(row.button, b.x + 6 + lane * (each + 6), b.y - Model.HEAD - ((i - 1) % place.rows) * Model.ROW)
+            row.button:SetSize(each, Model.ROW - 3)
+            row.name:SetWidth(each + 12 - ITEM)
+            row.why:SetWidth(each + 12 - ITEM)
             fillItem(row, item, false)
             local tag = Model.Tag(item)
             row.tag:SetText(tag and tag.text or "")
@@ -490,12 +548,7 @@ function Board.Create(frame)
     B.returns = W.AutoGrow(W.Button(f, "Return to sender", 130, function() UI.ToggleReturns() end, "MailworthyBoardReturn"))
     B.list = W.Button(f, "List", 50, function() Board.Choose(false) end, "MailworthyBoardList")
     W.Tip(B.list, "List", "Shows the same mail as a list, with every switch and notice. Board there comes back.")
-    -- What waits in the list: a question, a suggestion, a price notice.
-    B.notice = W.Label(f, "GameFontHighlightSmall")
-    B.notice:SetJustifyH("LEFT")
-    if B.notice.SetWordWrap then B.notice:SetWordWrap(false) end
-    B.answer = W.Button(f, "Answer in the list", 130, function() Board.Choose(false) end, "MailworthyBoardAnswer")
-    W.Tip(B.answer, "Waiting in the list", function() return table.concat(B.notices or {}, "\n") end)
+    Board.CreateNotes()
     B.here, B.stays = W.Label(f, "GameFontNormalSmall"), W.Label(f, "GameFontDisableSmall")
     B.here:SetText("At this mailbox")
     B.stays:SetText("Not in this mail")
@@ -544,6 +597,7 @@ function Board.Create(frame)
     B.legend = W.Label(f, "GameFontHighlightSmall")
     B.legend:SetJustifyH("RIGHT")
     Board.CreateCarry()
+    Board.CreatePop()
 
     -- The way back, on the list: with the mouse in its title bar; with a controller on its button row, where the
     -- D-pad reaches it (Bags' place, which the controller UI doesn't have).
@@ -553,9 +607,12 @@ function Board.Create(frame)
     for _, b in ipairs({ frame.CloseButton, S.setupButton, W.FoldButton(frame) }) do
         if b and b.SetFrameLevel then b:SetFrameLevel(f:GetFrameLevel() + 12) end
     end
+    ns.Nav.OnSelect(markRow)
     frame:HookScript("OnHide", function()
         Board.Cancel(true)
-        B.needs, B.measured = nil, nil -- the next visit's names decide its width
+        Board.Close(true)
+        B.over, B.note = nil, nil
+        B.needs, B.measured, B.columns = nil, nil, nil -- the next visit's names and boards decide its width
     end)
     ns.Nav.SetFilter(frame, function(button) return Board.Reaches(button) end)
     ns.Nav.SetStart(frame, function() return Board.Showing() and B.cards[1].button:IsShown() and B.cards[1].button or nil end)
@@ -634,11 +691,14 @@ function Board.Draw()
     if not (B.frame and B.model) then return end
     Board.stats.draws = Board.stats.draws + 1
     local at, pad, busy = S.at, B.ctx.pad, B.ctx.busy
-    local lay = Model.Layout(B.model.boards, B.page)
+    local space = room()
+    B.columns = Model.Columns(B.model.boards, not space or space >= Model.ROOMY, B.columns)
+    local lay = Model.Layout(B.model.boards, B.page, B.columns)
     B.page, B.places = lay.page, lay.places
     measure()
-    local col, width, shelf = Model.Widths(lay.columns, room(), B.needs.col, B.needs.shelf)
-    B.col, B.shelf = col, shelf
+    local col, width, shelf = Model.Widths(lay.columns, space, B.needs.col, B.needs.shelf)
+    B.shelf = shelf
+    local spread = Model.Spread(lay, col)
     S.frame:SetWidth(width)
 
     -- The top row, from the right, under the title bar's own buttons (Setup, "-", X).
@@ -658,19 +718,8 @@ function Board.Draw()
         end
     end
     local y = -68
-    if #B.notices > 0 and not busy then
-        B.notice:SetText("|cffffd100!|r " .. B.notices[1]:gsub("\n", " ")
-            .. (#B.notices > 1 and string.format(" |cffaaaaaa(+%d more)|r", #B.notices - 1) or ""))
-        at(B.notice, Model.MARGIN + 2, y - 5)
-        B.notice:SetWidth(width - 2 * Model.MARGIN - 140)
-        at(B.answer, -Model.MARGIN, y, "TOPRIGHT")
-        B.notice:Show()
-        B.answer:Show()
-        y = y - 28
-    else
-        B.notice:Hide()
-        B.answer:Hide()
-    end
+    Board.DrawNotes(y, width)
+    y = y - Board.NOTES_HEIGHT
     local shelfX = width - Model.MARGIN - shelf
     at(B.here, Model.MARGIN + 2, y - 2)
     at(B.stays, shelfX + 2, y - 2)
@@ -687,7 +736,7 @@ function Board.Draw()
     for i, b in ipairs(B.boards) do
         local place = lay.places[i]
         if place then
-            card = fillBoard(b, place, card, y, col)
+            card = fillBoard(b, place, card, y, spread[place.column])
         else
             b.board = nil
             b:Hide()
@@ -713,6 +762,8 @@ function Board.Draw()
     at(B.legend, -Model.MARGIN - 2, y - 2, "TOPRIGHT")
     if lines > 0 then y = y - 14 * lines - 4 end
     S.frame:SetHeight(-y + 10)
+    Board.DrawPop(width, -y + 10)
+    markRow()
 end
 
 --- What the report says of the board: is it on, and how long a scan and a redraw took on this machine.

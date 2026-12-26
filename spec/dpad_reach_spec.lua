@@ -235,13 +235,29 @@ describe("D-pad reach in every view", function()
             _G.MailworthyBoard1Skip:Click()
             _G.MailworthyBoard2Skip:Click()
             assertNavigable("board, a player skipped", 8)
-            ns.MailWindow.shared.Notices = function() return { "Prices are old." } end
+            local function none() end
+            ns.MailWindow.shared.Notices = function()
+                return { { key = "a", text = "One?", buttons = { { text = "Here", press = none }, { text = "Alt", press = none },
+                    { text = "Off", press = none } } }, { key = "b", text = "Two.", buttons = {} },
+                    { key = "c", text = "3", buttons = {} } }
+            end
             ns.MailWindow.Refresh()
             ns.Nav.Select(B.cards[1].button)
             ns.Board.PadSquare()
             ns.Nav.Press()
             assert.is_true(_G.MailworthyBoardUndo:IsVisible())
-            assertNavigable("board with a notice, after a move", 10)
+            assertNavigable("board with a notice, after a move", 14)
+        end)
+
+        it("the cog's panel: every button on it, and nothing behind it", function()
+            board({ friends = 2, sent = 2 })
+            ns.Routes.Add("FriendA Surname", 171)
+            ns.MailWindow.Refresh()
+            _G.MailworthyBoard2Options:Click()
+            assertNavigable("the cog's panel", 6)
+            _G.MailworthyBoardPopShade:Click()
+            _G.MailworthyBoard1Options:Click()
+            assertNavigable("the bank alt's panel", 2)
         end)
 
         it("an item in hand: only the places it can go, the players without a board, More and Cancel", function()

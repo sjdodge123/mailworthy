@@ -207,6 +207,10 @@ function Moves.Drop(key)
     if key and moves[key] then set(key, nil) end
 end
 
+--- Something else the board did that can be taken back (an answer on its line, the guild rules off): `text` for
+--- the line under the boards, `back` undoes it.
+function Moves.Did(text, back) undo = { text = text, back = back } end
+
 --- The last thing done that can be taken back: its text, or nil.
 function Moves.UndoText() return undo and undo.text or nil end
 --- Take it back. Returns true when there was something.

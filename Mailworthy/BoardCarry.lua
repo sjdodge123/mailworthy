@@ -165,6 +165,7 @@ function Board.Carrying() return B.carry ~= nil end
 --- Which of the window's buttons the D-pad reaches: with an item in hand, only the places it can be put,
 --- the next players and Cancel.
 function Board.Reaches(button)
+    if B.pop and Board.Showing() then return Board.OnPop(button) end
     if not (B.carry and Board.Showing()) then return true end
     return button.move ~= nil or button == B.cancel or button == B.morePeople
 end
@@ -175,6 +176,7 @@ function Board.PickUp(item, how)
     if not item or ns.Mailer.Busy() or not Board.Showing() then return false end
     local r = item.result or {}
     S.hideTooltip()
+    Board.Close(true)
     B.offer, B.said = nil, nil
     ns.Moves.ForgetUndo()
     if r.route == "return" then
@@ -260,12 +262,18 @@ function Board.Drop(cover)
     end
     B.carry = nil
     B.ghost:Hide()
+    return Board.MoveTo(item, move)
+end
+
+--- Put an item somewhere (`move`; nil: back on its own rule), say so and offer Undo and Always. True when it moved.
+function Board.MoveTo(item, move)
     ns.lastCommand = "Mailworthy board move"
     ns.Mailer.Dismiss() -- what shows changes: the last run's receipt no longer describes it
+    B.said = nil
     local n = ns.Moves.Set({ item }, move, Board.MovedText(itemName(item), move, S.firstName, ns.Config.BankAlt()))
     B.offer = n > 0 and move and ns.Moves.AlwaysOffer(item, move) or nil
     UI.Refresh()
-    Board.Focus(c.key)
+    Board.Focus(ns.Routes.PickKey(item))
     return n > 0
 end
 
@@ -303,6 +311,9 @@ function Board.PadSquare()
         Board.NextPlace()
         return true
     end
+    for _, b in ipairs(B.boards) do
+        if b.cog == ns.Nav.Current() then return Board.Skip(b.board) end -- on a board's cog: Skip once, or its Undo
+    end
     local row = S.rowOf[ns.Nav.Current()]
     return row ~= nil and row.onBoard == true and row.item ~= nil and Board.PickUp(row.item, "Square")
 end
@@ -312,6 +323,7 @@ end
 function Board.PadTriangle()
     if not (Board.Showing() and ns.Nav.Root() == S.frame) then return false end
     if B.carry then return true end
+    Board.Close(true)
     local now = ns.Nav.Current()
     if now == B.send then
         local back = B.before
@@ -324,10 +336,11 @@ function Board.PadTriangle()
     return true
 end
 
---- Circle with an item in hand: keep it where it was, rather than closing the window. True when it did.
+--- Circle goes one step back before it closes the window: an item in hand stays where it was, the panel closes.
+--- True when it did.
 function Board.PadCircle()
-    if not (B.carry and Board.Showing() and ns.Nav.Root() == S.frame) then return false end
-    return Board.Cancel()
+    if not (Board.Showing() and ns.Nav.Root() == S.frame) then return false end
+    return Board.Cancel() or Board.Close()
 end
 
 function Board.Undo()
@@ -420,7 +433,7 @@ function Board.DrawCarry(y, width)
                         local each = math.max(1, ((b:GetHeight() or 0) - 8) / #moves)
                         c:ClearAllPoints()
                         c:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -4 - (i - 1) * each)
-                        c:SetSize(B.col - 8, each)
+                        c:SetSize(math.max(1, (b:GetWidth() or 0) - 8), each)
                         fillCover(c, moves[i], b.board.skipping)
                     end
                 end
@@ -444,11 +457,7 @@ function Board.DrawCarry(y, width)
         return
     end
     local text = B.said or ns.Moves.UndoText()
-    if not text then
-        text = "|cffaaaaaa" .. (B.ctx.pad and "Press an item to lock it." or "Press an item to lock it. ")
-            .. (B.ctx.pad and "" or "Drag it, or press its arrows, to move it.") .. "|r"
-    end
-    B.message:SetText(text)
+    B.message:SetText(text or "") -- (nothing: Board.MarkRow says it of the item pointed at)
     local taken = 0
     if not B.said and ns.Moves.UndoText() and not B.ctx.busy then
         S.at(B.undo, -Model.MARGIN, y, "TOPRIGHT")

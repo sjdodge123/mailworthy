@@ -75,9 +75,9 @@ function S.withMark(name, text)
     return out
 end
 
-function S.at(widget, x, y, point)
+function S.at(widget, x, y, point, to)
     widget:ClearAllPoints()
-    widget:SetPoint(point or "TOPLEFT", S.frame, point or "TOPLEFT", x, y)
+    widget:SetPoint(point or "TOPLEFT", to or S.frame, point or "TOPLEFT", x, y)
 end
 
 function UI.Frame() return S.frame end

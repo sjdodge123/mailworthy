@@ -31,7 +31,10 @@ describe("Leather board model", function()
         assert.equal(2, M.Columns(boards(5, 2, 2)))
         assert.equal(3, M.Columns(boards(5, 4, 4)), "their items don't fit in one column")
         assert.equal(3, M.Columns(boards(1, 1, 1, 1, 1)), "four players")
-        assert.equal(2, M.Columns(boards(1, 30)), "one long board pages; a column more would not show more of it")
+        assert.equal(3, M.Columns(boards(1, 30)), "one long board gets a second lane before it pages")
+        assert.equal(2, M.Columns(boards(1, 30), false), "not where the screen has no room for it")
+        assert.equal(3, M.Columns(boards(1, 4, 4), false), "two players' boards still get theirs")
+        assert.equal(3, M.Columns(boards(1), true, 3), "never narrower while the window is open")
         local lay = M.Layout(boards(3, 1, 1, 1, 1))
         assert.equal(1, lay.places[1].column)
         local cols = {}
@@ -56,7 +59,7 @@ describe("Leather board model", function()
                             assert.is_true(M.HEAD + M.FOOT + p.rows * M.ROW <= p.height, "items run out of their board")
                             bottom[p.column] = p.y + p.height + M.GAP
                             assert.is_true(p.y + p.height <= M.HEIGHT, "taller than the window's boards")
-                            cards = cards + p.rows
+                            cards = cards + p.rows * p.lanes
                             seen[p.board.key] = true
                         end
                         assert.is_true(cards <= M.COLUMNS * M.CARDS, "more items than there are cards")
@@ -65,6 +68,29 @@ describe("Leather board model", function()
                 end
             end
         end
+    end)
+
+    it("the columns in use share the whole width: no lane stands empty", function()
+        for columns = 2, M.COLUMNS do
+            for _, list in ipairs({ boards(1), boards(20), boards(9, 1), boards(1, 20), boards(20, 20), boards(2, 1, 1),
+                boards(3, 9, 9), boards(1, 1, 1, 1, 1) }) do
+                local lay = M.Layout(list, 1, math.max(columns, M.Columns(list)))
+                local at, _, width = M.Spread(lay, 200), M.Widths(lay.columns)
+                assert.is_true(width > 0)
+                local right = M.MARGIN
+                for c, place in ipairs(at) do
+                    assert.is_true(place.x >= right, "columns overlap")
+                    assert.is_true(place.width >= lay.spans[c] * 200)
+                    right = place.x + place.width + M.COL_GAP
+                end
+                local whole = M.MARGIN + lay.columns * 200 + (lay.columns - 1) * M.COL_GAP
+                assert.is_true(math.abs(right - M.COL_GAP - whole) <= #at, "a gap where a board could stand")
+            end
+        end
+        -- Which one gets a lane nobody needs: the one whose items don't fit, else all of them alike.
+        assert.same({ 2, 1 }, M.Layout(boards(20, 1), 1, 3).spans)
+        assert.same({ 1, 2 }, M.Layout(boards(1, 20), 1, 3).spans)
+        assert.same({ 1, 1 }, M.Layout(boards(1, 1), 1, 3).spans)
     end)
 
     it("the shelves fit their column whatever is in them", function()

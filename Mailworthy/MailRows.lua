@@ -72,10 +72,13 @@ function UI.StayText(r)
     return text
 end
 
---- Pure: "|cffRRGGBB" + name from an item link (no brackets), or the link as is.
+--- Pure: an item link's color + its name (no brackets), or the link as is. The client writes the color as
+--- "|cffRRGGBB" or by its name, "|cnIQ2:" (seen in game 2026-12-26: those names kept their brackets).
 function UI.ItemText(link, count, stacks)
-    local color, name = tostring(link):match("|c(%x%x%x%x%x%x%x%x).-%[(.-)%]")
-    local text = name and ("|c" .. color .. name .. "|r") or tostring(link)
+    local whole = tostring(link)
+    local color, name = whole:match("(|c%x%x%x%x%x%x%x%x).-%[(.-)%]")
+    if not name then color, name = whole:match("(|cn[^:|]+:).-%[(.-)%]") end
+    local text = name and (color .. name .. "|r") or whole
     if count and count > 1 then text = text .. " |cffaaaaaax" .. count .. "|r" end
     if stacks and stacks > 1 then text = text .. " |cff888888(" .. stacks .. " stacks)|r" end
     return text

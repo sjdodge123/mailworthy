@@ -13,12 +13,14 @@ ns.BoardModel = Model
 -- Sizes, in the interface's own units (the mockup's, 2026-12-24).
 Model.HEIGHT = 396                              -- the boards' and the shelves' columns
 Model.HEAD, Model.ROW, Model.FOOT, Model.GAP = 40, 46, 22, 14 -- a board: name, one item, its buttons; between two
-Model.SHELF_HEAD, Model.SHELF_ROW, Model.SHELF_GAP = 34, 24, 8
+Model.SHELF_HEAD, Model.SHELF_ROW, Model.SHELF_GAP, Model.SHELF_FOOT = 34, 24, 8, 8 -- foot: the art's bottom edge
 Model.SHELF_WIDTH, Model.MARGIN, Model.COL_GAP, Model.SHELF_SPACE = 240, 20, 14, 18
 Model.PER_COLUMN = 3                            -- boards in one column: each still shows an item
 Model.CARDS = math.floor((Model.HEIGHT - Model.HEAD - Model.FOOT) / Model.ROW) -- items in a column of one board
 Model.COLUMNS = 3                               -- the most columns of boards (the bank alt's and two more)
 Model.WIDE, Model.NARROW, Model.LEAST = 226, 196, 160 -- a column of two, a column of three, the least it takes
+Model.ROOMY = 2 * Model.MARGIN + Model.COLUMNS * Model.NARROW + (Model.COLUMNS - 1) * Model.COL_GAP + Model.SHELF_SPACE
+    + Model.SHELF_WIDTH -- the screen room three columns take
 
 Model.ALT = "alt" -- the bank alt's board
 Model.VENDOR, Model.BANK, Model.BAGS = "vendor", "bank", "bags"
@@ -141,15 +143,27 @@ function Model.RowsFor(n)
     return math.floor((Model.HEIGHT - n * (Model.HEAD + Model.FOOT) - (n - 1) * Model.GAP) / Model.ROW)
 end
 
---- Pure: how many columns the boards take: two (the bank alt, and one for everyone else) until the others
---- don't fit in one with all their items, then three.
-function Model.Columns(boards)
-    local others, need = 0, 0
-    for i = 2, #boards do
-        others, need = others + 1, need + math.max(1, #boards[i].items)
-    end
-    if others > Model.PER_COLUMN or (others > 1 and need > Model.RowsFor(others)) then return Model.COLUMNS end
-    return 2
+-- The lanes `items` need in a column that has room for `rows` of them: two at the most.
+local function lanesFor(items, rows) return items > rows and 2 or 1 end
+
+-- What the boards after the first need of their columns: how many of them, the items (each at least one), and
+-- whether one column is too few.
+local function othersOf(boards)
+    local others, need = #boards - 1, 0
+    for i = 2, #boards do need = need + math.max(1, #boards[i].items) end
+    return others, need, others > Model.PER_COLUMN or (others > 1 and need > Model.RowsFor(others))
+end
+
+--- Pure: how many lanes the window is wide: two (the bank alt, and one for everyone else) until the others don't
+--- fit in one, or somebody's items don't fit in theirs; then three. `roomy` false: the screen has no room for a
+--- third that only saves a page. `least`: what the window has now. It never gets narrower while it is open.
+function Model.Columns(boards, roomy, least)
+    local others, need, two = othersOf(boards)
+    local lanes = roomy == false and 1 or lanesFor(#boards[1].items, Model.CARDS)
+    if others == 1 and roomy ~= false then lanes = lanes + lanesFor(need, Model.CARDS)
+    elseif others > 0 then lanes = lanes + (two and 2 or 1) end
+    if two then lanes = Model.COLUMNS end
+    return math.max(2, math.min(Model.COLUMNS, math.max(lanes, least or 0)))
 end
 
 --- Pure: a column's width, the window's and the shelves', for `columns` of them where the screen has `room`
@@ -169,64 +183,94 @@ function Model.Widths(columns, room, need, shelfNeed)
 end
 
 --- Pure: the boards' places on one page: the bank alt's column, then the others shared over the rest in turn.
---- `page` of the others when there are more than the columns hold. Returns { places = { { board, column (1 is
---- the bank alt's), y, height, rows }, ... }, page, pages, columns }.
-function Model.Layout(boards, page)
-    local columns = Model.Columns(boards)
-    local perPage = (columns - 1) * Model.PER_COLUMN
+--- `page` of the others when there are more than the columns hold; `columns`: how many lanes the window is wide
+--- (Model.Columns). A lane no board needs goes to the column with the most that doesn't fit, else it is shared, so
+--- nothing stands empty when a board goes (operator, 2026-12-26: "the column disappeared, which is fine, but the
+--- other columns should resize and fit in"). Returns { places = { { board, column (1 is the bank alt's), y, height,
+--- rows, lanes }, ... }, spans = { lanes of each column }, page, pages, columns }.
+function Model.Layout(boards, page, columns)
+    columns = columns or Model.Columns(boards)
+    local _, _, two = othersOf(boards)
+    local across = two and columns - 1 or 1 -- the others' columns
+    local perPage = across * Model.PER_COLUMN
     local pages = math.max(1, math.ceil((#boards - 1) / perPage))
     page = page or 1
     if page > pages then page = 1 elseif page < 1 then page = pages end
     local held = { { boards[1] } }
-    for c = 2, columns do held[c] = {} end
     for i = 1, perPage do
         local b = boards[1 + (page - 1) * perPage + i]
         if b then
-            local list = held[2 + (i - 1) % (columns - 1)]
-            list[#list + 1] = b
+            local c = 2 + (i - 1) % across
+            held[c] = held[c] or {}
+            held[c][#held[c] + 1] = b
         end
+    end
+    local spans = {}
+    for c in ipairs(held) do spans[c] = 1 end
+    for _ = 1, columns - #held do
+        local best, most
+        for c, list in ipairs(held) do
+            local items = 0
+            for _, b in ipairs(list) do items = items + math.max(1, #b.items) end
+            local over = items - spans[c] * Model.RowsFor(#list)
+            if over > (most or 0) then best, most = c, over end
+        end
+        if best then spans[best] = spans[best] + 1 end
     end
     local places = {}
     for c, list in ipairs(held) do
         local n = #list
-        if n > 0 then
-            local needs, used = {}, 0
-            for i, b in ipairs(list) do needs[i] = math.max(1, #b.items) end
-            local rows = Model.Share(needs, Model.RowsFor(n))
-            for _, r in ipairs(rows) do used = used + r end
-            -- What the rows leave is shared, so a column's boards end where the others' do.
-            local spare = math.floor((Model.HEIGHT - n * (Model.HEAD + Model.FOOT) - (n - 1) * Model.GAP
-                - used * Model.ROW) / n)
-            local y = 0
-            for i, b in ipairs(list) do
-                local height = Model.HEAD + Model.FOOT + rows[i] * Model.ROW + spare
-                places[#places + 1] = { board = b, column = c, y = y, height = height, rows = rows[i] }
-                y = y + height + Model.GAP
-            end
+        local needs, used = {}, 0
+        for i, b in ipairs(list) do needs[i] = math.max(1, math.ceil(#b.items / spans[c])) end
+        local rows = Model.Share(needs, Model.RowsFor(n))
+        for _, r in ipairs(rows) do used = used + r end
+        -- What the rows leave is shared, so a column's boards end where the others' do.
+        local spare = math.floor((Model.HEIGHT - n * (Model.HEAD + Model.FOOT) - (n - 1) * Model.GAP
+            - used * Model.ROW) / n)
+        local y = 0
+        for i, b in ipairs(list) do
+            local height = Model.HEAD + Model.FOOT + rows[i] * Model.ROW + spare
+            places[#places + 1] = { board = b, column = c, y = y, height = height, rows = rows[i], lanes = spans[c] }
+            y = y + height + Model.GAP
         end
     end
-    return { places = places, page = page, pages = pages, columns = columns }
+    return { places = places, spans = spans, page = page, pages = pages, columns = columns }
+end
+
+--- Pure: where each column of a layout stands, its lanes `col` wide: { { x, width }, ... } from the window's left
+--- edge. Lanes no column took are shared among them.
+function Model.Spread(lay, col)
+    local used, spare = 0, lay.columns
+    for _, span in ipairs(lay.spans) do used, spare = used + 1, spare - span end
+    local more = spare * (col + Model.COL_GAP) / used
+    local list, x = {}, Model.MARGIN
+    for c, span in ipairs(lay.spans) do
+        local width = math.floor(span * col + (span - 1) * Model.COL_GAP + more)
+        list[c] = { x = x, width = width }
+        x = x + width + Model.COL_GAP
+    end
+    return list
 end
 
 --- Pure: the shelves' places: { { key, items, y, height, rows }, ... } down their one column.
 function Model.ShelfLayout(shelves)
     local n, needs, used = #Model.SHELVES, {}, 0
     for i, key in ipairs(Model.SHELVES) do needs[i] = math.max(1, #shelves[key]) end
-    local room = math.floor((Model.HEIGHT - n * Model.SHELF_HEAD - (n - 1) * Model.SHELF_GAP) / Model.SHELF_ROW)
+    local fixed = n * (Model.SHELF_HEAD + Model.SHELF_FOOT) + (n - 1) * Model.SHELF_GAP
+    local room = math.floor((Model.HEIGHT - fixed) / Model.SHELF_ROW)
     local rows = Model.Share(needs, room)
     for _, r in ipairs(rows) do used = used + r end
-    local spare = math.floor((Model.HEIGHT - n * Model.SHELF_HEAD - (n - 1) * Model.SHELF_GAP
-        - used * Model.SHELF_ROW) / n)
+    local spare = math.floor((Model.HEIGHT - fixed - used * Model.SHELF_ROW) / n)
     local places, y = {}, 0
     for i, key in ipairs(Model.SHELVES) do
-        local height = Model.SHELF_HEAD + rows[i] * Model.SHELF_ROW + spare
+        local height = Model.SHELF_HEAD + rows[i] * Model.SHELF_ROW + Model.SHELF_FOOT + spare
         places[i] = { key = key, items = shelves[key], y = y, height = height, rows = rows[i] }
         y = y + height + Model.SHELF_GAP
     end
     return places
 end
 --- The most shelf rows on screen (Board makes that many).
-Model.SHELF_ROWS = math.floor((Model.HEIGHT - 3 * Model.SHELF_HEAD - 2 * Model.SHELF_GAP) / Model.SHELF_ROW)
+Model.SHELF_ROWS = math.floor((Model.HEIGHT - 3 * (Model.SHELF_HEAD + Model.SHELF_FOOT) - 2 * Model.SHELF_GAP) / Model.SHELF_ROW)
 
 --- Pure: page `page` of `count` entries, `perPage` each, wrapping at both ends: the page, the pages, the
 --- first entry's index less one.
@@ -256,7 +300,7 @@ function Model.Why(item)
         if r.route == "return" then return "they mailed it to you" end
         if r.route == "payback" then return "a payback" end
         if r.handDown then return "a bigger bag" end
-        if r.food then return tostring(r.reason) end
+        if r.food then return (tostring(r.reason):gsub(":.*$", "")) end -- "Stamina food"; who eats it: in the tooltip
         return "for " .. (tostring(r.what or "them"):gsub(" materials$", "")) -- (whole in the tooltip)
     end
     local gain = ns.MailWindow.GainText(r)
