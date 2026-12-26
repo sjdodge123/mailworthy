@@ -761,6 +761,71 @@ describe("D-pad reach in every view", function()
         MerchantFrame:Hide()
     end)
 
+    -- The same two windows as the Leather board (BoardDocks.lua, 2026-12-26): items with their Sell or Bank, two lanes
+    -- of them, an item in hand, several picked, a board opened large, and nothing at all.
+    for _, place in ipairs({ "vendor", "bank" }) do
+        it("the Leather board at the " .. place, function()
+            ns = loadAddon({ db = { features = { leatherBoard = true } } })
+            WowStub.state.layout, WowStub.state.gamepadUI = true, true
+            ns.Fire("PLAYER_LOGIN")
+            ns.Config.SetBankAlt("Roknua Themicrulah")
+            watcher = _G.MailworthyPadWatcher
+            local B = ns.Board.shared
+            local dock = place == "vendor" and ns.Vendor or ns.BankDock
+            ns.Pins.SetMode(ns.Pins.HERE, "spec")
+            local function fill(junk, pinned)
+                WowStub.state.numSlots[0], WowStub.state.numSlots[1], WowStub.state.numSlots[2] = 16, 16, 16
+                for slot = 1, 16 do
+                    WowStub.setBag(0, slot, slot <= junk and WowStub.item(4865 + slot, "Junk " .. slot,
+                        { quality = 0, sell = 12, class = 15 }) or nil)
+                    WowStub.setBag(1, slot, slot <= pinned and WowStub.item(4000 + slot, "Cloth " .. slot,
+                        { count = 1, sell = 5, class = 7, subclass = 5 }) or nil)
+                    if slot <= pinned then
+                        ns.Pins.Set(4000 + slot, WowStub.link(4000 + slot, "Cloth " .. slot), ns.Pins.BANK, "spec")
+                    end
+                end
+                dock.Refresh()
+                tick()
+            end
+            if place == "vendor" then
+                MerchantFrame:Show()
+                ns.Fire("MERCHANT_SHOW")
+            else
+                BankFrame:Show()
+                WowStub.state.bankOpen = true
+                ns.Fire("BANKFRAME_OPENED")
+            end
+            if not dock.Frame():IsShown() then dock.Toggle("spec") end
+            fill(0, 0)
+            assert.is_true(ns.Board.Showing())
+            assertNavigable("board at the " .. place .. ", nothing", 3)
+            fill(3, 3)
+            assert.is_true(B.acts[3]:IsVisible(), "each with its own button")
+            assertNavigable("board at the " .. place, 9)
+            fill(12, 12)
+            assert.is_true(B.acts[12]:IsVisible(), "two lanes")
+            assertNavigable("board at the " .. place .. ", two lanes", 24)
+            fill(16, 16)
+            assertNavigable("board at the " .. place .. ", more than it holds", 24)
+            ns.Nav.Select(B.cards[2].button)
+            ns.Board.PadHold()
+            assertNavigable("board at the " .. place .. ", one picked", 20)
+            ns.Board.PadSquare()
+            assertNavigable("board at the " .. place .. ", in hand", 4)
+            ns.Board.PadCircle()
+            ns.Board.PadCircle()
+            ns.Board.Open(place)
+            assertNavigable("board at the " .. place .. ", opened", 14)
+            ns.Board.Open(place == "vendor" and "bank" or "vendor")
+            assert.is_true(_G.MailworthyBoardBig1Kind1:IsVisible() and _G.MailworthyBoardBig2Kind1:IsVisible())
+            assertNavigable("board at the " .. place .. ", two opened", 20)
+            dock.Frame():Hide()
+            MerchantFrame:Hide()
+            BankFrame:Hide()
+            WowStub.state.bankOpen = false
+        end)
+    end
+
     -- The bank dock (2026-11-29): rows with their Here | Alt segments (D-pad stops beside the row: no
     -- Square in a free-standing window), the line after a flip, Deposit all and Done.
     it("the bank dock: nothing to bank, rows with their switches, a flip's line, and two pages", function()

@@ -92,6 +92,7 @@ BoardSelect.lua
 BoardAlways.lua
 BoardPop.lua
 BoardOpen.lua
+BoardDocks.lua
 BankAlt.lua
 Vendor.lua
 BankDock.lua

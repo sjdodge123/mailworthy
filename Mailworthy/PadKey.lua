@@ -21,6 +21,8 @@
 --           Cross presses, Circle closes it, R3 folds it. Our own window, so no Blizzard
 --           panel needs focus; the bindings go as soon as it closes or folds (a folded
 --           window is hidden: its bar is the mouse's, and the D-pad is the game's again).
+--   board     the vendor window or the bank dock with the Leather board in it, on top of ours: as "window" at a
+--           mailbox, Triangle to Vendor all or Deposit all and back (BoardDocks.lua)
 --
 -- Blizzard binds unused face buttons to nothing while a window is focused and
 -- re-applies its bindings on its own refreshes, so ours are re-applied when
@@ -51,12 +53,15 @@ PadKey.SETS = {
     },
 }
 
-local NAVIGATES = { window = true, settings = true }
+PadKey.SETS.board = PadKey.SETS.window
+
+local NAVIGATES = { window = true, settings = true, board = true }
 -- A key with a switch of its own (/mw feature): bound only while its feature is on.
 PadKey.KEY_FEATURE = { PADLSTICK = "padLock", PADRSTICK = "padPin", PAD3 = "padPick" }
 -- The same key under another switch in another set: R3 moves a pin on in the bags, and folds one of our windows.
 -- L3 locks in the bags, and opens a board on the Leather board (only while that shows).
 PadKey.SET_KEY_FEATURE = { window = { PADRSTICK = "padFold", PADLSTICK = "leatherBoard" }, settings = { PADRSTICK = "padFold" } }
+PadKey.SET_KEY_FEATURE.board = PadKey.SET_KEY_FEATURE.window
 
 --- The switch a key of a set is bound under, or nil (always bound).
 function PadKey.FeatureFor(set, key)
@@ -105,7 +110,7 @@ function PadKey.Wanted()
     -- report, ...), anywhere: every window Nav.Attach registered except the mailbox one, so a new
     -- window needs no entry here.
     local standalone = ns.Nav.AnyShown(ns.MailWindow and ns.MailWindow.Frame())
-    if standalone and ns.Features.On("padNav") then return "settings" end
+    if standalone and ns.Features.On("padNav") then return ns.Board.PadDocked() and "board" or "settings" end
     local focused = activeFrame()
     local mail = rawget(_G, "MailFrame")
     if focused ~= nil and focused == mail and mail:IsShown() then
@@ -259,7 +264,8 @@ function PadKey.Create()
     watcher:SetScript("OnHide", function() clear("interface hidden") end)
     -- Triangle opens and closes the Mailworthy window; on the Leather board it goes to Send and back (Circle closes).
     padButton("MailworthyPadTriangle", function()
-        if not ns.Board.PadTriangle() then ns.MailButton.Activate("Triangle") end
+        if ns.Board.PadTriangle() then return end
+        if active ~= "board" then ns.MailButton.Activate("Triangle") end -- (another window came up over that one)
     end)
     crossButton()
     -- Square on a highlighted mailbox row: its pick moves on (Me / Friend / Guild; UX review U4).

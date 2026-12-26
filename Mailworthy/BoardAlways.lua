@@ -31,17 +31,18 @@ end
 Board.UnlessRuled = unlessRuled
 
 --- Pure: "3 items go to Bob Surname, this visit.": the line after several were moved.
-function Board.MovedMany(n, label, move, bankAlt)
+function Board.MovedMany(n, label, move, bankAlt, away)
     local M = ns.Moves
+    local when = away and "at your next mailbox visit" or "this visit"
     local one = n == 1
     local words = ({
         [M.PERSON] = (one and "goes to " or "go to ") .. tostring(move.to) .. ", this visit",
-        [M.SELL] = (one and "goes to " or "go to ") .. tostring(bankAlt) .. " to be sold, this visit",
-        [M.HOLD] = (one and "goes to " or "go to ") .. tostring(bankAlt) .. " to be banked, this visit",
+        [M.SELL] = (one and "goes to " or "go to ") .. tostring(bankAlt) .. " to be sold, " .. when,
+        [M.HOLD] = (one and "goes to " or "go to ") .. tostring(bankAlt) .. " to be banked, " .. when,
         [M.VENDOR] = (one and "waits" or "wait") .. " for the vendor, this once",
         [M.BANK] = (one and "waits" or "wait") .. " for your bank, this once",
         [M.LIST] = (one and "waits" or "wait") .. " to be listed, this once",
-        [M.BAGS] = (one and "stays" or "stay") .. " in your bags, this visit",
+        [M.BAGS] = (one and "stays" or "stay") .. " in your bags" .. (away and " for now" or ", this visit"),
         [M.KEEP] = (one and "is" or "are") .. " held here for " .. tostring(move.to),
     })[move.kind]
     return string.format("%d %s %s.", n, label, words)
@@ -83,15 +84,15 @@ end
 --- "All Alchemy (4)" pressed. Undo takes the first one back with them.
 function Board.MoveRest()
     local rest = B.rest
-    if not rest or ns.Mailer.Busy() then return false end
+    if not rest or Board.Busy() then return false end
     local items = { rest.first }
     for _, item in ipairs(rest.items) do items[#items + 1] = item end
-    ns.Mailer.Dismiss()
+    Board.Dismiss()
     local n = ns.Moves.Set(rest.items, unlessRuled(rest.move), Board.MovedMany(#items, rest.name .. " materials", rest.move,
-        ns.Config.BankAlt()), true)
+        ns.Config.BankAlt(), Board.Docked()), true)
     B.rest = nil
     B.offer = n > 0 and ns.Moves.AlwaysMany(items, rest.move, true) or nil
-    UI.Refresh()
+    Board.Refresh()
     Board.Focus(ns.Routes.PickKey(rest.first))
     return n > 0
 end
@@ -104,7 +105,7 @@ local function save(offer, key)
         ns.Moves.ForgetUndo()
         B.said = "Not saved: " .. ns.Routes.FULL .. "."
     end
-    UI.Refresh()
+    Board.Refresh()
     Board.Focus(key)
     ns.Nav.Revalidate()
 end
@@ -112,13 +113,13 @@ end
 --- Always pressed: saved at once, or, with two to choose from, asked on the line at the top.
 function Board.Always()
     local offer = B.offer
-    if not offer or ns.Mailer.Busy() then return false end
+    if not offer or Board.Busy() then return false end
     if not offer.ask then
         save(offer, B.offerKey)
         return true
     end
     B.want, B.offer, B.rest, B.note = { offer = offer, key = B.offerKey }, nil, nil, 1
-    UI.Refresh()
+    Board.Refresh()
     if ns.Nav.Current() then ns.Nav.Select(_G.MailworthyBoardNote1) end
     return true
 end
@@ -139,7 +140,7 @@ local function capital(text) return (text:sub(1, 1):upper() .. text:sub(2)) end
 --- What the line at the top asks because of a move: which rule Always should save, or the question after three
 --- visits. As S.Notices' entries; first in its list.
 function Board.Questions()
-    if ns.Mailer.Busy() then return {} end
+    if Board.Busy() then return {} end
     local want = B.want
     if want then
         local ask, key = want.offer.ask, want.key
@@ -147,7 +148,7 @@ function Board.Questions()
             { text = ask.many and ("Just these " .. ask.just.text) or "Just this item", tip = ask.just.tip,
                 press = function() save(ask.just, key) end },
             { text = capital(ask.all.short), tip = ask.all.tip, press = function() save(ask.all, key) end },
-            { text = "Cancel", press = function() B.want = nil; UI.Refresh(); Board.Focus(key) end },
+            { text = "Cancel", press = function() B.want = nil; Board.Refresh(); Board.Focus(key) end },
         } } }
     end
     local items = {}
@@ -181,7 +182,7 @@ function Board.Questions()
     buttons[#buttons + 1] = { text = "No", tip = "You won't be asked about this again.", press = function()
         ns.Moves.Did("You won't be asked about that again.", ns.Habits.Never(unpack(no)))
         B.offer, B.rest = nil, nil
-        UI.Refresh()
+        Board.Refresh()
     end }
     return { { key = "habit:" .. q.key, text = text, buttons = buttons } }
 end

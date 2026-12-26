@@ -10,7 +10,7 @@
 -- take (a hard keep, one going back to its sender) can't be picked; a locked one can, to unlock it.
 local _, ns = ...
 
-local UI, Model, Board = ns.MailWindow, ns.BoardModel, ns.Board
+local UI, Board = ns.MailWindow, ns.Board
 local S, B = UI.shared, ns.Board.shared
 
 -- B.sel: { [Routes.PickKey] = true }, or nil with none; B.anchor: the item a Shift+click counts from; B.selecting:
@@ -33,6 +33,8 @@ function Board.WhyFixed(item)
     elseif ns.Valuation.HardKeep(r) then
         return ns.Valuation.Is(r, ns.Valuation.K.locked) and (itemName(item) .. " is locked: press it to unlock it first.")
             or string.format("%s stays with you: %s.", itemName(item), UI.WhyKept(r))
+    elseif item.bound or ns.Valuation.Unmailable(r) then
+        return itemName(item) .. " is soulbound: only a vendor takes it."
     end
     return nil
 end
@@ -53,7 +55,7 @@ function Board.Selected()
         for _, item in ipairs(items) do if B.sel[keyOf(item)] then list[#list + 1] = item end end
     end
     for _, b in ipairs(B.model.boards) do add(b.items) end
-    for _, key in ipairs(Model.SHELVES) do add(B.model.shelves[key]) end
+    for _, key in ipairs(Board.Shelves()) do add(B.model.shelves[key]) end
     return list
 end
 function Board.Picked(item) return B.sel ~= nil and item ~= nil and B.sel[keyOf(item)] == true end
@@ -81,7 +83,7 @@ end
 
 -- Something is picked or let go: the last move's line makes way for the picked ones'.
 local function begin()
-    if ns.Mailer.Busy() or B.carry or not Board.Showing() then return false end
+    if Board.Busy() or B.carry or not Board.Showing() then return false end
     Board.Close(true)
     ns.Moves.ForgetUndo()
     B.said, B.offer, B.want, B.rest = nil, nil, nil, nil
@@ -107,7 +109,7 @@ end
 --- Everything from the last one pressed to this one, on the same board; else this one.
 function Board.SelectTo(item)
     if not item or not begin() then return false end
-    local items, from, to = Board.ItemsAt((Model.PlaceOf(item))), nil, nil
+    local items, from, to = Board.ItemsAt(Board.PlaceAt(item)), nil, nil
     for i, other in ipairs(items) do
         local key = keyOf(other)
         if key == B.anchor then from = i end
@@ -191,16 +193,17 @@ end
 --- Lock the picked items, or unlock them when all of them are.
 function Board.LockSelected()
     local items = Board.Selected()
-    if #items == 0 or ns.Mailer.Busy() then return false end
+    if #items == 0 or Board.Busy() then return false end
     local on, list = false, {}
     for _, item in ipairs(items) do on = on or not locked(item) end
     for _, item in ipairs(items) do
         if locked(item) ~= on then list[#list + 1] = item end
     end
-    ns.Mailer.Dismiss()
+    Board.Dismiss()
     Board.Unselect(true)
+    for _, item in ipairs(list) do Board.Locking(item, on) end
     ns.Moves.Did(Board.LockedText(#items, on), ns.Locks.SetItems(list, on, "Leather board"))
-    UI.Refresh()
+    Board.Refresh()
     Board.Focus(keyOf(items[1]))
     return true
 end
@@ -276,7 +279,7 @@ end
 
 --- Can Cross be held where the highlight is: on an item of the board, with none in hand?
 function Board.CanHold()
-    if not Board.Showing() or B.carry or B.pop or ns.Mailer.Busy() or ns.Nav.Root() ~= S.frame then return false end
+    if not Board.Showing() or B.carry or B.pop or Board.Busy() or ns.Nav.Root() ~= Board.Window() then return false end
     local row = S.rowOf[ns.Nav.Current()]
     return row ~= nil and row.onBoard == true and row.item ~= nil
 end

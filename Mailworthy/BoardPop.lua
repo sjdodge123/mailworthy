@@ -75,11 +75,11 @@ local function whoPop(board)
     end
     if board.bank and ns.Pins.Any() then
         out.feet[#out.feet + 1] = { text = ns.PinsUI.ButtonText(#ns.Pins.List()), away = true,
-            press = function() ns.PinsUI.Show(S.frame) end }
+            press = function() ns.PinsUI.Show(Board.Window()) end }
     end
     out.feet[#out.feet + 1] = board.bank
-        and { text = "Settings...", away = true, press = function() ns.SettingsUI.Show(S.frame, "pick") end }
-        or { text = "Mail routing...", away = true, press = function() ns.RoutesUI.Show(S.frame) end }
+        and { text = "Settings...", away = true, press = function() ns.SettingsUI.Show(Board.Window(), "pick") end }
+        or { text = "Mail routing...", away = true, press = function() ns.RoutesUI.Show(Board.Window()) end }
     if S.withMark(board.name, "") ~= "" and not board.none then out.note = ns.Comms.MARK_KEY end
     return out
 end
@@ -117,7 +117,7 @@ function Board.Popped() return B.pop and (B.pop.key or true) or nil end
 
 --- Open it: `kind` "who" with a board's key, or "ideas". `from`: the button pressed, where the highlight goes back.
 function Board.Pop(kind, key, from)
-    if ns.Mailer.Busy() or B.carry or not Board.Showing() then return false end
+    if Board.Busy() or B.carry or not Board.Showing() then return false end
     B.pop = { kind = kind, key = key, from = from }
     Board.Draw()
     if not B.pop then return false end
@@ -150,12 +150,12 @@ function Board.OnPop(button) return button:GetParent() == pop end
 -- The widgets ----------------------------------------------------------------------------
 
 local function run(spec)
-    if not spec or ns.Mailer.Busy() then return end
+    if not spec or Board.Busy() then return end
     if spec.away then Board.Close() end
     B.said, B.offer = nil, nil
-    ns.Mailer.Dismiss()
+    Board.Dismiss()
     spec.press()
-    UI.Refresh()
+    Board.Refresh()
 end
 
 --- At login (Board.Create).
@@ -211,7 +211,7 @@ local function place(b, spec, right, y)
         b:SetText(spec.text)
         W.SetToggled(b, spec.on == true)
     end
-    S.at(b, right, y, "TOPRIGHT", pop)
+    Board.At(b, right, y, "TOPRIGHT", pop)
     b:Show()
     return right - W.WidthOf(b, 70) - 4
 end
@@ -252,7 +252,7 @@ function Board.DrawPop(width, height)
             right = place(row.act, spec.act, right, by + 3)
             right = place(row.give, spec.give, right, by + 3)
             if not spec.tall then row.label:SetWidth(math.max(60, wide + right - 16)) end
-            S.at(row.label, 12, y, nil, pop)
+            Board.At(row.label, 12, y, nil, pop)
             row.label:Show()
             y = spec.tall and by - LINE or W.Under(row.label, y, LINE, 8)
         else
@@ -266,7 +266,7 @@ function Board.DrawPop(width, height)
         if spec then
             foot.button:SetText(spec.text)
             W.SetToggled(foot.button, spec.on == true)
-            S.at(foot.button, x, y - 4, nil, pop)
+            Board.At(foot.button, x, y - 4, nil, pop)
             foot.button:Show()
             x = x + W.WidthOf(foot.button, 70) + 4
         else
@@ -276,7 +276,7 @@ function Board.DrawPop(width, height)
     if #say.feet > 0 then y = y - 32 end
     pop.note:SetText(say.note or "")
     if say.note then
-        S.at(pop.note, 12, y - 2, nil, pop)
+        Board.At(pop.note, 12, y - 2, nil, pop)
         y = y - 18
     end
     local tall = -y + 6
@@ -290,7 +290,7 @@ function Board.DrawPop(width, height)
     end
     px = math.max(Model.MARGIN, math.min(px, width - wide - Model.MARGIN))
     py = math.min(-24, math.max(py, -(height - tall - 12)))
-    S.at(pop, px, py)
+    Board.At(pop, px, py)
     shade:Show()
     pop:Show()
 end

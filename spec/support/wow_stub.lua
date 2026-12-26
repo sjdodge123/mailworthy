@@ -581,10 +581,13 @@ _G.C_Container = {
         -- the specs with the bank's event, and state.bankUsable. Anything else falls through to "used".
         elseif s().bankOpen and s().bankUsable ~= false and bankType ~= nil and at(bag, slot) then
             -- A full bank takes nothing (the item stays where it is), except a stack that merges into one it
-            -- already holds (state.bankMerges[itemID]). state.bankRefuses: the call does nothing at all.
+            -- already holds (state.bankMerges[itemID]). state.bankRefuses: the call does nothing at all
+            -- (true: for every item; or { [itemID] = true }).
             local item = at(bag, slot)
             local merges = (s().bankMerges or {})[item.itemID]
-            if not s().bankRefuses and ((s().bankFree or 20) > 0 or merges) then
+            local refuses = s().bankRefuses
+            if type(refuses) == "table" then refuses = refuses[item.itemID] end
+            if not refuses and ((s().bankFree or 20) > 0 or merges) then
                 s().banked = s().banked or {}
                 table.insert(s().banked, { bag = bag, slot = slot, itemID = item.itemID, count = item.stackCount or 1,
                     bankType = bankType })

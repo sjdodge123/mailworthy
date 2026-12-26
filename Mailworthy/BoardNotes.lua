@@ -7,7 +7,7 @@
 local _, ns = ...
 
 local W, Model, Board = ns.Widgets, ns.BoardModel, ns.Board
-local S, B = ns.MailWindow.shared, ns.Board.shared
+local B = ns.Board.shared
 
 local BUTTONS = 4        -- the most one notice has (a suggestion: While grouped, Bind, Not for them, Not now)
 local HEIGHT = 34        -- two lines of its text
@@ -24,7 +24,7 @@ local function now() return tonumber((GetTime and GetTime())) or 0 end
 local function press(i)
     local note = B.notices and B.notices[B.note or 1]
     local spec = note and note.buttons[i]
-    if not spec or ns.Mailer.Busy() or now() - (B.noteAt or -1) < SETTLE then return end
+    if not spec or Board.Busy() or now() - (B.noteAt or -1) < SETTLE then return end
     Board.Light(nil)
     B.said, B.offer, B.rest = nil, nil, nil
     local key = B.noteKey
@@ -109,7 +109,7 @@ function Board.DrawNotes(y, width)
     local right = -Model.MARGIN
     if #list > 1 then
         B.noteNext:SetText(string.format("%d/%d  >", B.note, #list))
-        S.at(B.noteNext, right, y - 4, "TOPRIGHT")
+        Board.At(B.noteNext, right, y - 4, "TOPRIGHT")
         B.noteNext:Show()
         right = right - W.WidthOf(B.noteNext, 48) - 4
         if #list > 2 then right = right - 30 else B.noteBack:Hide() end
@@ -123,7 +123,7 @@ function Board.DrawNotes(y, width)
         if spec then
             slot.button:SetText(spec.text)
             W.SetToggled(slot.button, spec.on == true)
-            S.at(slot.button, right, y - 4, "TOPRIGHT")
+            Board.At(slot.button, right, y - 4, "TOPRIGHT")
             slot.button:Show()
             right = right - W.WidthOf(slot.button, 50) - 4
         else
@@ -132,7 +132,7 @@ function Board.DrawNotes(y, width)
     end
     local text = note and ("|cffffd100!|r " .. (note.new and "|cff33ff99new|r " or "") .. note.text) or Board.HelpText(B.ctx.pad)
     B.notice:SetText((text:gsub("\n", " ")))
-    S.at(B.notice, Model.MARGIN + 2, y)
+    Board.At(B.notice, Model.MARGIN + 2, y)
     local room = width + right - Model.MARGIN - 10
     local m = note and note.meter
     for _, t in ipairs(meter) do t:Hide() end
@@ -142,7 +142,7 @@ function Board.DrawNotes(y, width)
         local more = math.min(METER - paid, math.floor(METER * m.share / m.total))
         room = math.max(1, textWidth)
         for i, w in ipairs({ METER, paid, more }) do
-            S.at(meter[i], Model.MARGIN + 2 + room + 6 + (i == 3 and paid or 0), y - HEIGHT / 2 + 4)
+            Board.At(meter[i], Model.MARGIN + 2 + room + 6 + (i == 3 and paid or 0), y - HEIGHT / 2 + 4)
             meter[i]:SetWidth(math.max(1, w))
             if w > 0 then meter[i]:Show() end
         end

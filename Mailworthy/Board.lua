@@ -21,17 +21,20 @@ Board.stats = { draws = 0, last = 0, worst = 0, scan = 0, worstScan = 0 } -- /mw
 
 -- The board's state and widgets, shared with BoardCarry.lua (not for other modules): frame, result, ctx,
 -- model (Model.Build), page, pages (board or shelf key -> its page), boards, cards, shelves, rows.
-local B = { page = 1, pages = {}, boards = {}, cards = {}, shelves = {}, rows = {}, open = {}, next = { card = 1, row = 1 } }
+local B = { page = 1, pages = {}, boards = {}, cards = {}, shelves = {}, rows = {}, open = {},
+    next = { card = 1, row = 1, act = 1 } }
 Board.shared = B
 
 local BOARDS = 1 + (Model.COLUMNS - 1) * Model.PER_COLUMN
 local CARDS = 4 * Model.CARDS -- cards made: three lanes of a page, or two opened boards of two lanes
 local ROWS = 4 * Model.Lane(1, true) + Model.SHELF_ROWS -- rows made: four lanes of them, and the shelves'
 local BUTTON = 18 -- the height of the small buttons on a board
-local SHELF_TITLE = { vendor = "Vendor", bank = "Bank", bags = "Your bags" }
+local SHELF_TITLE = { post = "By mail", vendor = "Vendor", bank = "Bank", bags = "Your bags" }
 local SHELF_TAG = { vendor = P.V, bank = P.BH }
-local SHELF_ICON = { vendor = "Interface\\Icons\\INV_Misc_Coin_01", bank = "Interface\\Icons\\INV_Misc_Key_03",
-    bags = "Interface\\Icons\\INV_Misc_Bag_08" }
+local HEADINGS = { mail = { "At this mailbox", "Not in this mail" }, vendor = { "At this vendor", "Not for this vendor" },
+    bank = { "At this bank", "Not for this bank" } }
+local SHELF_ICON = { post = "Interface\\Icons\\INV_Letter_15", vendor = "Interface\\Icons\\INV_Misc_Coin_01",
+    bank = "Interface\\Icons\\INV_Misc_Key_03", bags = "Interface\\Icons\\INV_Misc_Bag_08" }
 local LETTER = "Interface\\Icons\\INV_Letter_15"
 local AUCTION_ICON = "Interface\\Icons\\INV_Hammer_15"
 
@@ -41,42 +44,130 @@ local function clock()
     return ok and tonumber(ms) or 0
 end
 
+-- Where the board stands -----------------------------------------------------------------
+--
+-- One board, in the mail window, the vendor's or the bank's (operator, 2026-12-26: "make sure the vendor and bank
+-- windows are built as well"): never two at once, since the game has one of those windows open at a time. Each is
+-- a host: what the board needs of the window around it, so nothing else here asks which one it is.
+--   frame    the window;  list = the widgets of its list, hidden while the board shows
+--   refresh  reads the bags again and draws;  busy, dismiss = its run is going; forget the last run's line
+--   main     its big button;  texts(total, fees) fills the two lines beside it
+--   room     how wide the window may get where it stands, or nil: not known
+--   lock     (optional) told of an item locked or unlocked here
+--   act, one, canAct, verb, resized  a dock's (BoardDocks.lua)
+-- The board's frame is ours and goes from one to the other (SetParent); nothing is made again.
+B.hosts, B.place = {}, Model.MAIL
+
+function Board.Host() return B.hosts[B.place] end
+function Board.Window() return B.hosts[B.place].frame end
+function Board.Place() return B.place end
+--- Away from a mailbox: the vendor's window or the bank's.
+function Board.Docked() return B.place ~= Model.MAIL end
+function Board.Busy() return ns.Mailer.Busy() or B.hosts[B.place].busy() end
+function Board.Dismiss() return B.hosts[B.place].dismiss() end
+function Board.Refresh() return B.hosts[B.place].refresh() end
+function Board.Shelves() return Model.ShelvesAt(B.place) end
+--- Put a widget at `x`, `y` in the board (or in `to`).
+function Board.At(widget, x, y, point, to) S.at(widget, x, y, point, to or B.frame) end
+
+-- What a closed window forgets: the item in hand, the picked ones, what was opened, how wide it was.
+local function reset()
+    Board.Cancel(true)
+    Board.Close(true)
+    Board.Unselect(true)
+    B.over, B.note, B.want, B.offer, B.rest = nil, nil, nil, nil, nil
+    B.open = {}
+    B.needs, B.measured, B.columns = nil, nil, nil -- the next visit's names and boards decide its width
+end
+
+-- The window's own buttons stay over the board's art.
+local function raiseButtons(host)
+    for _, b in ipairs(host.buttons or {}) do
+        if b.SetFrameLevel then b:SetFrameLevel(B.frame:GetFrameLevel() + 12) end
+    end
+end
+
+local function take(place)
+    if B.place == place then return end
+    local old, host = B.hosts[B.place], B.hosts[place]
+    reset()
+    B.model, B.moved = nil, nil
+    B.place = place
+    B.frame:SetParent(host.frame)
+    B.frame:ClearAllPoints()
+    B.frame:SetAllPoints(host.frame)
+    B.frame:SetFrameLevel(host.frame:GetFrameLevel() + 1)
+    raiseButtons(host)
+    B.title:SetText(host.title)
+    ns.Log.Add("board", "in the %s window", place)
+    if old.frame:IsVisible() then old.refresh() end -- its list, where the board was
+end
+
+--- At login: a window the board can stand in (above).
+function Board.AddHost(place, host)
+    B.hosts[place] = host
+    local frame = host.frame
+    frame:HookScript("OnShow", function() if Board.Chosen() then take(place) end end)
+    frame:HookScript("OnHide", function()
+        if B.place ~= place then return end
+        reset()
+        for key, other in pairs(B.hosts) do -- a window that showed its list because the board stood here
+            if key ~= place and Board.Chosen() and other.frame:IsVisible() then
+                take(key)
+                return other.refresh()
+            end
+        end
+    end)
+    ns.Nav.SetFilter(frame, function(button) return B.place ~= place or Board.Reaches(button) end)
+    ns.Nav.SetStart(frame, function()
+        if B.place ~= place or not Board.Showing() then return nil end
+        local first = B.model and B.model.boards[1].compact and B.rows[1] or B.cards[1]
+        return first.button:IsShown() and first.button or nil
+    end)
+end
+
 -- Which face shows -----------------------------------------------------------------------
 
 --- Can the board show: its switch is on and it was made at login.
 function Board.Available() return B.frame ~= nil end
---- Does the mail window draw as the board (rather than the lists)?
-function Board.Wanted() return Board.Available() and MailworthyDB.mailView ~= "list" end
+--- Does the player see the board rather than the lists? One choice for the three windows.
+function Board.Chosen() return Board.Available() and MailworthyDB.mailView ~= "list" end
+--- Does this window draw as the board? Not while the board stands in another one on screen (/mw vendor at a mailbox).
+function Board.Wanted(place)
+    if not Board.Chosen() then return false end
+    return B.place == place or not B.hosts[B.place].frame:IsVisible()
+end
 --- Is the board on screen?
 function Board.Showing() return B.frame ~= nil and B.frame:IsVisible() == true end
 function Board.Frame() return B.frame end
-function Board.SendButton() return B.send end
+function Board.SendButton() return Board.Host().main end
 
---- Switch the mail window to the board, or to its lists; remembered. Not while a send runs: its Stop stays
---- where it was pressed.
-function Board.Choose(on)
-    if ns.Mailer.Busy() or not Board.Available() then return end
+--- Switch a window to the board, or to its lists; remembered, for all three. Not while a send runs: its Stop
+--- stays where it was pressed.
+function Board.Choose(on, place)
+    if not Board.Available() or Board.Busy() then return end
     MailworthyDB.mailView = not on and "list" or nil
-    ns.Log.Add("board", "mail window shown as %s", on and "the board" or "the list")
+    ns.Log.Add("board", "shown as %s", on and "the board" or "the list")
+    if on then take(place or Model.MAIL) end
     Board.Cancel(true)
-    UI.Refresh()
+    Board.Refresh()
     ns.Nav.Revalidate()
 end
 
---- Show the face UI.Refresh draws: the lists' own frame (S.body) or the board's.
-function Board.View(on)
+--- Show the face a window's refresh draws: its lists, or the board.
+function Board.View(on, place)
     if not B.frame then return end
+    if on then take(place) end
+    local host = B.hosts[place]
+    for _, widget in ipairs(host.list) do if on then widget:Hide() else widget:Show() end end
     if on then
-        S.body:Hide()
-        S.title:Hide()
+        for key, other in pairs(B.hosts) do if key == place then other.main:Show() else other.main:Hide() end end
         B.frame:Show()
-    else
+    elseif B.place == place then
         B.frame:Hide()
-        S.title:Show()
-        S.body:Show()
     end
     -- The board has a frame of its own art: the dialog's border would stand around it twice.
-    if S.frame.SetBackdropBorderColor then S.frame:SetBackdropBorderColor(1, 1, 1, on and B.metal and 0 or 1) end
+    if host.frame.SetBackdropBorderColor then host.frame:SetBackdropBorderColor(1, 1, 1, on and B.metal and 0 or 1) end
 end
 
 -- Art ------------------------------------------------------------------------------------
@@ -167,11 +258,18 @@ end
 
 -- Items ----------------------------------------------------------------------------------
 
+--- An item is about to be locked or unlocked here: the window's list keeps what was kept from it apart.
+function Board.Locking(item, on)
+    local host = Board.Host()
+    if host.lock then host.lock(item, on) end
+end
+
 -- A press on an item: locked, or unlocked (a list row's press: every stack, on this character).
 local function toggleLock(row)
-    if not row.item or ns.Mailer.Busy() then return end
+    if not row.item or Board.Busy() then return end
     if Board.PressItem(row.item) then return end -- several at once (BoardSelect.lua)
-    ns.Mailer.Dismiss() -- what shows changes: the last run's receipt no longer describes it
+    Board.Dismiss() -- what shows changes: the last run's receipt no longer describes it
+    Board.Locking(row.item, not ns.Locks.IsItemLocked(row.item.itemID))
     ns.Moves.ForgetUndo()
     B.offer, B.want, B.rest = nil, nil, nil
     ns.Locks.ToggleItem(row.item.itemID, row.item.link, "Leather board")
@@ -194,7 +292,7 @@ B.plain = plain
 local function markRow()
     local now, row = ns.Nav.Current(), B.over
     if now then row = S.rowOf[now] end
-    if not (row and row.onBoard and row.item) or ns.Mailer.Busy() or B.carry then row = nil end
+    if not (row and row.onBoard and row.item) or Board.Busy() or B.carry then row = nil end
     if B.marked and B.marked ~= row then B.marked.mark:Hide() end
     B.marked = row
     if row then row.mark:Show() end
@@ -271,12 +369,19 @@ function Board.WhyLine(item)
     return UI.ItemText(item.link, item.count) .. (why and ("|cffaaaaaa: " .. tostring(why) .. "|r") or "")
 end
 
+--- What a one-line row says beside its item's name.
+function Board.RowText(item)
+    return B.model.notes and B.model.notes[item] or B.model.dock and Model.DockLine(item, B.model.at[item], B.ctx.bankAlt)
+        or Model.Line(item)
+end
+--- The board or shelf an item stands on, on screen.
+function Board.PlaceAt(item) return B.model and B.model.at and B.model.at[item] or (Model.PlaceOf(item)) end
+
 local function fillItem(row, item, staying)
     row.item, row.staying = item, staying
     row.icon:SetTexture(item.icon)
     ns.Border.ShowMark(row.locked, ns.Valuation.Is(item.result, ns.Valuation.K.locked))
     row.name:SetText(UI.ItemText(item.link, item.count))
-    row.why:SetText(staying and Model.Short(item) or Model.Why(item))
     local on = Board.Picked(item)
     for _, t in ipairs({ row.picked, row.check }) do if on then t:Show() else t:Hide() end end
     row.button:Show()
@@ -296,16 +401,42 @@ local ITEM, SHELF_ITEM = 12 + 48 + 24, 12 + 30 + 26 -- what the name has beside 
 -- A label's own width, and a little for the client's rounding.
 local function ownWidth(label) return (W.LabelWidth(label) or 0) + 2 end
 
+-- "Sell" or "Bank" at the right of an item on the vendor's or the bank's own board: just this one, now. What it takes
+-- of the row's width; not while several are picked or in hand, or a run is going.
+local function placeAct(row, item, x, y, width, height)
+    local host = Board.Host()
+    local took = 0
+    if host.act and Board.PlaceAt(item) == B.place then
+        took = B.actWidth + 6
+        local b = B.acts[B.next.act]
+        if b and not (B.sel or B.selecting or B.carry or B.ctx.busy) then
+            B.next.act = B.next.act + 1
+            b.item, b.key = item, B.place
+            b:SetText(host.act)
+            Board.At(b, x + width - B.actWidth - 3, y - math.floor((height - BUTTON) / 2))
+            if host.canAct() then b:Enable() else b:Disable() end
+            b:Show()
+        end
+    end
+    row.button:SetSize(width - took, height) -- the item's own press ends where the button starts
+    return took
+end
+
+-- The line under an item's name on a card (`detail`: on an opened board, what it is worth too).
+local function underText(item, detail)
+    return B.model.dock and Model.DockUnder(item, B.model.at[item], B.ctx.bankAlt, detail) or Model.Under(item, detail)
+end
+
 local function placeCard(item, x, y, width)
     local row = B.cards[B.next.card]
     if not row then return end
     B.next.card = B.next.card + 1
-    S.at(row.button, x, y)
-    row.button:SetSize(width, Model.ROW - 3)
-    row.name:SetWidth(width + 12 - ITEM)
-    row.why:SetWidth(width + 12 - ITEM)
+    Board.At(row.button, x, y)
+    local took = placeAct(row, item, x, y, width, Model.ROW - 3)
+    row.name:SetWidth(width + 12 - ITEM - took)
+    row.why:SetWidth(width + 12 - ITEM - took)
     fillItem(row, item, item.result.action ~= "mail")
-    row.why:SetText(Model.Under(item, B.detail))
+    row.why:SetText(underText(item, B.detail))
     local tag = Model.Tag(item)
     row.tag:SetText(tag and tag.text or "")
     if tag then
@@ -320,12 +451,14 @@ local function placeRow(item, x, y, width)
     local row = B.rows[B.next.row]
     if not row then return end
     B.next.row = B.next.row + 1
-    S.at(row.button, x, y)
-    row.button:SetSize(width, Model.SHELF_ROW - 1)
+    Board.At(row.button, x, y)
     fillItem(row, item, item.result.action ~= "mail")
-    row.why:SetText(Model.Line(item))
+    row.why:SetText(Board.RowText(item))
     -- The reason at its own width, the name in the rest (never under 60 px).
-    local room = width + 12 - SHELF_ITEM
+    local took = placeAct(row, item, x, y, width, Model.SHELF_ROW - 1)
+    row.why:ClearAllPoints()
+    row.why:SetPoint("RIGHT", -26, 0)
+    local room = width + 12 - SHELF_ITEM - took
     local why = math.min(W.LabelWidth(row.why) and ownWidth(row.why) or 70, room - 60)
     row.why:SetWidth(why)
     row.name:SetWidth(room - why - 6)
@@ -375,8 +508,8 @@ end
 
 --- Skip once on a board (Model.Build's), or its Undo: every binding of theirs, or the bank alt.
 function Board.Skip(board)
-    if ns.Mailer.Busy() or not Board.CanSkip(board) then return false end
-    ns.Mailer.Dismiss()
+    if Board.Busy() or not Board.CanSkip(board) then return false end
+    Board.Dismiss()
     if board.bank then
         ns.Bags.SkipBankAlt(not ns.Bags.BankAltSkipped())
     else
@@ -384,7 +517,7 @@ function Board.Skip(board)
             if board.skipping then ns.Routes.Unskip(key) else ns.Routes.SkipOnce(key) end
         end
     end
-    UI.Refresh()
+    Board.Refresh()
     return true
 end
 --- Is there something to skip on it (a food or a spare bag for one of the account's own isn't a binding's)?
@@ -438,7 +571,7 @@ local function createBoard(i, name)
     b.empty:SetPoint("TOPLEFT", 14, -Model.HEAD - 4)
     b.empty:SetJustifyH("LEFT")
     if i == 1 then -- without a bank alt: the way to pick one, on its board
-        b.choose = W.Button(b, "Choose bank alt...", 150, function() ns.SettingsUI.Show(S.frame, "pick") end, name .. "Choose")
+        b.choose = W.Button(b, "Choose bank alt...", 150, function() ns.SettingsUI.Show(Board.Window(), "pick") end, name .. "Choose")
         b.choose:SetPoint("BOTTOMLEFT", 10, 6)
         b.choose:Hide()
     end
@@ -447,6 +580,7 @@ local function createBoard(i, name)
 end
 
 local function emptyText(board)
+    if board.dock then return "Nothing in your bags is for " .. (board.key == Model.VENDOR and "the vendor." or "your bank.") end
     if board.seller then return "Nothing in your bags is worth listing." end
     if board.none then return "No bank alt: what's worth selling stays in your bags." end
     if board.skipped then return "Skipped this time: what goes here stays in your bags." end
@@ -456,7 +590,11 @@ end
 -- A board's name, and what its picture and edge take of the board's width.
 local NAME, COG = 46, 22
 local PORTRAIT = 60 -- the window's own picture, left of the top row
-local function nameOf(board) return board.none and "Bank alt" or S.withMark(board.name, board.name) end
+local shelfTitle
+local function nameOf(board)
+    if board.dock then return shelfTitle(board.key) end
+    return board.none and "Bank alt" or S.withMark(board.name, board.name)
+end
 
 -- The width a column and the shelves need for every name to stand whole, whatever the font (AGENTS "Windows and
 -- labels": the window gets wider before a name is cut; one the screen has no room for is whole in its tooltip).
@@ -470,7 +608,7 @@ local function measure()
     local head, card, row = B.boards[1].name, B.cards[1].name, B.rows[1]
     local function line(item)
         row.name:SetText(UI.ItemText(item.link, item.count))
-        row.why:SetText(Model.Short(item))
+        row.why:SetText(Board.RowText(item))
         return ownWidth(row.name) + ownWidth(row.why) + 6 + SHELF_ITEM
     end
     for _, board in ipairs(B.model.boards) do
@@ -481,7 +619,7 @@ local function measure()
                 needs.col = math.max(needs.col, line(item))
             else
                 card:SetText(UI.ItemText(item.link, item.count))
-                needs.col = math.max(needs.col, ownWidth(card) + ITEM)
+                needs.col = math.max(needs.col, ownWidth(card) + ITEM + (board.dock and B.actWidth + 6 or 0))
             end
         end
     end
@@ -490,13 +628,22 @@ local function measure()
     end
 end
 
+-- What an item's card on an opened board takes, its worth in words included (`board`: nil on a shelf).
+local function cardNeed(item, board)
+    local card = B.cards[1]
+    card.name:SetText(UI.ItemText(item.link, item.count))
+    card.why:SetText(underText(item, true))
+    return math.max(ownWidth(card.name), ownWidth(card.why)) + ITEM - 12 + (board and board.dock and B.actWidth + 6 or 0)
+end
+
 -- A board's name, picture and buttons, for the frame `b` (one of the page's, or an opened one).
 local function dress(b, board, width)
     b.board, b.key = board, board.key
-    b.Paint((board.skipped or board.none or board.mails == 0) and "off" or "on")
-    local entry = B.alts[board.none and "" or ns.Util.NameKey(board.name) or ""]
-    if board.seller then
-        b.face:SetTexture(AUCTION_ICON)
+    local goes = board.dock and #board.items or board.mails
+    b.Paint((board.skipped or board.none or goes == 0) and "off" or "on")
+    local entry = B.alts[(board.none or board.dock) and "" or ns.Util.NameKey(board.name) or ""]
+    if board.seller or board.dock then
+        b.face:SetTexture(board.dock and SHELF_ICON[board.key] or AUCTION_ICON)
         b.face:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     else
         face(b.face, entry and entry.class)
@@ -505,7 +652,7 @@ local function dress(b, board, width)
     b.note:SetWidth(width - NAME)
     b.name:SetText(nameOf(board))
     b.note:SetText(Board.NoteText(board, entry ~= nil))
-    if board.none or board.seller or B.ctx.busy then b.cog:Hide() else b.cog:Show() end
+    if board.none or board.seller or board.dock or B.ctx.busy then b.cog:Hide() else b.cog:Show() end
     b.skip:SetText(board.skipping and "Undo skip" or "Skip once")
     W.SetToggled(b.skip, board.skipping)
     if Board.CanSkip(board) then b.skip:Show() else b.skip:Hide() end
@@ -520,7 +667,7 @@ end
 local function fillBoard(b, place, top, at)
     local board = place.board
     b.x, b.y = at.x, top - place.y
-    S.at(b, b.x, b.y)
+    Board.At(b, b.x, b.y)
     b:SetSize(at.width, place.height)
     dress(b, board, at.width)
     b:Show()
@@ -532,6 +679,7 @@ local function itemsText(n) return n == 0 and "nothing" or string.format("%d ite
 
 --- Pure: the line under a board's name: who they are, and how many mails go.
 function Board.NoteText(board, mine)
+    if board.dock then return board.note or "" end
     if board.none then return "optional" end
     if board.seller then -- on the bank alt: what listing it all brings over the vendor
         local gain = 0
@@ -547,8 +695,9 @@ function Board.NoteText(board, mine)
     return board.mails > 0 and string.format("%s · %d mail%s", who, board.mails, board.mails == 1 and "" or "s") or who
 end
 
-local function shelfTitle(key)
+function shelfTitle(key)
     local tag = SHELF_TAG[key]
+    if key == Model.POST and ns.Config.IsBankAltHere() then return "To list, or by mail" end
     return SHELF_TITLE[key] .. (tag and ("  " .. P.Hex(tag.fg) .. tag.text .. "|r") or "")
 end
 local function createShelf(key)
@@ -570,8 +719,9 @@ end
 local function fillShelf(place, top, x)
     local f = B.shelves[place.key]
     f.x, f.y = x, top - place.y
-    S.at(f, f.x, f.y)
+    Board.At(f, f.x, f.y)
     f:SetSize(B.shelf, place.height)
+    f.name:SetText(shelfTitle(place.key))
     local before, paged = f.pager.Show(place.key, #place.items, place.rows)
     f.note:SetText(paged and "" or itemsText(#place.items))
     f:Show()
@@ -579,6 +729,22 @@ local function fillShelf(place, top, x)
 end
 
 -- The window ------------------------------------------------------------------------------
+
+-- The room for the window right of the mail window, or nil when the client doesn't say.
+local function room()
+    local mail = rawget(_G, "MailFrame")
+    local right = type(mail) == "table" and type(mail.GetRight) == "function" and tonumber((mail:GetRight())) or nil
+    local screen = tonumber((UIParent:GetWidth()))
+    return right and screen and screen > 0 and (screen - right - 12) or nil
+end
+
+-- At a mailbox: what the list says (S.FillTotals, S.FillSend).
+local function mailTexts(total, fees)
+    total:SetText(S.totalLine:GetText() or "")
+    fees:SetText(S.totalNote:GetText() or "")
+    B.send:SetText(S.sendButton:GetText() or "Send")
+    if S.sendButton:IsEnabled() then B.send:Enable() else B.send:Disable() end
+end
 
 --- At login, inside the mail window (`frame`): everything the board ever shows.
 function Board.Create(frame)
@@ -601,15 +767,19 @@ function Board.Create(frame)
     local title = W.Label(f, "GameFontNormal")
     title:SetPoint("TOP", 0, -5)
     title:SetText("Mailworthy")
+    B.title = title
 
     -- The top row: what the list has under its rows, and the way to the list.
-    B.settings = W.Button(f, "Settings...", 84, function() ns.SettingsUI.Show(frame) end, "MailworthyBoardSettings")
+    B.settings = W.Button(f, "Settings...", 84, function() ns.SettingsUI.Show(Board.Window()) end, "MailworthyBoardSettings")
     B.bags = W.Button(f, "Bags", 56, function() UI.ToggleBags() end, "MailworthyBoardBags")
     W.Tip(B.bags, "Bags", "Opens or closes your bags.")
     B.routing = W.Button(f, "Mail routing...", 110, function() ns.RoutesUI.Show(frame) end, "MailworthyBoardRouting")
     B.returns = W.AutoGrow(W.Button(f, "Return to sender", 130, function() UI.ToggleReturns() end, "MailworthyBoardReturn"))
     B.list = W.Button(f, "List", 50, function() Board.Choose(false) end, "MailworthyBoardList")
-    W.Tip(B.list, "List", "Shows the same mail as a list, with every switch and notice. Board there comes back.")
+    W.Tip(B.list, "List", function()
+        return (Board.Docked() and "Shows the same items as a list." or "Shows the same mail as a list, with every switch and notice.")
+            .. " Board there comes back. One choice for the mailbox, the vendor and the bank."
+    end)
     B.summary = W.Button(f, "Bank alt summary...", 140, function() ns.BankAlt.ShowWindow(frame) end, "MailworthyBoardSummary")
     B.sendBack = W.AutoGrow(W.Button(f, "Send back", 80, function() UI.ToggleSendBack() end, "MailworthyBoardSendBack"))
     B.sendBack:SetHeight(BUTTON)
@@ -626,7 +796,7 @@ function Board.Create(frame)
     B.moreBack:SetHeight(BUTTON)
 
     for i = 1, BOARDS do B.boards[i] = createBoard(i, "MailworthyBoard" .. i) end
-    for _, key in ipairs(Model.SHELVES) do createShelf(key) end
+    for _, key in ipairs(Model.EVERY_SHELF) do createShelf(key) end
     for i = 1, CARDS do
         local row = itemButton("MailworthyBoardCard" .. i, 34)
         row.name:SetPoint("TOPLEFT", 46, -6)
@@ -645,6 +815,23 @@ function Board.Create(frame)
         row.why:SetPoint("RIGHT", -26, 0)
         row.why:SetJustifyH("RIGHT")
         B.rows[i] = row
+    end
+    B.acts = {}
+    for i = 1, CARDS do
+        local b = W.Button(f, "Sell", 44, function(self)
+            if self.item and not Board.Busy() then
+                Board.Close(true)
+                Board.Host().one(self.item)
+            end
+        end, "MailworthyBoardAct" .. i)
+        b:SetHeight(BUTTON)
+        b:SetFrameLevel(f:GetFrameLevel() + 8)
+        B.actWidth = math.max(B.actWidth or 0, W.Grow(b, 44))
+        b:SetText("Bank")
+        B.actWidth = math.max(B.actWidth, W.Grow(b, 44))
+        b:Hide()
+        W.Tip(b, nil, function() return b.item and Board.Host().actTip or "" end)
+        B.acts[i] = b
     end
 
     -- The bottom: the last move and what can be done about it (BoardCarry), the total, the fees, Send.
@@ -671,7 +858,7 @@ function Board.Create(frame)
     B.legend = W.Label(f, "GameFontHighlightSmall")
     B.legend:SetJustifyH("RIGHT")
     Board.CreateOpen(createBoard, { dress = dress, items = placeItems, title = shelfTitle, count = itemsText, icon = SHELF_ICON,
-        auction = AUCTION_ICON, face = face, name = nameOf, pager = pager })
+        auction = AUCTION_ICON, face = face, name = nameOf, pager = pager, need = cardNeed })
     Board.CreateCarry()
     B.select = W.Button(f, "Select", 60, function() Board.ToggleSelecting() end, "MailworthyBoardSelect")
     B.select:SetHeight(BUTTON)
@@ -683,28 +870,22 @@ function Board.Create(frame)
     -- D-pad reaches it (Bags' place, which the controller UI doesn't have).
     S.boardButton = W.Button(S.body, "Board", 66, function() Board.Choose(true) end, "MailworthyMailBoard")
     W.Tip(S.boardButton, "Board", "Shows the same mail as boards, one for each place it goes.")
-    -- The window's own buttons stay over the board's art.
-    for _, b in ipairs({ frame.CloseButton, S.setupButton, W.FoldButton(frame) }) do
-        if b and b.SetFrameLevel then b:SetFrameLevel(f:GetFrameLevel() + 12) end
-    end
     ns.Nav.OnSelect(markRow)
-    frame:HookScript("OnHide", function()
-        Board.Cancel(true)
-        Board.Close(true)
-        Board.Unselect(true)
-        B.over, B.note, B.want, B.offer, B.rest = nil, nil, nil, nil, nil
-        B.open = {}
-        B.needs, B.measured, B.columns = nil, nil, nil -- the next visit's names and boards decide its width
-    end)
-    ns.Nav.SetFilter(frame, function(button) return Board.Reaches(button) end)
-    ns.Nav.SetStart(frame, function()
-        if not Board.Showing() then return nil end
-        local first = B.model and B.model.boards[1].compact and B.rows[1] or B.cards[1]
-        return first.button:IsShown() and first.button or nil
-    end)
+    Board.AddHost(Model.MAIL, { frame = frame, title = "Mailworthy", list = { S.body, S.title }, main = B.send, room = room,
+        buttons = Board.TitleButtons(frame, S.setupButton), busy = ns.Mailer.Busy, dismiss = ns.Mailer.Dismiss,
+        refresh = function() UI.Refresh() end, texts = mailTexts })
+    raiseButtons(Board.Host())
     ns.Log.Add("board", "created: %d boards, %d cards, %d rows; %s", BOARDS, #B.cards, #B.rows,
         B.metal and "Forever's art" or "no art on this client: plain")
     return f
+end
+
+--- A window's own title-bar buttons, over the board's art: X, "-" and what else it has.
+function Board.TitleButtons(frame, more)
+    local list = { frame.CloseButton }
+    list[#list + 1] = W.FoldButton(frame)
+    list[#list + 1] = more
+    return list
 end
 
 --- The list's Board button for a scan (UI.Layout gives the button row's `y`): there only when the board can show.
@@ -722,21 +903,9 @@ function Board.PlaceSwitch(y, pad)
     b:Show()
 end
 
---- The room for the window right of the mail window, or nil when the client doesn't say.
-local function room()
-    local mail = rawget(_G, "MailFrame")
-    local right = type(mail) == "table" and type(mail.GetRight) == "function" and tonumber((mail:GetRight())) or nil
-    local screen = tonumber((UIParent:GetWidth()))
-    return right and screen and screen > 0 and (screen - right - 12) or nil
-end
-
---- The total, the fees or the run's progress, and Send: what the list says (S.FillTotals, S.FillSend).
+--- The total, the fees or the run's progress, and the window's big button.
 function Board.Texts()
-    if not B.frame then return end
-    B.total:SetText(S.totalLine:GetText() or "")
-    B.fees:SetText(S.totalNote:GetText() or "")
-    B.send:SetText(S.sendButton:GetText() or "Send")
-    if S.sendButton:IsEnabled() then B.send:Enable() else B.send:Disable() end
+    if B.frame then Board.Host().texts(B.total, B.fees) end
 end
 
 local function legendText()
@@ -750,9 +919,9 @@ local function legendText()
             or n > 0 and { { G.FACE_BOTTOM, "add, or take off" }, ns.Features.On("padPick") and { G.FACE_LEFT, "move " .. n } or false,
                 { G.FACE_RIGHT, "let go" } }
             or { { G.FACE_BOTTOM, "lock (hold: select)" }, ns.Features.On("padPick") and { G.FACE_LEFT, "move" } or false,
-                { G.FACE_TOP, "Send" }, { G.FACE_RIGHT, #B.open > 0 and "all boards" or "close" },
+                { G.FACE_TOP, Board.Host().verb or "Send" }, { G.FACE_RIGHT, #B.open > 0 and "all boards" or "close" },
                 { G.STICK_LEFT_PRESS, #B.open > 0 and "put back" or "open" },
-                ns.Features.On("padFold") and W.CanFold(S.frame) and { G.STICK_RIGHT_PRESS, "fold" } or false }
+                ns.Features.On("padFold") and W.CanFold(Board.Window()) and { G.STICK_RIGHT_PRESS, "fold" } or false }
         local words = {}
         for _, k in ipairs(keys) do
             if k then words[#words + 1] = G.Glyph(k[1]) .. " " .. k[2] end
@@ -768,13 +937,18 @@ function Board.Fill(result, ctx, shown)
     B.result, B.ctx = result, ctx
     B.alts = {}
     for _, c in ipairs(ns.Characters.Mailable()) do B.alts[ns.Util.NameKey(ns.Routes.Clean(c.name) or c.name) or ""] = c end
-    B.model = Model.Build(result, { bankAlt = ctx.bankAlt, skipped = ctx.skipped, bindings = ns.Routes.List(),
-        seller = ns.Config.IsBankAltHere() })
+    if ctx.dock then -- the vendor's window or the bank's (BoardDocks.lua)
+        B.model = Model.Dock(result, B.place, ctx.dock.items, ctx.dock.left)
+        B.model.boards[1].note = ctx.dock.note
+    else
+        B.model = Model.Build(result, { bankAlt = ctx.bankAlt, skipped = ctx.skipped, bindings = ns.Routes.List(),
+            seller = ns.Config.IsBankAltHere() })
+    end
     local m = B.moved
     B.moved = nil
     if m and m.many then B.offer = ns.Moves.AlwaysMany(m.many, m.move) elseif m then Board.Offer(m.item, m.move, m.from) end
     Board.KeepSelected()
-    B.notices = S.Notices(shown)
+    B.notices = ctx.dock and {} or S.Notices(shown)
     for i, note in ipairs(Board.Questions()) do table.insert(B.notices, i, note) end -- what a move asks comes first
     Board.Follow(result) -- an item being moved, in the new scan
     Board.Draw()
@@ -786,22 +960,30 @@ end
 function Board.Draw()
     if not (B.frame and B.model) then return end
     Board.stats.draws = Board.stats.draws + 1
-    local at, pad, busy = S.at, B.ctx.pad, B.ctx.busy
-    local space, seller = room(), B.model.boards[1].seller == true
-    B.columns = Model.Columns(B.model.boards, not space or space >= Model.ROOMY, B.columns)
-    local lay = Model.Layout(B.model.boards, B.page, B.columns)
+    local at, pad, busy = Board.At, B.ctx.pad, B.ctx.busy
+    local space, seller, dock = Board.Host().room(), B.model.boards[1].seller == true, B.model.dock
+    local lay
+    if dock then
+        B.columns = Model.DockLanes(#B.model.boards[1].items, B.columns)
+        lay = Model.DockLayout(B.model.boards[1], B.columns)
+    else
+        B.columns = Model.Columns(B.model.boards, not space or space >= Model.ROOMY, B.columns)
+        lay = Model.Layout(B.model.boards, B.page, B.columns)
+    end
     B.page, B.places = lay.page, lay.places
     measure()
     -- The top row, from the right, under the title bar's own buttons (Setup, "-", X). The window is wide enough for it.
     B.returns:SetText(ns.Returns.On() and "Return to sender: on" or "Return to sender")
     W.SetToggled(B.returns, ns.Returns.On())
-    if S.returnButton:IsShown() then B.returns:Show() else B.returns:Hide() end
+    if not dock and S.returnButton:IsShown() then B.returns:Show() else B.returns:Hide() end
     if UI.CanToggleBags(pad) then B.bags:Show() else B.bags:Hide() end
     if seller then B.summary:Show() else B.summary:Hide() end
     for _, b in ipairs({ B.returns, B.list }) do
         if busy then b:Disable() else b:Enable() end
     end
-    for _, b in ipairs({ B.settings, B.routing, B.list }) do b:Show() end
+    B.settings:Show()
+    B.list:Show()
+    if dock then B.routing:Hide() else B.routing:Show() end
     local x = -Model.MARGIN
     for _, b in ipairs({ B.settings, B.bags, B.routing, B.returns, B.summary, B.list }) do
         if b:IsShown() then
@@ -809,25 +991,35 @@ function Board.Draw()
             x = x - W.WidthOf(b, 100) - 6
         end
     end
-    B.needs.col = math.max(B.needs.col, Model.ColumnFor(lay.columns, PORTRAIT - x))
-    local col, width, shelf = Model.Widths(lay.columns, space, B.needs.col, B.needs.shelf)
+    local opened = Board.Opened()
+    local col, width, shelf, spread
+    if dock then
+        col, width, shelf = Model.DockWidths(lay.columns, space, B.needs.col, B.needs.shelf, math.max(PORTRAIT - x,
+            #opened > 1 and Model.DOCK_OPEN or 0))
+        spread = { { x = Model.MARGIN, width = col } }
+    else
+        B.needs.col = math.max(B.needs.col, Model.ColumnFor(lay.columns, PORTRAIT - x))
+        col, width, shelf = Model.Widths(lay.columns, space, B.needs.col, B.needs.shelf)
+        spread = Model.Spread(lay, col)
+    end
     B.shelf = shelf
-    local spread = Model.Spread(lay, col)
-    S.frame:SetWidth(width)
+    width = Board.OpenWidth(opened, width, space)
+    local window = Board.Window()
+    local was = window:GetWidth()
+    window:SetWidth(width)
 
     local y = -68
     Board.DrawNotes(y, width)
     y = y - Board.NOTES_HEIGHT
     local shelfX = width - Model.MARGIN - shelf
-    B.next = { card = 1, row = 1 }
-    local opened = Board.Opened()
+    B.next = { card = 1, row = 1, act = 1 }
     local others = spread[2] and spread[2].x or Model.MARGIN -- where the mail starts: after the bank alt's own list
     at(B.sells, Model.MARGIN + 2, y - 2)
     at(B.here, (seller and others or Model.MARGIN) + 2, y - 2)
     at(B.stays, shelfX + 2, y - 2)
     B.sells:SetText(seller and #opened == 0 and "To sell here" or "")
-    B.here:SetText(#opened == 0 and (not seller or spread[2]) and "At this mailbox" or "")
-    B.stays:SetText(#opened == 0 and "Not in this mail" or "")
+    B.here:SetText(#opened == 0 and (not seller or spread[2]) and HEADINGS[B.place][1] or "")
+    B.stays:SetText(#opened == 0 and HEADINGS[B.place][2] or "")
     local owned = false
     for _, board in ipairs(B.model.boards) do owned = owned or board.owner == true end
     if owned and #opened == 0 then
@@ -866,10 +1058,15 @@ function Board.Draw()
             b:Hide()
         end
     end
-    for _, place in ipairs(Model.ShelfLayout(B.model.shelves)) do
-        if #opened == 0 then fillShelf(place, y, shelfX) else B.shelves[place.key]:Hide() end
+    for _, f in pairs(B.shelves) do f:Hide() end
+    for _, place in ipairs(#opened == 0 and Model.ShelfLayout(B.model.shelves, Board.Shelves()) or {}) do
+        fillShelf(place, y, shelfX)
     end
     Board.DrawOpen(opened, y, width)
+    for i = B.next.act, #B.acts do
+        B.acts[i].item, B.acts[i].key = nil, nil
+        B.acts[i]:Hide()
+    end
     clearFrom(B.cards, B.next.card)
     clearFrom(B.rows, B.next.row)
     y = y - Model.HEIGHT - 8
@@ -882,13 +1079,15 @@ function Board.Draw()
     B.fees:SetWidth(width - 2 * Model.MARGIN - 256)
     local under = W.Under(B.total, y, 18, 3)
     at(B.fees, Model.MARGIN + 2, under)
-    at(B.send, -Model.MARGIN, y, "TOPRIGHT")
+    at(Board.SendButton(), -Model.MARGIN, y, "TOPRIGHT")
     y = math.min(y - 38, W.Under(B.fees, under, 16, 4))
     local legend, lines = legendText()
     B.legend:SetText(legend)
+    B.legend:SetWidth(width - 2 * Model.MARGIN - 4)
     at(B.legend, -Model.MARGIN - 2, y - 2, "TOPRIGHT")
-    if lines > 0 then y = y - 14 * lines - 4 end
-    S.frame:SetHeight(-y + 10)
+    if lines > 0 then y = W.Under(B.legend, y, 14 * lines + 4, 6) end
+    window:SetHeight(-y + 10)
+    if Board.Host().resized and math.abs((was or 0) - width) > 1 then Board.Host().resized() end
     Board.DrawPop(width, -y + 10)
     markRow()
 end
@@ -896,9 +1095,10 @@ end
 --- What the report says of the board: is it on, and how long a scan and a redraw took on this machine.
 function Board.ReportLines()
     local s = Board.stats
-    return { string.format("leather board: %s, shown as %s; drawn %d times, last %.1f ms, slowest %.1f ms; bags read in "
-        .. "%.1f ms, slowest %.1f ms; %s", B.frame and "on" or "off", Board.Wanted() and "the board" or "the list",
-        s.draws, s.last, s.worst, s.scan, s.worstScan, B.metal and "Forever's art" or "plain") }
+    return { string.format("leather board: %s, shown as %s, last in the %s window; drawn %d times, last %.1f ms, slowest "
+        .. "%.1f ms; bags read in %.1f ms, slowest %.1f ms; %s", B.frame and "on" or "off", Board.Chosen() and "the board"
+        or "the list", B.place, s.draws, s.last, s.worst, s.scan, s.worstScan, B.metal and "Forever's art" or "plain"),
+        "  what it learned: " .. ns.Habits.Describe() }
 end
 
 --- A bag read for the mail window, timed (UI.Refresh).

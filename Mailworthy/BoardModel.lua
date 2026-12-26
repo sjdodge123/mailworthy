@@ -26,7 +26,13 @@ Model.ROOMY = 2 * Model.MARGIN + Model.COLUMNS * Model.NARROW + (Model.COLUMNS -
 Model.ALT = "alt" -- the bank alt's board
 Model.AUCTION = "ah" -- on the bank alt itself, in that one's place: what it is to list at the auction house
 Model.VENDOR, Model.BANK, Model.BAGS = "vendor", "bank", "bags"
-Model.SHELVES = { Model.VENDOR, Model.BANK, Model.BAGS }
+Model.SHELVES = { Model.VENDOR, Model.BANK, Model.BAGS } -- at a mailbox
+Model.MAIL = "mail" -- the places the board stands at: a mailbox, Model.VENDOR, Model.BANK
+Model.POST = "post" -- away from a mailbox: all that goes by mail, on one shelf
+Model.EVERY_SHELF = { Model.POST, Model.VENDOR, Model.BANK, Model.BAGS }
+local SHELVES_AT = { [Model.VENDOR] = { Model.POST, Model.BANK, Model.BAGS }, [Model.BANK] = { Model.POST, Model.VENDOR, Model.BAGS } }
+--- Pure: the shelves beside the boards at a place, in their order.
+function Model.ShelvesAt(place) return SHELVES_AT[place] or Model.SHELVES end
 
 function Model.PersonKey(name) return "p:" .. tostring(Util.NameKey(ns.Routes.Clean(name) or name)) end
 
@@ -153,6 +159,66 @@ function Model.Build(scan, o)
         b.skipped = b.skipping and #b.items == 0
     end
     return { boards = boards, shelves = shelves }
+end
+
+-- Away from a mailbox ---------------------------------------------------------------------------
+
+Model.DOCK, Model.DOCK_OPEN = 330, 760 -- the vendor's or the bank's board of one lane; the window with two opened
+
+--- The vendor's window or the bank's (`place`: Model.VENDOR, Model.BANK), for a scan valued as the bag tags are: one
+--- board, `main` = the items that window sells or banks, and the rest on the shelves: what goes by mail on one, the
+--- other place's, and Your bags. `left`: { { item, text }, ... }, what the window doesn't take though its tag says so
+--- (another player mailed it here, no vendor buys it): in the bags, and its row says why.
+--- Returns Model.Build's, with `dock` = place, `at` = { [item] = the key it stands on }, `notes` = { [item] = text }.
+function Model.Dock(scan, place, main, left)
+    local board = { key = place, name = place, dock = true, items = main, mails = 0, routes = {}, holding = 0 }
+    local at, notes, shelves = {}, {}, {}
+    for _, key in ipairs(Model.ShelvesAt(place)) do shelves[key] = {} end
+    for _, item in ipairs(main) do at[item] = place end
+    local function put(item, key)
+        if at[item] then return end
+        at[item] = key
+        table.insert(shelves[key], item)
+    end
+    for _, l in ipairs(left or {}) do
+        notes[l.item] = l.text
+        put(l.item, Model.BAGS)
+    end
+    for _, list in ipairs({ scan.mail or {}, scan.keep or {} }) do
+        for _, item in ipairs(list) do
+            local key, how = Model.PlaceOf(item)
+            if how == "held" then key = Model.BANK end -- held for another character: in this one's bank until then
+            put(item, key == place and Model.BAGS or shelves[key] and key or Model.POST)
+        end
+    end
+    shelves[Model.BAGS] = locksFirst(shelves[Model.BAGS])
+    return { boards = { board }, shelves = shelves, dock = place, at = at, notes = notes }
+end
+
+--- Pure: lanes of that board: one, and two for more than fit in it. Never fewer while the window is open.
+function Model.DockLanes(items, least) return math.max(least or 1, items > Model.CARDS and 2 or 1) end
+
+--- Pure: Model.Layout's for it.
+function Model.DockLayout(board, lanes)
+    return { places = { { board = board, column = 1, y = 0, height = Model.HEIGHT, rows = Model.CARDS, lanes = lanes } },
+        spans = { 1 }, page = 1, pages = 1, columns = lanes }
+end
+
+--- Pure: that board's width, the window's and the shelves'. `need`: what one item's card takes (as a column of the
+--- mailbox's would); `least`: the least the window is wide. Short of `room` the shelves give first, as there.
+function Model.DockWidths(lanes, room, need, shelfNeed, least)
+    local function across(each) return lanes * (each - 12) + (lanes - 1) * 6 + 12 end
+    local fixed = 2 * Model.MARGIN + Model.SHELF_SPACE
+    local col = across(math.max(lanes > 1 and Model.WIDE or Model.DOCK, need or 0))
+    local shelf = math.max(Model.SHELF_WIDTH, shelfNeed or 0)
+    local over = room and fixed + col + shelf - room or 0
+    if over > 0 then
+        shelf = math.max(Model.SHELF_WIDTH, shelf - over)
+        over = fixed + col + shelf - room
+    end
+    if over > 0 then col = math.max(across(Model.LEAST), col - over) end
+    col = math.max(col, (least or 0) - fixed - shelf)
+    return col, fixed + col + shelf, shelf
 end
 
 --- Pure: `room` rows shared among lists that need `needs[i]`: each one at least, then one more each in turn
@@ -301,13 +367,14 @@ function Model.Spread(lay, col)
 end
 
 --- Pure: opened boards `counts` items each, side by side in `width`: { { x, width, rows, lanes, compact }, ... }.
---- Cards where they all fit, else rows; `most`: the cards there are for each.
-function Model.OpenLayout(counts, width, most)
-    -- (most: the cards there are)
+--- Cards where they all fit, else rows; `most`: the cards there are for them; `need`: what a card must have to stand
+--- whole (a second lane only where it has that).
+function Model.OpenLayout(counts, width, most, need)
     local list, n = {}, #counts
     local each = math.floor((width - (n - 1) * Model.COL_GAP) / n)
     for i, count in ipairs(counts) do
-        local lanes = math.max(1, math.min(math.floor((each - 6) / (Model.NARROW - 6)), math.floor(most / n / Model.CARDS)))
+        local lanes = math.max(1, math.min(math.floor((each - 6) / (math.max(Model.NARROW - 12, need or 0) + 6)),
+            math.floor(most / n / Model.CARDS)))
         local compact = count > lanes * Model.OpenRows(false)
         list[i] = { x = (i - 1) * (each + Model.COL_GAP), width = each, lanes = lanes, compact = compact,
             rows = Model.OpenRows(compact) }
@@ -315,17 +382,30 @@ function Model.OpenLayout(counts, width, most)
     return list
 end
 
---- Pure: the shelves' places: { { key, items, y, height, rows }, ... } down their one column.
-function Model.ShelfLayout(shelves)
-    local n, needs, used = #Model.SHELVES, {}, 0
-    for i, key in ipairs(Model.SHELVES) do needs[i] = math.max(1, #shelves[key]) end
+--- Pure: how wide `counts` opened boards are, side by side, for a card of `need` to stand whole in each lane (two lanes
+--- where one doesn't hold the board's items, and there are cards for both).
+function Model.OpenWidth(counts, most, need)
+    local n, each = #counts, 0
+    for _, count in ipairs(counts) do
+        local lanes = math.max(1, math.min(2, math.ceil(count / Model.OpenRows(false)), math.floor(most / n / Model.CARDS)))
+        if count > lanes * Model.OpenRows(false) then lanes = 1 end -- one-line rows (OpenLayout)
+        each = math.max(each, lanes * need + (lanes - 1) * 6 + 12)
+    end
+    return n * each + (n - 1) * Model.COL_GAP
+end
+
+--- Pure: the shelves' places: { { key, items, y, height, rows }, ... } down their one column. `keys`: which (Model.ShelvesAt).
+function Model.ShelfLayout(shelves, keys)
+    keys = keys or Model.SHELVES
+    local n, needs, used = #keys, {}, 0
+    for i, key in ipairs(keys) do needs[i] = math.max(1, #shelves[key]) end
     local fixed = n * (Model.SHELF_HEAD + Model.SHELF_FOOT) + (n - 1) * Model.SHELF_GAP
     local room = math.floor((Model.HEIGHT - fixed) / Model.SHELF_ROW)
     local rows = Model.Share(needs, room)
     for _, r in ipairs(rows) do used = used + r end
     local spare = math.floor((Model.HEIGHT - fixed - used * Model.SHELF_ROW) / n)
     local places, y = {}, 0
-    for i, key in ipairs(Model.SHELVES) do
+    for i, key in ipairs(keys) do
         local height = Model.SHELF_HEAD + rows[i] * Model.SHELF_ROW + Model.SHELF_FOOT + spare
         places[i] = { key = key, items = shelves[key], y = y, height = height, rows = rows[i] }
         y = y + height + Model.SHELF_GAP
@@ -399,13 +479,44 @@ function Model.Under(item, detail)
     return (text:gsub("^ · ", ""))
 end
 
---- What an opened board says after that: what a stack brings at the auction house and at a vendor.
-function Model.Worth(item)
+--- What an opened board says after that: what a stack brings at the auction house and at a vendor (or only the first).
+function Model.Worth(item, auctionOnly)
     local n, out = item.count or 1, ""
     local ah = type(item.price) == "table" and tonumber(item.price.ah) or nil
     if ah and not item.bound then out = " · auction " .. ns.Valuation.Money(ah * n) end
-    if (tonumber(item.vendor) or 0) > 0 then out = out .. " · vendor " .. ns.Valuation.Money(item.vendor * n) end
+    if not auctionOnly and (tonumber(item.vendor) or 0) > 0 then out = out .. " · vendor " .. ns.Valuation.Money(item.vendor * n) end
     return out
+end
+
+--- What a row on the vendor's or the bank's shelves says: who it goes to by mail, else as at a mailbox.
+function Model.DockLine(item, key, bankAlt)
+    local r = item.result or {}
+    local first = ns.MailWindow.shared.called
+    if key == Model.POST then
+        if r.to then return first(r.to) end
+        if ns.Config.IsBankAltHere() then return "to list" end
+        if not bankAlt then return "for a bank alt" end
+        return first(bankAlt) .. (r.route == "bank" and " holds" or "")
+    end
+    if r.heldFor then return "for " .. first(r.heldFor[1]) end
+    return Model.Short(item)
+end
+
+--- What a card on the vendor's or the bank's own board says under the item's name: what it brings there, or what it is
+--- kept for. (Why: the line under the boards and the tooltip.)
+function Model.DockUnder(item, key, bankAlt, detail)
+    local r = item.result or {}
+    local text
+    if key == Model.VENDOR then
+        text = ns.Valuation.Money((tonumber(item.vendor) or 0) * (item.count or 1))
+            .. (ns.Valuation.Is(r, ns.Valuation.K.soulbound) and " · soulbound" or "")
+    elseif key == Model.BANK then
+        text = r.heldFor and ("held for " .. ns.MailWindow.shared.called(r.heldFor[1]))
+            or r.neededBy and not r.moved and ("for your " .. r.neededBy) or Model.Short(item)
+    else
+        text = Model.DockLine(item, key, bankAlt)
+    end
+    return ((text .. (detail and (key == Model.VENDOR and Model.Worth(item, true) or Model.Worth(item)) or "")):gsub("^ · ", ""))
 end
 
 -- A shelf row's reason in a word or two; the whole one is in the item's tooltip.

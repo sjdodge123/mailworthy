@@ -65,6 +65,8 @@ local PRICE_LEAST = 90     -- the price column: the least it takes (it grows wit
 local NAME_LEAST = 220     -- the item's name and reason: the least they keep; past it the dock gets wider
 local rowWidth             -- a row's width at WIDTH (the Sell button's room taken off)
 local button, win, frame, pager
+local body              -- the list's widgets: the Leather board stands in their place (BoardDocks.lua)
+local boardAll, boardSwitch -- the board's Vendor all, and the list's way to the board
 local docker            -- Widgets.Docker: keeps the dock beside the merchant window
 local wanted = false    -- the merchant opened with something to list and its window isn't up yet: the dock
                         -- opens once it is (or after SETTLE without it)
@@ -73,8 +75,10 @@ local rows = {}
 local sellHead, boundHead, keptHead, emptyLabel, heldLabel, unlistedLabel, totalLabel, statusLabel, sellButton, doneButton
 local open = false      -- a merchant window is open (MERCHANT_SHOW .. MERCHANT_CLOSED)
 local selling = false
+local run               -- the run going: { of = stacks, sold, total = money so far, stop = Stop was pressed }
 local runs = 0          -- counts runs and merchant closings: a step of an older run never sells anything
 -- the items the dock lists: what Vendor all sells, what was kept, and what is tagged V but not listed
+-- (`result`: the scan they are from, for the board)
 local listed = { sell = {}, soulbound = {}, kept = {}, unlisted = {} }
 local kept = {}         -- itemID -> true: kept (locked) from this dock since the merchant opened
 local status            -- { text, warn }: the line after a run
@@ -137,6 +141,13 @@ local function owedBack()
     return ok and type(owed) == "table" and owed or {}
 end
 
+--- Who mailed this character what it hasn't mailed back: item ID -> a player's name (owedBack; the board says it).
+function Vendor.OwedNames()
+    local names = {}
+    for id, list in pairs(owedBack()) do names[id] = type(list) == "table" and list[1] and list[1].to or nil end
+    return names
+end
+
 local function name(item) return (tostring(item.link):match("%[(.-)%]") or tostring(item.link)):lower() end
 local function byName(a, b)
     if name(a) ~= name(b) then return name(a) < name(b) end
@@ -152,11 +163,12 @@ Vendor.UNLISTED_WORDS = { soulbound = "soulbound", owed = "another player mailed
 --- verdict a vendor pays for}, soulbound = {soulbound items a vendor buys: tagged V, listed under their own
 --- heading}, kept = {items kept from the dock this visit, locked}, unlisted = { { item, why } }
 --- (tagged V, not on the list: Vendor.OWED, NO_PRICE, OTHER), notLoaded = how many items have no
---- verdict yet (their data isn't loaded) }, each list by name.
+--- verdict yet (their data isn't loaded), result = the scan }, each list by name.
 --- Never an item another player mailed this character (owedBack): those may go back to them.
 function Vendor.Items()
     local out = { sell = {}, soulbound = {}, kept = {}, unlisted = {}, notLoaded = 0 }
     local result = ns.Bags.Evaluate(ns.BankAlt.Settings())
+    out.result = result
     local owed = owedBack()
     local banksHere = ns.Config.BanksHere()
     heldForReturn = 0
@@ -299,9 +311,10 @@ function Vendor.PastBuyback(n, held)
     return math.max(0, (held or 0) + (n or 0) - Vendor.BUYBACK)
 end
 
---- Pure: the line after a run. `lost`: stacks the Buyback tab no longer holds.
-function Vendor.RunText(sold, total, skipped, why, lost)
-    local text = string.format("Sold %d stack%s for %s.", sold, sold == 1 and "" or "s", money(total))
+--- Pure: the line after a run. `lost`: stacks the Buyback tab no longer holds; `what`: the one item it was about.
+function Vendor.RunText(sold, total, skipped, why, lost, what)
+    local text = what and sold > 0 and string.format("%s sold for %s.", what, money(total))
+        or string.format("Sold %d stack%s for %s.", sold, sold == 1 and "" or "s", money(total))
     if skipped > 0 then text = text .. string.format(" Skipped %d that changed.", skipped) end
     if why then text = text .. " Stopped: " .. why .. "." end
     if sold > 0 then
@@ -315,8 +328,18 @@ function Vendor.RunText(sold, total, skipped, why, lost)
     return text
 end
 
---- Sell these stacks, one every INTERVAL seconds. Stops when the merchant closes or combat starts.
-function Vendor.Sell(stacks)
+--- Stop pressed (the board's Vendor all, while it sells): the run ends before its next stack.
+function Vendor.Stop()
+    if not run then return false end
+    run.stop = true
+    return true
+end
+--- The run going, for the board's lines ({ of, sold, total }), or nil.
+function Vendor.Run() return run end
+
+--- Sell these stacks, one every INTERVAL seconds. Stops when the merchant closes or combat starts. `what`: the one
+--- item they are, for the line after it.
+function Vendor.Sell(stacks, what)
     if selling or #stacks == 0 then return false end
     -- Folded (Widgets.Fold): the list isn't on screen, so nothing is sold, whatever asked (Codex review, 2026-12-03).
     if W.Folded(frame) then return false end
@@ -327,28 +350,33 @@ function Vendor.Sell(stacks)
     end
     selling = true
     runs = runs + 1
-    local run = runs
+    local mine = runs
+    run = { of = #stacks, sold = 0, total = 0 }
     local held = Vendor.Buyback()
     local i, sold, total, skipped = 0, 0, 0, 0
     local function finish(why)
-        selling = false
-        local text = Vendor.RunText(sold, total, skipped, why, Vendor.PastBuyback(sold, held))
+        selling, run = false, nil
+        local text = Vendor.RunText(sold, total, skipped, why, Vendor.PastBuyback(sold, held), what)
         status = { text = text, warn = why ~= nil or Vendor.PastBuyback(sold, held) > 0 }
         ns.Log.Add("vendor", "%s", text)
         ns.Print(text)
         Vendor.Refresh()
     end
     local function step()
-        if run ~= runs or not Vendor.AtMerchant() then return finish("the merchant closed") end
+        if mine ~= runs or not Vendor.AtMerchant() then return finish("the merchant closed") end
         if InCombatLockdown() then return finish("combat") end
+        if run.stop and i < #stacks then return finish("you stopped it") end
         i = i + 1
         local stack = stacks[i]
         if not stack then return finish() end
         local ok, why = Vendor.StillThere(stack)
         if ok then
+            local count = ns.Moves.Doing(ns.Moves.VENDOR, stack.itemID)
             local okUse, err = pcall(C_Container.UseContainerItem, stack.bag, stack.slot)
             if okUse then
                 sold, total = sold + 1, total + stack.price
+                run.sold, run.total = sold, total
+                count()
             else
                 skipped = skipped + 1
                 ns.Log.Add("vendor", "selling %s failed: %s", tostring(stack.link), tostring(err))
@@ -357,6 +385,7 @@ function Vendor.Sell(stacks)
             skipped = skipped + 1
             ns.Log.Add("vendor", "skipped %s (bag %d slot %d): %s", tostring(stack.link), stack.bag, stack.slot, why)
         end
+        ns.Board.RunMoved("vendor")
         C_Timer.After(Vendor.INTERVAL, step)
     end
     ns.Log.Add("vendor", "selling %d stack(s)", #stacks)
@@ -412,6 +441,24 @@ function Vendor.ConfirmText(stacks, bound, past)
     return text
 end
 
+--- Pure: the same question on the board, under its button's "Sell 14? Press again": what can't be had back.
+function Vendor.AskText(bound, past)
+    local parts = {}
+    if (bound or 0) > 0 then parts[1] = string.format("%d soulbound.", bound) end
+    if (past or 0) > 0 then
+        parts[#parts + 1] = string.format("The Buyback tab keeps the last %d: %d can't be bought back.", Vendor.BUYBACK, past)
+    else
+        parts[#parts + 1] = "The merchant's Buyback tab has them if you change your mind."
+    end
+    return table.concat(parts, " ")
+end
+
+--- Pure: the board's line while nothing was sold yet: what the Buyback tab does.
+function Vendor.BuybackText(held)
+    return string.format("The merchant's Buyback tab keeps the last %d stacks%s.", Vendor.BUYBACK,
+        (held or 0) > 0 and string.format(", and holds %d now", held) or "")
+end
+
 local function stackCount(items)
     local n = 0
     for _, item in ipairs(items) do n = n + #(item.slots or {}) end
@@ -444,7 +491,7 @@ end
 
 local function createRow(i)
     local row = {}
-    local b = CreateFrame("Button", "MailworthyVendorRow" .. i, frame)
+    local b = CreateFrame("Button", "MailworthyVendorRow" .. i, body)
     b:SetHeight(ROW - 2)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     local bg = b:CreateTexture(nil, "BACKGROUND")
@@ -478,7 +525,7 @@ local function createRow(i)
         return Vendor.RowTip(row.item, row.kind)
     end)
     -- Sell, at the row's right: just this item, now (what a press on the row did before 2026-12-06).
-    row.sell = W.Button(frame, "Sell", SELL_MIN, function()
+    row.sell = W.Button(body, "Sell", SELL_MIN, function()
         if row.item and row.kind ~= "kept" and not selling then Vendor.Sell(Vendor.StacksOf({ row.item })) end
     end, "MailworthyVendorRow" .. i .. "Sell")
     row.sell:SetHeight(20)
@@ -496,6 +543,69 @@ local function createRow(i)
     rows[i] = row
 end
 
+-- Vendor all (pick 2A): one press sells every listed stack; a run that would push stacks out of the Buyback tab asks
+-- once first. The second press sells what the question named (`asked`), never a list that changed since; a refresh that
+-- changes the list takes the question back (disarm). It also asks before a run that sells a soulbound item (pick 5C,
+-- 2026-12-10: they sell "off the same button"; one sold past the Buyback tab can't be had again, so the one press is
+-- two). The list has one and the board has one (`onBoard`), which is Stop while it sells.
+local function createAll(parent, width, itsName, onBoard)
+    local b = W.ConfirmButton(parent, "", nil, width, function()
+        if selling then return onBoard and Vendor.Stop() end
+        local stacks = asked or Vendor.StacksOf(Vendor.All(listed))
+        asked = nil
+        if #stacks > 0 then Vendor.Sell(stacks) end
+    end, itsName, function(self)
+        asked = Vendor.StacksOf(Vendor.All(listed))
+        local past = Vendor.PastBuyback(#asked, Vendor.Buyback())
+        self:SetText(onBoard and string.format("Sell %d? Press again", #asked)
+            or Vendor.ConfirmText(#asked, stackCount(listed.soulbound), past))
+        if onBoard then ns.Board.Draw() end -- (what was picked or in hand is let go, and the line says what it asks)
+    end, function()
+        asked = nil
+        if selling then return false end
+        if onBoard then ns.Board.Ready() end
+        return #listed.soulbound > 0 or Vendor.PastBuyback(stackCount(Vendor.All(listed)), Vendor.Buyback()) > 0
+    end)
+    if onBoard then W.OnDisarm(b, function() ns.Board.RunMoved("vendor") end) end
+    W.Tip(b, "Vendor all", "Sells every stack listed under To sell and under Soulbound, one after another."
+        .. " Each is checked again right before it sells; it stops when the merchant closes or combat starts. The"
+        .. " merchant's Buyback tab holds the last " .. Vendor.BUYBACK .. ": past that, and before it sells a"
+        .. " soulbound item, it asks first.")
+    return b
+end
+
+-- The list changed while Vendor all asked (a stack looted, sold, kept): the question is taken back.
+local function disarm()
+    if not asked or Vendor.Signature(asked) == Vendor.Signature(Vendor.StacksOf(Vendor.All(listed))) then return end
+    for _, b in ipairs({ sellButton, boardAll }) do
+        if W.Armed(b) then
+            W.Disarm(b)
+            asked = nil
+        end
+    end
+end
+
+-- The lines beside the board's Vendor all, and its words (Board.Texts).
+local function boardTexts(total, fees)
+    local n, sum = stackCount(Vendor.All(listed)), Vendor.Total(Vendor.All(listed))
+    if run then
+        total:SetText(money(run.total) .. " earned")
+        fees:SetText(string.format("%d of %d stack%s sold.", run.sold, run.of, run.of == 1 and "" or "s"))
+    else
+        total:SetText(n > 0 and (money(sum) .. " from this vendor") or "")
+        if asked and W.Armed(boardAll) then
+            fees:SetText("|cffffb060" .. Vendor.AskText(stackCount(listed.soulbound), Vendor.PastBuyback(#asked, Vendor.Buyback()))
+                .. "|r")
+        elseif status then
+            fees:SetText((status.warn and "|cffffb060" or "|cffb6ff9a") .. status.text .. "|r")
+        else
+            fees:SetText(Vendor.AtMerchant() and Vendor.BuybackText(Vendor.Buyback()) or "Open a merchant window to sell.")
+        end
+    end
+    W.SetConfirmText(boardAll, run and (run.stop and "Stopping..." or "Stop") or Vendor.AllText(n, sum, false, Vendor.AtMerchant()))
+    if run and not run.stop or not run and n > 0 and Vendor.AtMerchant() then boardAll:Enable() else boardAll:Disable() end
+end
+
 function Vendor.Create()
     if frame then return frame end
     -- Folded (Widgets.Fold): "Mailworthy: vendor · 3 stacks · 3s 63c". It opens by itself, so a fold is
@@ -506,51 +616,43 @@ function Vendor.Create()
         sub = "What your bags hold that is tagged V: a vendor pays more than the auction house or disenchanting"
             .. " would bring. Press a row to keep it." })
     frame = win.frame
+    body = ns.Board.ListFrame(frame, "MailworthyVendorList")
     docker = W.Docker(frame, Vendor.GAP, Vendor.GAP)
     -- With a controller, Triangle on the merchant window opens a folded dock: no merchant window of the
     -- game's on screen, or that key switched off, and it doesn't fold (Widgets `stuck`).
     W.FoldOptions(frame, { padBack = function()
         return Vendor.Host() ~= nil and ns.Features.On("padVendor") and ns.Features.On("vendorButton")
     end })
-    sellHead = W.Label(frame, "GameFontNormal")
-    boundHead = W.Label(frame, "GameFontNormal")
-    keptHead = W.Label(frame, "GameFontNormal")
+    sellHead = W.Label(body, "GameFontNormal")
+    boundHead = W.Label(body, "GameFontNormal")
+    keptHead = W.Label(body, "GameFontNormal")
     keptHead:SetText("Kept  |cffaaaaaalocked: it stays in your bags; press a row to put it back|r")
-    emptyLabel = W.Label(frame, "GameFontDisableSmall")
-    heldLabel = W.Label(frame, "GameFontDisableSmall")
+    emptyLabel = W.Label(body, "GameFontDisableSmall")
+    heldLabel = W.Label(body, "GameFontDisableSmall")
     heldLabel:SetWidth(WIDTH - 56)
     heldLabel:SetJustifyH("LEFT")
-    unlistedLabel = W.Label(frame, "GameFontDisableSmall")
+    unlistedLabel = W.Label(body, "GameFontDisableSmall")
     unlistedLabel:SetWidth(WIDTH - 56)
     unlistedLabel:SetJustifyH("LEFT")
-    totalLabel = W.Label(frame, "GameFontHighlight")
-    statusLabel = W.Label(frame, "GameFontHighlightSmall")
+    totalLabel = W.Label(body, "GameFontHighlight")
+    statusLabel = W.Label(body, "GameFontHighlightSmall")
     statusLabel:SetWidth(WIDTH - 56)
     statusLabel:SetJustifyH("LEFT")
     for i = 1, Vendor.ROWS do createRow(i) end
-    pager = W.Pager(frame, "MailworthyVendorPage", function() Vendor.Refresh() end)
-    -- Vendor all (pick 2A): one press sells every listed stack; a run that would push stacks out of the
-    -- Buyback tab asks once first.
-    -- The second press sells what the question named (`asked`), never a list that changed since; a
-    -- refresh that changes the list takes the question back (Vendor.Refresh).
-    -- It also asks before a run that sells a soulbound item (pick 5C, 2026-12-10: they sell "off the same
-    -- button"; one sold past the Buyback tab can't be had again, so the one press is two).
-    sellButton = W.ConfirmButton(frame, "", nil, 260, function()
-        local stacks = asked or Vendor.StacksOf(Vendor.All(listed))
-        asked = nil
-        if #stacks > 0 then Vendor.Sell(stacks) end
-    end, "MailworthyVendorSell", function(self)
-        asked = Vendor.StacksOf(Vendor.All(listed))
-        self:SetText(Vendor.ConfirmText(#asked, stackCount(listed.soulbound), Vendor.PastBuyback(#asked, Vendor.Buyback())))
-    end, function()
-        asked = nil
-        return #listed.soulbound > 0 or Vendor.PastBuyback(stackCount(Vendor.All(listed)), Vendor.Buyback()) > 0
-    end)
-    W.Tip(sellButton, "Vendor all", "Sells every stack listed under To sell and under Soulbound, one after another."
-        .. " Each is checked again right before it sells; it stops when the merchant closes or combat starts. The"
-        .. " merchant's Buyback tab holds the last " .. Vendor.BUYBACK .. ": past that, and before it sells a"
-        .. " soulbound item, it asks first.")
+    pager = W.Pager(body, "MailworthyVendorPage", function() Vendor.Refresh() end)
+    sellButton = createAll(body, 260, "MailworthyVendorSell", false)
     doneButton = win.Done("MailworthyVendorDone") -- "Done", like every window (UX review U6)
+    boardSwitch = ns.Board.AddDock("vendor", { win = win, body = body, title = "Mailworthy: vendor", verb = "Vendor all",
+        beside = Vendor.Host, gaps = { Vendor.GAP, Vendor.GAP }, resized = function() docker.Place(Vendor.Host()) end,
+        busy = Vendor.Busy, dismiss = function() status = nil end, refresh = function() Vendor.Refresh() end,
+        lock = function(item, on) kept[item.itemID], status = on or nil, nil end, texts = boardTexts,
+        act = "Sell", actTip = "Sells just this item now. Vendor all sells all of them. Press the item to keep it.",
+        canAct = Vendor.AtMerchant, one = function(item)
+            Vendor.Sell(Vendor.StacksOf({ item }), ns.Util.LinkName(item.link) or tostring(item.link))
+        end, createMain = function(parent, width, mainName)
+            boardAll = createAll(parent, width, mainName, true)
+            return boardAll
+        end })
     -- The way in at the merchant: created on UIParent, then parented (MailButton's reason).
     local merchant = rawget(_G, "MerchantFrame")
     if type(merchant) == "table" and ns.Features.On("vendorButton") and not InCombatLockdown() then
@@ -623,6 +725,17 @@ local function fitColumns(priceWidth)
     return extra
 end
 
+-- What the board shows of the list (Board.DrawDock).
+local function forBoard()
+    local items, left, owed = Vendor.All(listed), {}, nil
+    for _, u in ipairs(listed.unlisted or {}) do
+        if u.why == Vendor.OWED then owed = owed or Vendor.OwedNames() end
+        left[#left + 1] = { item = u.item, text = u.why == Vendor.OWED and owed[u.item.itemID]
+            and ("from " .. ns.MailWindow.shared.called(owed[u.item.itemID])) or Vendor.UNLISTED_WORDS[u.why] or "" }
+    end
+    return { items = items, left = left, note = Vendor.FoldLine(stackCount(items), Vendor.Total(items)) }
+end
+
 function Vendor.Refresh()
     follow()
     local shown = frame ~= nil and frame:IsShown()
@@ -633,6 +746,9 @@ function Vendor.Refresh()
     end
     if not shown then return end
     if items then listed = items end
+    disarm()
+    local width = frame:GetWidth() or WIDTH
+    if ns.Board.DrawDock("vendor", listed.result, forBoard()) then return end
     local all = {}
     for _, item in ipairs(listed.sell) do all[#all + 1] = { item = item, kind = "sell" } end
     for _, item in ipairs(listed.soulbound) do all[#all + 1] = { item = item, kind = "bound" } end
@@ -689,6 +805,7 @@ function Vendor.Refresh()
         end
     end
     fitColumns(widest)
+    if math.abs(width - (frame:GetWidth() or width)) > 1 then docker.Place(Vendor.Host()) end -- (it was the board's)
     y = y - 6
     if pager.Update() then
         win.at(pager.next, -24, y, "TOPRIGHT")
@@ -733,14 +850,13 @@ function Vendor.Refresh()
     else
         statusLabel:Hide()
     end
-    -- The list changed while Vendor all asked (a stack looted, sold, kept): the question is taken back.
-    if asked and W.Armed(sellButton) and Vendor.Signature(asked) ~= Vendor.Signature(Vendor.StacksOf(Vendor.All(listed))) then
-        W.Disarm(sellButton)
-        asked = nil
-    end
     W.SetConfirmText(sellButton, Vendor.AllText(nStacks, total, selling, Vendor.AtMerchant()))
     win.at(sellButton, 24, y)
     win.at(doneButton, -24, y, "TOPRIGHT")
+    if boardSwitch then
+        win.at(boardSwitch, -24 - W.WidthOf(doneButton, 100) - 6, y, "TOPRIGHT")
+        if selling then boardSwitch:Disable() else boardSwitch:Enable() end
+    end
     win.Finish(y, false)
 end
 
@@ -860,7 +976,9 @@ ns.On("PLAYER_LOGIN", function()
     -- A lock toggled anywhere (Alt+click, L3, the Locks window): an item kept here and unlocked elsewhere
     -- goes back on the list, one locked elsewhere leaves it (Codex review, 2026-12-02).
     ns.Locks.OnChanged(function(itemID, locked)
-        if not locked and itemID then kept[itemID] = nil end
+        for id in pairs(kept) do -- (without an item ID: several at once)
+            if not locked and (itemID == nil or itemID == id) and not ns.Locks.IsItemLocked(id) then kept[id] = nil end
+        end
         if frame and frame:IsShown() and not selling then Vendor.Refresh() end
     end)
 end)
@@ -924,6 +1042,7 @@ ns.On("MERCHANT_CLOSED", function()
     wanted = false
     runs = runs + 1 -- a run in progress is over, whatever opens next
     kept = {}
+    ns.Moves.CountStays()
     if not selling then listed = { sell = {}, soulbound = {}, kept = {}, unlisted = {} } end
     if frame and not selling then W.Close(frame) end -- the window, or its folded bar
     Vendor.Refresh()

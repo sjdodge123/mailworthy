@@ -700,7 +700,8 @@ function UI.HandDownTip(on)
         .. "carries and the bags in its bank; an empty slot counts) stays, to be put on. One that isn't is mailed to "
         .. "the highest-level alt that could use it, whatever its price; one no alt could use is valued like any "
         .. "item. Its bank's bags count once it has opened its bank; if the bank turns out to need the bag, the alt "
-        .. "mails it back, unless the alt uses it. An alt counts once it has logged in with this version. A row's switch, a pin and Return to sender still move one."
+        .. "mails it back, unless the alt uses it. An alt counts once it has logged in with this version. A row's "
+        .. "switch, a pin and Return to sender still move one."
 end
 
 --- Pure: the Send food to who eats it button (Food.lua).

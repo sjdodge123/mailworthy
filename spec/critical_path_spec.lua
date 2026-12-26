@@ -5225,6 +5225,103 @@ describe("critical path: mailing", function()
             assertSafeAndComplete(ns, preview, allowed)
         end)
 
+        -- The same board in the vendor's window and the bank's (BoardDocks.lua; operator, 2026-12-26: "make sure the
+        -- vendor and bank windows are built as well"). Nothing is mailed there; what is moved there to the bank alt
+        -- goes at the next mailbox, shown before Send like anything.
+        local function rowAt(id)
+            for _, list in ipairs({ B.cards, B.rows }) do
+                for _, row in ipairs(list) do
+                    if row.item and row.item.itemID == id and row.button:IsVisible() then return row end
+                end
+            end
+        end
+        local function coverOf(kind)
+            for _, group in ipairs({ B.boards, B.shelves }) do
+                for _, f in pairs(group) do
+                    for _, c in ipairs(f:IsShown() and f.covers or {}) do
+                        if c:IsShown() and c.move and c.move.kind == kind then return c end
+                    end
+                end
+            end
+        end
+        local function atVendor()
+            SendMailFrame:Hide()
+            MerchantFrame:Show()
+            ns.Fire("MERCHANT_SHOW")
+            if not ns.Vendor.Frame():IsShown() then ns.Vendor.Toggle("spec") end
+            assert.is_true(ns.Board.Showing(), "the board is what shows")
+        end
+        local function leaveVendor()
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+        end
+
+        it("moved at the vendor's board to the bank alt: mailed at the next mailbox as previewed, once", function()
+            atVendor()
+            rowAt(4865).mark:Click()
+            coverOf(ns.Moves.SELL):Click()
+            assert.equal(0, #WowStub.state.sent, "nothing is mailed from a vendor")
+            _G.MailworthyBoardVendorAll:Click()
+            for _ = 1, 40 do WowStub.runTimers() end
+            for _, s in ipairs(WowStub.state.sold or {}) do
+                assert.are_not.equal(4865, s.itemID, "it left the vendor's board")
+                assert.is_nil(HARD_KEEPS[s.itemID] and s.itemID ~= 6125 and s.itemID or nil, "a hard keep was sold")
+            end
+            leaveVendor()
+            open()
+            local preview = onBoards()
+            assert.equal(BANK_ALT, preview[4865], "shown on the bank alt's board")
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+            close()
+            assert.same({}, ns.Pins.List(), "no rule was made")
+        end)
+
+        it("moved at the bank's board to be banked by the bank alt; locked there, it stays", function()
+            BankFrame:Show()
+            WowStub.state.bankOpen = true
+            ns.Fire("BANKFRAME_OPENED")
+            if not ns.BankDock.Frame():IsShown() then ns.BankDock.Toggle("spec") end
+            for _, id in ipairs({ 4865, 3928 }) do
+                for item in pairs(B.model.at) do -- (it may be on a shelf's second page)
+                    if item.itemID == id then assert.is_true(ns.Board.PickUp(item, "arrows")) break end
+                end
+                coverOf(ns.Moves.HOLD):Click()
+            end
+            ns.Locks.ToggleItem(3928, WowStub.link(3928, "Superior Healing Potion"), "spec")
+            BankFrame:Hide()
+            WowStub.state.bankOpen = false
+            ns.Fire("BANKFRAME_CLOSED")
+            open()
+            local preview = onBoards()
+            assert.equal(BANK_ALT, preview[4865])
+            assert.is_nil(preview[3928], "locked")
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+            assert.same({}, WowStub.state.used or {}, "nothing was used")
+        end)
+
+        it("the vendor's board never sells a hard keep, whatever is put on it", function()
+            atVendor()
+            for id in pairs(HARD_KEEPS) do
+                local row = rowAt(id)
+                if row and id ~= 6125 then -- (a soulbound green a vendor buys is sold there: operator, 2026-12-10)
+                    row.mark:Click()
+                    local cover = ns.Board.Carrying() and coverOf(ns.Moves.VENDOR)
+                    if cover then cover:Click() end
+                    ns.Board.Cancel()
+                end
+            end
+            for _ = 1, 2 do _G.MailworthyBoardVendorAll:Click() end
+            for _ = 1, 40 do WowStub.runTimers() end
+            for _, s in ipairs(WowStub.state.sold or {}) do
+                assert.is_nil(s.itemID ~= 6125 and HARD_KEEPS[s.itemID] or nil, "sold: " .. s.itemID)
+            end
+            leaveVendor()
+        end)
+
         it("several at once: each goes where the boards show it, a locked one and a hard keep stay, sent as previewed", function()
             ns.Locks.ToggleItem(WOOL, "x", "spec")
             open()

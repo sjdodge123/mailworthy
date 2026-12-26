@@ -523,6 +523,20 @@ function Moves.CountStays()
     ns.Habits.EndVisit()
 end
 
+--- A stack is about to be sold or banked: returns what counts the move that put it there, if one did (its habit,
+--- Habits.lua). Asked before, since the move is over as soon as the item has left the bags; called once it went.
+function Moves.Doing(kind, itemID)
+    local on
+    for _, move in pairs(moves) do
+        if move.kind == kind and move.item.itemID == itemID then on = move end
+    end
+    return function()
+        if not on or on.counted then return end
+        on.counted = true
+        ns.Habits.Count(on.item, on)
+    end
+end
+
 --- The mailbox closed: moves by mail and to the bags are over; the vendor's and the bank's wait for them.
 function Moves.EndVisit()
     Moves.CountStays()

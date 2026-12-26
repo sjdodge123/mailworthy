@@ -305,8 +305,8 @@ function UI.Refresh(keepScan)
     S.FillSend(result, ctx, need)
     S.FillReturn(result, ctx)
     S.FillBags(ctx)
-    local board = ns.Board.Wanted()
-    ns.Board.View(board)
+    local board = ns.Board.Wanted("mail")
+    ns.Board.View(board, "mail")
     if board then
         ns.Board.Fill(result, ctx, shown) -- the same scan, total and Send as boards (Board.lua)
     else

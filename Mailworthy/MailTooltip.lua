@@ -174,16 +174,23 @@ function S.hideTooltip()
     if type(GameTooltip) == "table" then GameTooltip:Hide() end
 end
 
+local TIP_ROOM = 260 -- what an item's tooltip is wide, about
+
 function S.showTooltip(row, pad)
     if not row.item or type(GameTooltip) ~= "table" then return S.hideTooltip() end
     tipRow, tipPad = row, pad or false
     local slot = row.item.slots and row.item.slots[1]
     -- The Leather board's boards stand side by side: beside an item, its tooltip would cover the next one. There
-    -- it opens left of the window, over the game's own.
+    -- it opens left of the window, over the game's own; right of one that stands at the screen's left edge.
     GameTooltip:SetOwner(row.button, row.onBoard and "ANCHOR_NONE" or "ANCHOR_RIGHT")
     if row.onBoard then
         GameTooltip:ClearAllPoints()
-        GameTooltip:SetPoint("TOPRIGHT", S.frame, "TOPLEFT", -6, -30)
+        local window = ns.Board.Window()
+        if (tonumber((window:GetLeft())) or TIP_ROOM) < TIP_ROOM then
+            GameTooltip:SetPoint("TOPLEFT", window, "TOPRIGHT", 6, -30)
+        else
+            GameTooltip:SetPoint("TOPRIGHT", window, "TOPLEFT", -6, -30)
+        end
     end
     tipAdded = false
     if slot then pcall(GameTooltip.SetBagItem, GameTooltip, slot.bag, slot.slot) end
