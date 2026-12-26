@@ -50,21 +50,28 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
     local r = item.result or {}
     local verb = pad and "Press" or "Click"
     local pick = pad and not busy and UI.HasPick(item) and ns.Features.On("padPick") and squareLine(item) or nil
+    if ns.Board.Showing() then -- on the Leather board every item moves, and Square moves it
+        pick = not busy and (not pad or ns.Features.On("padPick")) and ns.Board.MoveLine(pad) or nil
+    end
     if staying then
         if ns.Valuation.Is(r, ns.Valuation.K.locked) then
             return "Locked in Mailworthy: it stays in your bags and is never mailed.",
                 busy and UI.BUSY_LINE or (verb .. " to unlock."), pick
         end
-        local where = (UI.PinnedHere(r) and "BH: it stays, to bank here: you pinned it, and "
-                .. tostring(ns.Pins.ModeText()) .. ".")
+        local where = (not r.moved and UI.PinnedHere(r) and "BH: it stays, to bank here: you pinned it, and "
+                .. (ns.Pins.HereFor(item.itemID) and "you chose this character's bank for it" or tostring(ns.Pins.ModeText())) .. ".")
             or (r.heldFor and ("BH: held for " .. ns.Util.ListText(r.heldFor, "nobody") .. ": Send back mails it to them."))
             or (ns.Valuation.BankForCraft(r) and ("BH: bank it here: " .. UI.WhyKept(r) .. "."))
             or ("It stays: " .. UI.StayReason(r) .. ".")
         return where, busy and UI.BUSY_LINE or (verb .. " to lock it, so it always stays."), pick
     end
     local to = r.to or bankAlt
-    local where = to and ((r.route == "return" and "Going back to " or "Mailing to ") .. S.firstName(to)
-        .. (r.pinned and ": you pinned it for your bank alt (BA)." or ".")) or "Mailing."
+    -- On the board, their whole name: its heading is cut where the screen has no room for a long one.
+    local name = to and (ns.Board.Showing() and tostring(to) or S.firstName(to))
+    local where = to and ((r.route == "return" and "Going back to " or "Mailing to ") .. name
+        .. (r.pinned and not r.moved and ": you pinned it for your bank alt (BA)." or ".")) or "Mailing."
+    if r.moved then where = where .. " You moved it here, for this visit." end
+    if r.one then where = where .. " Your binding for this item." end
     -- The pin beats this character's own profession (operator, 2026-11-13): said on the row too.
     if r.pinConflict then
         where = where .. string.format(" Your %s uses it, but the pin wins (Settings > Pinned items: Bank here keeps it).",
@@ -81,7 +88,9 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
     end
     -- A kept material on its way to the auction house (Routes.ToAuction): a price spike moved it, or the
     -- row's AH was pressed; with a spike, both prices and what it is worth over buying it back later.
-    if r.sell and not r.to then
+    if r.sellPin then
+        where = where .. " You pinned it for the auction house (AH)."
+    elseif r.sell and not r.to and not r.moved then
         if r.spike then
             where = where .. string.format(" %s: %s. Sold now, that is %s more than buying it back later at the usual price.%s",
                 r.picked and "You picked AH" or "A price spike", ns.Valuation.SpikeText(r.spike), S.money(r.spike.over),
@@ -165,11 +174,24 @@ function S.hideTooltip()
     if type(GameTooltip) == "table" then GameTooltip:Hide() end
 end
 
+local TIP_ROOM = 260 -- what an item's tooltip is wide, about
+
 function S.showTooltip(row, pad)
     if not row.item or type(GameTooltip) ~= "table" then return S.hideTooltip() end
     tipRow, tipPad = row, pad or false
     local slot = row.item.slots and row.item.slots[1]
-    GameTooltip:SetOwner(row.button, "ANCHOR_RIGHT")
+    -- The Leather board's boards stand side by side: beside an item, its tooltip would cover the next one. There
+    -- it opens left of the window, over the game's own; right of one that stands at the screen's left edge.
+    GameTooltip:SetOwner(row.button, row.onBoard and "ANCHOR_NONE" or "ANCHOR_RIGHT")
+    if row.onBoard then
+        GameTooltip:ClearAllPoints()
+        local window = ns.Board.Window()
+        if (tonumber((window:GetLeft())) or TIP_ROOM) < TIP_ROOM then
+            GameTooltip:SetPoint("TOPLEFT", window, "TOPRIGHT", 6, -30)
+        else
+            GameTooltip:SetPoint("TOPRIGHT", window, "TOPLEFT", -6, -30)
+        end
+    end
     tipAdded = false
     if slot then pcall(GameTooltip.SetBagItem, GameTooltip, slot.bag, slot.slot) end
     -- Nothing in the slot any more (sent a moment ago): the item by its link, so the lines below

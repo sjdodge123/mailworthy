@@ -9,22 +9,52 @@ local UI = ns.MailWindow
 local S = UI.shared
 local W = ns.Widgets
 
---- Pure: the Send button's text: "Send to Roknua", "Send to Roknua, Bob", "Send to Roknua +2".
+UI.SEND_CHARS = 34 -- the most of two names the button says ("Send to Rok Nstone, Rok Androot")
+
+--- Pure: the Send button's text: "Send to Roknua", "Send to Roknua, Bob", "Send to Roknua +2". Recipients who share
+--- a first name are told apart by their whole ones ("Send to Rok, Rok", seen in game 2026-12-26, said nothing).
 --- `recipients` lists the scan's recipients ("" = the bank alt); `skipped`: the bank alt is skipped.
 function UI.SendText(recipients, bankAlt, isBankAlt, skipped)
     if skipped then bankAlt = nil end
     local firstName = S.firstName
-    local names = {}
+    local names, share = {}, {}
     for _, to in ipairs(recipients or {}) do
-        if to == "" then
-            if bankAlt and not isBankAlt then names[#names + 1] = firstName(bankAlt) end
-        else
-            names[#names + 1] = firstName(to)
+        if to == "" then to = not isBankAlt and bankAlt or nil end
+        if to then
+            names[#names + 1] = to
+            share[firstName(to)] = (share[firstName(to)] or 0) + 1
         end
+    end
+    for i, name in ipairs(names) do
+        if share[firstName(name)] == 1 then names[i] = firstName(name) end
     end
     if #names == 0 then return (bankAlt and not isBankAlt) and ("Send to " .. firstName(bankAlt)) or "Send" end
     if #names > 2 then return string.format("Send to %s +%d", names[1], #names - 1) end
-    return "Send to " .. table.concat(names, ", ")
+    local text = "Send to " .. table.concat(names, ", ")
+    return #text > UI.SEND_CHARS and #names > 1 and string.format("Send to %s +1", names[1]) or text
+end
+
+--- Pure: Send's tooltip: everyone it goes to, by their whole name, then what the total under the list leaves out. `s`:
+--- busy, items (on the mail list), recipients (totals.recipients), bankAlt, fees (the note under the total), longShots.
+function UI.SendTipText(s)
+    if s.busy then return "Stops the run. A mail that is on its way still goes." end
+    if (s.items or 0) == 0 then return UI.EmptyText(s.bankAlt ~= nil) end
+    local names = {}
+    for _, to in ipairs(s.recipients or {}) do names[#names + 1] = to ~= "" and to or s.bankAlt end
+    local text = "To " .. ns.Util.ListText(names, "nobody") .. "."
+    if s.fees then text = text .. "\n" .. s.fees:sub(1, 1):upper() .. s.fees:sub(2):gsub("%.$", "") .. "." end
+    if (s.longShots or 0) > 0 then
+        text = text .. string.format("\n%d long shot%s: listed high, and may well not sell.", s.longShots, s.longShots == 1 and "" or "s")
+    end
+    return text
+end
+--- The same for the scan on screen.
+function UI.SendTip()
+    local scan = S.result
+    if not scan then return "" end
+    local _, fees = UI.TotalText(scan)
+    return UI.SendTipText({ busy = ns.Mailer.Busy(), items = #scan.mail, recipients = scan.totals.recipients,
+        bankAlt = ns.Config.BankAlt(), fees = fees, longShots = scan.totals.longShots })
 end
 
 --- The greyed-out Send button's text on the Inbox (the controller reaches Send Mail with its
@@ -147,7 +177,8 @@ function S.CreateButtons()
     S.sendButton = W.Button(frame, "Send", 236, function()
         if ns.Mailer.Busy() then UI.Stop() else UI.Send() end
     end, "MailworthyMailSend")
-    S.settingsButton = W.Button(frame, "Settings...", 110, function() ns.SettingsUI.Show(frame) end,
+    W.Tip(S.sendButton, "Send", function() return UI.SendTip() end)
+    S.settingsButton = W.Button(frame, "Settings...", 110, function() ns.SettingsUI.Show(S.frame) end,
         "MailworthyMailSettings")
     S.returnButton = W.Button(frame, "Return to sender", 160, function() UI.ToggleReturns() end, "MailworthyMailReturn")
     S.bagsButton = W.Button(frame, "Bags", 66, function() UI.ToggleBags() end, "MailworthyMailBags")

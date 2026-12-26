@@ -186,6 +186,43 @@ function S.CreateSuggestions()
     end)
 end
 
+--- Pure: a suggestion in a few words, for the Leather board's one line: "Dana (party, leatherworker, skill 130):
+--- send Light Leather x40 and 2 more?".
+function UI.OfferShort(o)
+    local tags = {}
+    if o.sources and o.sources.party then tags[#tags + 1] = "party" end
+    if o.sources and o.sources.guild then tags[#tags + 1] = "guild" end
+    if not o.party and not o.owed then tags[#tags + 1] = "your alt" end
+    if o.owed then tags[#tags + 1] = "you owe them" end
+    tags[#tags + 1] = ns.Routes.CRAFTER[o.profession] or tostring(ns.Routes.ProfessionName(o.profession))
+    if o.skill then tags[#tags + 1] = "skill " .. o.skill end
+    local what = o.items and #o.items > 0 and ns.Suggest.ItemsText(o.items, 1)
+        or string.format("%d item%s", o.count or 0, o.count == 1 and "" or "s")
+    return string.format("|cffffd100%s|r (%s): send %s?", o.name, table.concat(tags, ", "), what)
+end
+
+--- The suggestions for the Leather board's line (S.Notices), each with the buttons its row has here.
+function S.SuggestionNotices()
+    local out = {}
+    for _, s in ipairs(list) do
+        local row = { s = s }
+        out[#out + 1] = { key = "suggest:" .. ns.Suggest.Key(s), text = UI.OfferShort(s), new = s.new, buttons = {
+            { text = UI.ShortText(s), items = s.items, press = function() accept(row, false) end,
+                tip = s.scope == "group" and "Their materials go to them until one of you leaves the group."
+                    or "Their materials go to them this visit only." },
+            { text = "Bind", items = s.items, press = function() accept(row, true) end,
+                tip = "A binding that stays until you remove it (the cog on their board, or Mail routing...)." },
+            { text = "Not for " .. S.called(s.name), items = s.items, press = function() decline(row) end,
+                tip = "Never suggest this player for this profession again." },
+            { text = "Not now", press = function()
+                ns.Suggest.NotNow()
+                UI.Refresh(true)
+            end, tip = "Hide the suggestions until you close the mailbox. Settings > Suggestions turns them off." },
+        } }
+    end
+    return out
+end
+
 local function hideAll()
     for _, w in pairs(head) do w:Hide() end
     for _, row in ipairs(rows) do

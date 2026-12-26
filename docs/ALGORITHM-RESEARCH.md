@@ -773,6 +773,13 @@ Picks (operator, 2026-12-06), each with the numbers for the case put to them:
   bank has been opened once with this version, a spare no bigger than a carried bag stays, "open your bank
   once so Mailworthy knows its bags". Not picked: only the carried bags count until then (the bag is handed
   down at once; one the bank could have used may go); no hand-down until then, the price rule meanwhile.
+  **Changed on 2026-12-26 to that second option**: "currently the bags will stay on your current character until
+  the bank is opened. this should be default instead to mail them away as long as the current inventory doesnt
+  need them. if the bank is opened later and bags are needed we can mail them back". A spare 8-slot bag while
+  carrying 14/14/12/10, the bank never seen: handed to the alt with a 6-slot bag at once. When the bank turns out
+  to hold a 6-slot bag, the alt's own scan hands the 8 back, if it is still a spare there; one the alt put on
+  stays with it. One no alt could use follows the price rule from the start, so it can be sold before the bank
+  is seen.
 - **The name: "Hand down bags"**, a Settings toggle, each character's own, on by default. Not picked:
   "Outgrown bags to alts" (the recommendation), "Spare bags to alts".
 
@@ -800,7 +807,7 @@ the rule it had.
 What it rests on: that Forever's bank holds a player's bags in the tabs after the first, and the calls that
 give their sizes, are read in Blizzard's source (Camelot/BankFrame.lua, BankDocumentation.lua, 2026-12-06),
 not seen in game; a tab list that is empty, or shorter than the game's count of bought tabs, is taken as not
-arrived yet (the bank stays unseen), while a client without those calls counts as a bank with no bag slots
+arrived yet (the bank stays not seen), while a client without those calls counts as a bank with no bag slots
 (else every bag would wait for a bank that can never be read); a bag's slot count is the tooltip's "N Slot Bag" line, as the payback ideas read it since
 2026-11-22. Which alt should get a bag and whether an alt's upgrade beats a sale are the operator's judgement;
 nothing here is measured. README "Beta unknowns" lists what to check in game.

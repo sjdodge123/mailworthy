@@ -72,6 +72,14 @@ end
 local skipped = setmetatable({}, { __mode = "k" })
 function Nav.Skip(button) if button then skipped[button] = true end end
 
+-- A window's own say in what the D-pad reaches and where it starts (the Leather board: with an item in hand only
+-- the places it can go; its first item rather than the buttons above it). Ours only.
+local filters, starts = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+--- `fn(button)`: false leaves a button of `frame` out of the D-pad's reach.
+function Nav.SetFilter(frame, fn) filters[frame] = fn end
+--- `fn()`: the button `frame` starts on, or nil for its top-left one.
+function Nav.SetStart(frame, fn) starts[frame] = fn end
+
 --- Visible buttons under the window, with their centres. The window's own X (Widgets.Window's
 --- CloseButton) is left out: it sits above every other button, so the top-left start landed on it
 --- and the first Cross closed the window (UX pass, 2026-11-15). Circle closes it with a controller.
@@ -79,10 +87,11 @@ function Nav.Candidates()
     local list = {}
     local root = Nav.Root()
     local close = root and rawget(root, "CloseButton")
+    local filter = root and filters[root]
     local function walk(frame)
         for _, child in ipairs({ frame:GetChildren() }) do
             if child:IsVisible() and child ~= close then
-                if child:IsObjectType("Button") and not skipped[child] then
+                if child:IsObjectType("Button") and not skipped[child] and (not filter or filter(child)) then
                     local x, y = child:GetCenter()
                     if x and y then list[#list + 1] = { button = child, x = x, y = y } end
                 end
@@ -135,9 +144,12 @@ end
 
 function Nav.Current() return current end
 
---- Start (or restart) controller navigation at the top-left button.
+--- Start (or restart) controller navigation at the window's start (Nav.SetStart), else its top-left button.
 function Nav.Reset()
-    local first = Nav.TopLeft(Nav.Candidates())
+    local candidates, root = Nav.Candidates(), Nav.Root()
+    local start = root and starts[root] and starts[root]() or nil
+    if start and entryFor(start, candidates) then return Nav.Select(start) end
+    local first = Nav.TopLeft(candidates)
     Nav.Select(first and first.button or nil)
 end
 

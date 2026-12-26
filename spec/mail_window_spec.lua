@@ -318,6 +318,9 @@ describe("mail window", function()
 
     it("formats item names and reasons for people", function()
         assert.equal("|cffffffffCopper Ore|r |cffaaaaaax20|r", ns.MailWindow.ItemText(WowStub.link(2770, "Copper Ore"), 20))
+        -- The client names the colour instead of spelling it (seen in game 2026-12-26: "[Bolt of Woolen Cloth]").
+        assert.equal("|cnIQ1:Copper Ore|r |cffaaaaaax20|r",
+            ns.MailWindow.ItemText("|cnIQ1:|Hitem:2770::::::::20:::::|h[Copper Ore]|h|r", 20))
         assert.equal("sells better at a vendor", ns.MailWindow.StayReason({ kind = "notWorth", reason = "not worth it", gain = -10 }))
         assert.equal("only 4s 10c more than a vendor (needs 5s)",
             ns.MailWindow.StayReason({ kind = "notWorth", reason = "not worth it", gain = 410, threshold = 500 }))

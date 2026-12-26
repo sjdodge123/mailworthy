@@ -3,7 +3,7 @@
 --   "Mailing" (tab): the bank alt on one row with Change..., then what gets mailed: minimum gain,
 --     listing length, disenchant value, a Here / Alt / Off switch per profession, sell what I gather, send by tag
 --     (AH / DE / BA / V);
---   "Bags and more" (tab): in your bags (tags, lock glow, pins, item tooltips, pin warning, minimap
+--   "Bags and more" (tab): in your bags (tags, lock symbol, pins, item tooltips, pin warning, minimap
 --     button) and the windows (locked items, pinned items, bank alt summary, report);
 --   "Mail routing..." (a button on the tabs' row, on both tabs; not a tab: operator, 2026-11-22,
 --     media/settings-routing-prototype.png, "go with B, move them, call it Mail routing"): the Mail
@@ -345,7 +345,8 @@ local function createMore()
     glowButton = toggle("more", HALF, "Glow", function()
         ns.Config.Set("glowEverywhere", not ns.Config.Flag("glowEverywhere"))
         if ns.Border then ns.Border.RefreshAll() end
-    end, "Locked items glow blue in your bags: always, or only while the Mailworthy window is open.")
+    end, "Locked items show a lock in your bags, and pinned ones glow: always, or only while the Mailworthy "
+        .. "window is open.")
     row("more", ROW, { { tagsButton, LEFT, 0 }, { glowButton, RIGHT, 0 } })
     -- Where this character banks its pinned items (Pins.lua; operator, 2026-11-13): BA or BH.
     pinButton = toggle("more", HALF, "Pins", function()
@@ -641,7 +642,7 @@ local function fillMain(bankAlt, here, choices)
     end
     tagsButton:SetText("Bag tags: " .. (ns.Config.Flag("tagsEverywhere") and "every character" or "bank alt + after Send"))
     W.SetToggled(tagsButton, ns.Config.Flag("tagsEverywhere") == true)
-    glowButton:SetText("Lock glow: " .. (ns.Config.Flag("glowEverywhere") and "always" or "in Mailworthy"))
+    glowButton:SetText("Lock symbol: " .. (ns.Config.Flag("glowEverywhere") and "always" or "in Mailworthy"))
     W.SetToggled(glowButton, ns.Config.Flag("glowEverywhere") == true)
     pinButton:SetText(UI.PinText())
     W.SetToggled(pinButton, ns.Pins.Mode() == ns.Pins.HERE)
@@ -698,8 +699,9 @@ function UI.HandDownTip(on)
     return UI.HandDownText(on) .. ". On: a spare bag that is bigger than one this character uses (the four it "
         .. "carries and the bags in its bank; an empty slot counts) stays, to be put on. One that isn't is mailed to "
         .. "the highest-level alt that could use it, whatever its price; one no alt could use is valued like any "
-        .. "item. Until this character has opened its bank once, such a bag stays. An alt counts once it has logged "
-        .. "in with this version. A row's switch, a pin and Return to sender still move one."
+        .. "item. Its bank's bags count once it has opened its bank; if the bank turns out to need the bag, the alt "
+        .. "mails it back, unless the alt uses it. An alt counts once it has logged in with this version. A row's "
+        .. "switch, a pin and Return to sender still move one."
 end
 
 --- Pure: the Send food to who eats it button (Food.lua).

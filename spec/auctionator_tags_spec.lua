@@ -191,12 +191,9 @@ describe("Mailworthy tags on Auctionator's Selling tab", function()
         for i = 1, 3 do assert.is_nil(tagOf(buttons[i]), "button " .. i .. ": Copper Ore sits in that slot") end
     end)
 
-    it("a fresh lock's glow on Auctionator's icon ends with its flash (Codex review)", function()
+    it("a fresh lock's symbol on Auctionator's icon ends with its flash (Codex review)", function()
         local buttons = newView():Show({ info(ore, 0, 1, 5) })
-        local function glowing()
-            for _, t in ipairs(ns.Border.Glow(buttons[1])) do if not t:IsShown() then return false end end
-            return true
-        end
+        local function glowing() return ns.Border.LockShown(buttons[1]) end
         ns.Locks.ToggleItem(2770, ore, "spec") -- away from the mailbox: a 3 s flash
         assert.is_true(glowing())
         assert.is_nil(tagOf(buttons[1]), "a locked item has no tag")

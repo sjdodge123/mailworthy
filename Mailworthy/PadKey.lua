@@ -8,10 +8,10 @@
 -- (FrameControlsManager:GetActiveFrame(), InputUtil.IsGamepadUIEnabled()):
 --
 --   mail    mail window focused, Mailworthy window closed:  Triangle opens it
---   window  mail window focused, Mailworthy window open:    Triangle closes,
---           D-pad moves Mailworthy's highlight (Nav), Cross presses, Circle closes, Square
+--   window  mail window focused, Mailworthy window open:    Triangle closes (on the Leather board: to Send, and back),
+--           D-pad moves Mailworthy's highlight (Nav), Cross presses (held on a board's item: picks it), Circle closes, Square
 --           moves the highlighted row's pick on (switch padPick), R3 folds the window the
---           highlight is in (Widgets.FoldTop; switch padFold)
+--           highlight is in (Widgets.FoldTop; switch padFold), L3 opens the Leather board's board it is in
 --   bags    bags focused:  L3 locks / unlocks the selected item (Locks), R3 moves its pin on
 --           (Pins); each key has its own switch (padLock, padPin)
 --   merchant  merchant window focused:  Triangle opens / closes the vendor window (Vendor)
@@ -21,6 +21,8 @@
 --           Cross presses, Circle closes it, R3 folds it. Our own window, so no Blizzard
 --           panel needs focus; the bindings go as soon as it closes or folds (a folded
 --           window is hidden: its bar is the mouse's, and the D-pad is the game's again).
+--   board     the vendor window or the bank dock with the Leather board in it, on top of ours: as "window" at a
+--           mailbox, Triangle to Vendor all or Deposit all and back (BoardDocks.lua)
 --
 -- Blizzard binds unused face buttons to nothing while a window is focused and
 -- re-applies its bindings on its own refreshes, so ours are re-applied when
@@ -37,7 +39,7 @@ PadKey.SETS = {
     mail = { PAD4 = "MailworthyPadTriangle" },
     window = {
         PAD4 = "MailworthyPadTriangle", PAD1 = "MailworthyPadCross", PAD2 = "MailworthyPadCircle",
-        PAD3 = "MailworthyPadSquare", PADRSTICK = "MailworthyPadFold",
+        PAD3 = "MailworthyPadSquare", PADRSTICK = "MailworthyPadFold", PADLSTICK = "MailworthyPadOpen",
         PADDUP = "MailworthyPadUp", PADDDOWN = "MailworthyPadDown",
         PADDLEFT = "MailworthyPadLeft", PADDRIGHT = "MailworthyPadRight",
     },
@@ -51,11 +53,15 @@ PadKey.SETS = {
     },
 }
 
-local NAVIGATES = { window = true, settings = true }
+PadKey.SETS.board = PadKey.SETS.window
+
+local NAVIGATES = { window = true, settings = true, board = true }
 -- A key with a switch of its own (/mw feature): bound only while its feature is on.
 PadKey.KEY_FEATURE = { PADLSTICK = "padLock", PADRSTICK = "padPin", PAD3 = "padPick" }
 -- The same key under another switch in another set: R3 moves a pin on in the bags, and folds one of our windows.
-PadKey.SET_KEY_FEATURE = { window = { PADRSTICK = "padFold" }, settings = { PADRSTICK = "padFold" } }
+-- L3 locks in the bags, and opens a board on the Leather board (only while that shows).
+PadKey.SET_KEY_FEATURE = { window = { PADRSTICK = "padFold", PADLSTICK = "leatherBoard" }, settings = { PADRSTICK = "padFold" } }
+PadKey.SET_KEY_FEATURE.board = PadKey.SET_KEY_FEATURE.window
 
 --- The switch a key of a set is bound under, or nil (always bound).
 function PadKey.FeatureFor(set, key)
@@ -67,6 +73,7 @@ end
 function PadKey.KeyOn(set, key)
     local feature = PadKey.FeatureFor(set, key)
     if feature and not ns.Features.On(feature) then return false end
+    if feature == "leatherBoard" then return ns.Board.Showing() end
     return feature ~= "padFold" or ns.Features.On("windowFold")
 end
 
@@ -103,7 +110,7 @@ function PadKey.Wanted()
     -- report, ...), anywhere: every window Nav.Attach registered except the mailbox one, so a new
     -- window needs no entry here.
     local standalone = ns.Nav.AnyShown(ns.MailWindow and ns.MailWindow.Frame())
-    if standalone and ns.Features.On("padNav") then return "settings" end
+    if standalone and ns.Features.On("padNav") then return ns.Board.PadDocked() and "board" or "settings" end
     local focused = activeFrame()
     local mail = rawget(_G, "MailFrame")
     if focused ~= nil and focused == mail and mail:IsShown() then
@@ -188,6 +195,63 @@ local function padButton(name, fn)
     return b
 end
 
+PadKey.HOLD = 0.35 -- seconds until Cross counts as held
+
+-- Cross: like every key it acts on the press, except on an item of the Leather board, where holding it picks the item
+-- (BoardSelect.lua). There the press starts a clock: the release before it is the press, the clock running out is the
+-- hold, and the highlight moving on cancels both. Blizzard's own gamepad buttons get both edges from the same kind of
+-- binding (InputFunctionBinding.lua); when the release never arrives, IsKeyDown says whether the key is still down
+-- (docs/BOARD-PLAN.md, "Holding Cross").
+local function crossButton()
+    local b = padButton("MailworthyPadCross", function() ns.Nav.Press() end)
+    local press = b:GetScript("OnClick")
+    local waiting, ignoreUp
+    local function run(what, fn)
+        PadKey.stats.presses = PadKey.stats.presses + 1
+        local ok, err = pcall(fn)
+        if not ok then ns.Log.Caught("pad", "%s error: %s", what, tostring(err)) end
+    end
+    local function same()
+        return waiting ~= nil and waiting.on == ns.Nav.Current() and waiting.item == ns.Board.CanHold()
+    end
+    b:SetScript("OnClick", function(self, button, down)
+        if down == false then
+            if ignoreUp or waiting then
+                local quick = same()
+                ignoreUp, waiting = nil, nil
+                if quick then run("Cross", ns.Nav.Press) end
+                return
+            end
+        elseif down == true then
+            ignoreUp, waiting = nil, nil
+            local item = ns.Board.CanHold()
+            if item then
+                local this = { on = ns.Nav.Current(), item = item }
+                waiting = this
+                C_Timer.After(PadKey.HOLD, function()
+                    if waiting ~= this then return end
+                    local still = same()
+                    waiting = nil
+                    if not still then
+                        ignoreUp = true -- it went to neither: its release isn't a press on where the highlight is now
+                        return
+                    end
+                    local ok, isDown = pcall(rawget(_G, "IsKeyDown") or function() return true end, "PAD1")
+                    if ok and isDown == false then
+                        run("Cross", ns.Nav.Press)
+                    else
+                        ignoreUp = true
+                        run("Cross (held)", ns.Board.PadHold)
+                    end
+                end)
+                return
+            end
+        end
+        press(self, button, down)
+    end)
+    return b
+end
+
 function PadKey.Create()
     if watcher then return end
     watcher = CreateFrame("Frame", "MailworthyPadWatcher", UIParent)
@@ -201,11 +265,16 @@ function PadKey.Create()
     -- The watcher stops ticking while the interface is hidden (Alt+Z, a cinematic hides UIParent),
     -- so it can no longer see focus go: let go now, or Cross (jump) and the D-pad stay ours.
     watcher:SetScript("OnHide", function() clear("interface hidden") end)
-    padButton("MailworthyPadTriangle", function() ns.MailButton.Activate("Triangle") end)
-    padButton("MailworthyPadCross", function() ns.Nav.Press() end)
+    -- Triangle opens and closes the Mailworthy window; on the Leather board it goes to Send and back (Circle closes).
+    padButton("MailworthyPadTriangle", function()
+        if ns.Board.PadTriangle() then return end
+        if active ~= "board" then ns.MailButton.Activate("Triangle") end -- (another window came up over that one)
+    end)
+    crossButton()
     -- Square on a highlighted mailbox row: its pick moves on (Me / Friend / Guild; UX review U4).
     padButton("MailworthyPadSquare", function() ns.MailWindow.PadPick() end)
     padButton("MailworthyPadCircle", function()
+        if ns.Board.PadCircle() then return end -- an item in hand on the Leather board: it stays where it was
         local closed = ns.Nav.CloseTop()
         ns.Log.Add("pad", "Circle closed %s", closed and tostring(closed:GetName()) or "nothing")
         -- Back in the window below (the Mailworthy window under the settings): on the button
@@ -223,6 +292,7 @@ function PadKey.Create()
         ns.Log.Add("pad", "R3 folded %s", folded and tostring(folded:GetName()) or "nothing")
         ns.Nav.Follow()
     end)
+    padButton("MailworthyPadOpen", function() ns.Board.PadOpen() end)
     padButton("MailworthyPadVendor", function() ns.Vendor.Toggle("Triangle") end)
     padButton("MailworthyPadBank", function() ns.BankDock.Toggle("Triangle") end)
     -- Hint under the combined bags (a font string: not a frame, not seen by smart navigation).

@@ -716,7 +716,10 @@ function Widgets.Disarm(b)
     if not c or not c.armedAt then return end
     c.armedAt = nil
     b:SetText(c.text)
+    if c.disarmed then c.disarmed(b) end
 end
+--- `fn(b)` when a ConfirmButton's question is over, answered or not: for a window that says more about it beside it.
+function Widgets.OnDisarm(b, fn) if confirms[b] then confirms[b].disarmed = fn end end
 
 --- Disarm every two-press button but `except` (the highlight moved to another button).
 function Widgets.DisarmAll(except)
@@ -795,6 +798,8 @@ end
 
 --- Does this window fold (it has the button: not the pin warning, not with /mw feature windowFold off)?
 function Widgets.CanFold(f) return folds[f] ~= nil end
+--- A window's fold button, or nil.
+function Widgets.FoldButton(f) return folds[f] and folds[f].button or nil end
 
 --- Is this window folded right now (its bar stands in its place)?
 function Widgets.Folded(f)

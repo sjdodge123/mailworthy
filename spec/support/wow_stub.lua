@@ -59,6 +59,13 @@ function WowStub.setBag(bag, slot, item) s().bags[bag] = s().bags[bag] or {}; s(
 --- (including ones queued meanwhile) whose own delay is at most `upTo` seconds (default 1),
 --- so a 10-second timeout stays pending unless a test asks for it.
 WowStub.timers = {}
+WowStub.playing = {} -- animation group -> its frame, while it plays
+function WowStub.landed()
+    local groups = WowStub.playing
+    WowStub.playing = {}
+    for group in pairs(groups) do if group.scripts.OnFinished then group.scripts.OnFinished(group) end end
+end
+
 function WowStub.runTimers(upTo)
     upTo = upTo or 1
     local guard, ran = 0, true
@@ -85,6 +92,7 @@ function WowStub.reset()
     for fn, original in pairs(WowStub.originals or {}) do _G[fn] = original end
     for i = #printed, 1, -1 do printed[i] = nil end
     for i = #WowStub.timers, 1, -1 do WowStub.timers[i] = nil end
+    WowStub.playing = {}
     WowStub.menuModifiers = {}
     WowStub.expectErrors = nil -- load_addon: a caught error fails the spec unless it set this
     WowStub.focusCalls = 0
@@ -219,6 +227,8 @@ local function newWidget(kind, name)
         if key == "SetVertexColor" or key == "SetColorTexture" then
             return function(_, r, g, b) rawset(self, "color", { r, g, b }) end
         end
+        if key == "SetTexture" then return function(_, file) rawset(self, "texture", file) end end
+        if key == "SetAtlas" then return function(_, a) rawset(self, "atlas", a) end end
         if key == "SetOwner" then return function(_, owner) rawset(self, "owner", owner) end end
         if key == "GetOwner" then return function() return rawget(self, "owner") end end
         if key == "SetText" then return function(_, t) self.text = t end end
@@ -292,6 +302,23 @@ local function newWidget(kind, name)
         if key == "Disable" then return function() rawset(self, "enabled", false) end end
         if key == "Enable" then return function() rawset(self, "enabled", true) end end
         if key == "IsEnabled" then return function() return rawget(self, "enabled") ~= false end end
+        -- The game's animations: Play puts the group on WowStub.playing; WowStub.landed() ends them all.
+        if key == "CreateAnimationGroup" then
+            return function()
+                local group = newWidget("AnimationGroup")
+                rawset(group, "animations", {})
+                rawset(group, "CreateAnimation", function(_, animKind)
+                    local a = newWidget("Animation")
+                    rawset(a, "animKind", animKind)
+                    rawset(a, "SetOffset", function(_, x, y) rawset(a, "offset", { x, y }) end)
+                    table.insert(group.animations, a)
+                    return a
+                end)
+                rawset(group, "Play", function() WowStub.playing[group] = self end)
+                rawset(group, "Stop", function() WowStub.playing[group] = nil end)
+                return group
+            end
+        end
         if key == "CreateFontString" or key == "CreateTexture" then
             return function() return newWidget(key == "CreateTexture" and "Texture" or "FontString") end
         end
@@ -579,10 +606,13 @@ _G.C_Container = {
         -- the specs with the bank's event, and state.bankUsable. Anything else falls through to "used".
         elseif s().bankOpen and s().bankUsable ~= false and bankType ~= nil and at(bag, slot) then
             -- A full bank takes nothing (the item stays where it is), except a stack that merges into one it
-            -- already holds (state.bankMerges[itemID]). state.bankRefuses: the call does nothing at all.
+            -- already holds (state.bankMerges[itemID]). state.bankRefuses: the call does nothing at all
+            -- (true: for every item; or { [itemID] = true }).
             local item = at(bag, slot)
             local merges = (s().bankMerges or {})[item.itemID]
-            if not s().bankRefuses and ((s().bankFree or 20) > 0 or merges) then
+            local refuses = s().bankRefuses
+            if type(refuses) == "table" then refuses = refuses[item.itemID] end
+            if not refuses and ((s().bankFree or 20) > 0 or merges) then
                 s().banked = s().banked or {}
                 table.insert(s().banked, { bag = bag, slot = slot, itemID = item.itemID, count = item.stackCount or 1,
                     bankType = bankType })

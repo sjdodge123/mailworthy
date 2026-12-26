@@ -69,6 +69,10 @@ ns.Features = { DEFAULTS = {
     -- Held.lua: what a character stores on the bank alt stays there, held for it, and Send back mails it back
     held = true,
     askProfession = true, -- MailBanners.lua: a barely trained profession that keeps something is asked about once
+    boardMotion = true, -- BoardFly.lua: on the board, items glide to their new place and fly to who gets them
+    -- Board.lua, Moves.lua (docs/BOARD-PLAN.md): the Leather board in place of the mail window's lists. A beta: on by
+    -- itself only in an alpha or beta build, which only players who chose such files get
+    leatherBoard = ns.VERSION:find("alpha", 1, true) ~= nil or ns.VERSION:find("beta", 1, true) ~= nil,
 } }
 
 function ns.Features.Describe()
@@ -168,10 +172,10 @@ local HELP = {
         .. " more > Pins picks where, per character: BA (Send mails it to your bank alt) or BH (it stays, to bank here)."
         .. " Again: always vendor it (it stays, tagged V). A third time unpins."
         .. " Pinned items... (/mw pins) lists them, each with Unpin; Pin warning (/mw pinwarning on|off).",
-    "Locked items glow blue while the Mailworthy window is open (settings: always); a new lock glows a moment anywhere."
+    "Locked items show a lock while the Mailworthy window is open (settings: always); a new one shows it a moment anywhere."
         .. " In the Mailworthy window, pressing an item locks or unlocks it.",
     "/mw or /mw settings - bank alt, minimum gain, disenchant, listing length, keep your professions' materials"
-        .. " (also: tags, lock glow, minimap button)",
+        .. " (also: tags, lock symbol, minimap button)",
     "/mw routing (or /mw friends) - where your mail goes: send a profession's materials to a guild member, party"
         .. " member or one of your characters (bindings; the Mailworthy window shows them with Skip once), the guild's"
         .. " rules and the bank alt; Settings > Mail routing... opens it too",

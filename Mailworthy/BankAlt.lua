@@ -27,7 +27,7 @@
 -- Valuation.IsVendorTrash). Without Auctionator: only that, plus the "Mailed for" line.
 --
 -- Taint: tags are textures and font strings on the game's bag buttons (and the bag
--- addons' buttons, BagAddons.lua), kept in our own weak table (the lock glow's
+-- addons' buttons, BagAddons.lua), kept in our own weak table (the lock symbol's
 -- technique, via Border's hooks and Border.RefreshButton); tooltip
 -- lines go through TooltipDataProcessor, which runs addon callbacks insecurely
 -- by design (forceinsecure behind an attribute delegate). Switches:
@@ -134,7 +134,7 @@ function BankAlt.Refresh()
             -- A main that never sent: its pinned items only (a pin always shows its tag).
             -- An Alt picked at the mailbox (Routes.ToBankAlt) keeps its tag too: the player chose it (Codex review).
             -- So does a side saved on its row (BankWhere.lua): Alt, or Here on a material its profession mails.
-            if mode == nil and not (item.result and (item.result.pinned or item.result.altPick
+            if mode == nil and not (item.result and (item.result.pinned or item.result.sellPin or item.result.altPick
                     or item.result.remembered or item.result.heldFor)) then -- (or what it holds: Held.lua)
                 item.advice, item.verdict = nil, nil
             end
@@ -257,7 +257,7 @@ local function ageText(age)
 end
 
 -- Kept for a reason the tooltip doesn't repeat: the game's own lines (soulbound, quest item,
--- conjured item), the lock glow's line (Border), or nothing to say yet: the kinds flagged `quiet`
+-- conjured item), the lock symbol's line (Border), or nothing to say yet: the kinds flagged `quiet`
 -- in Valuation.KINDS.
 
 --- Pure: the label and the line for an item with no verdict tag: where the Mailworthy window
@@ -270,7 +270,8 @@ function BankAlt.OtherLine(item, noBankAlt)
     if r.action == "mail" then
         if r.to then
             return "Mail", string.format("Goes to %s at the mailbox: %s.", tostring(r.to),
-                r.what and (tostring(r.what) .. " binding") or "a binding")
+                r.once and "you moved it there, this visit" or r.one and "your binding for this item"
+                or r.what and (tostring(r.what) .. " binding") or "a binding")
         end
         if noBankAlt then
             return "Keep", string.format("Stays in your bags: %s (%s).", type(noBankAlt) == "string" and noBankAlt
@@ -332,6 +333,9 @@ local function tagText(verdict, item, settings)
                 or "", money(shot.gain), money(shot.cost),
             ns.Valuation.DURATION_HOURS[settings.duration], (r.postage or 0) > 0 and " and postage" or "")
             .. (shot.moved and " TradeSkillMaster's market value is up there too: the market moved." or "") .. sells
+    elseif verdict == "ah" and r.sellPin then
+        return (BankAlt.BanksHere() and "List it at the auction house" or "It goes to your bank alt to be sold")
+            .. ": you pinned it for that (Settings > Pinned items lists them)." .. sells .. unpin
     elseif verdict == "ah" and r.sell then
         -- A kept material on its way to the auction house (Routes.ToAuction; 2026-12-10): a price spike
         -- moved it, or its mailbox row's AH was pressed.
@@ -353,7 +357,8 @@ local function tagText(verdict, item, settings)
             .. "mails it to them; Me on its row there puts it on this character's own rule.", ns.Util.ListText(r.heldFor, "nobody"))
             .. (r.mixed and " One stack of several characters' items: split it to send it back." or "")
     elseif verdict == "here" then
-        return "Bank it here: you pinned it, and " .. (HERE_BECAUSE[ns.Pins.HereBecause()] or HERE_BECAUSE.setting) .. "."
+        return "Bank it here: you pinned it, and " .. (HERE_BECAUSE[ns.Pins.HereBecause()]
+            or ns.Pins.HereFor(item.itemID) and "you chose this character's bank for it" or HERE_BECAUSE.setting) .. "."
             .. unpin
     elseif verdict == "b" and r.pinned then
         return "Bank it on your bank alt: you pinned it, so Send mails it there (Settings > Pinned items lists them)." .. unpin
@@ -382,7 +387,8 @@ local function tagText(verdict, item, settings)
             tostring(r.to), tostring(r.reason))
     elseif verdict == "friend" then
         return string.format("Goes to %s at the mailbox: %s.", tostring(r.to),
-            r.what and (tostring(r.what) .. " binding") or "a binding")
+            r.once and "you moved it there, this visit" or r.one and "your binding for this item"
+                or r.what and (tostring(r.what) .. " binding") or "a binding")
     elseif verdict == "return" and r.route == "payback" then
         -- A payback (Paybacks.lua) shares the R tag: it is something this character made, not something
         -- they mailed, and Return to sender needn't be on.

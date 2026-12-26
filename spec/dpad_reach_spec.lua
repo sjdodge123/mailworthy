@@ -166,6 +166,206 @@ describe("D-pad reach in every view", function()
         assertNavigable("mailbox window, no bank alt, no bindings", 3)
     end)
 
+    describe("the Leather board (the mailbox window's other face; switch leatherBoard)", function()
+        local B
+        local function board(o)
+            o = o or {}
+            ns = loadAddon({ db = { features = { leatherBoard = true } } })
+            WowStub.state.layout = true
+            WowStub.state.gamepadUI = true
+            ns.Fire("PLAYER_LOGIN")
+            ns.Config.SetBankAlt("Roknua Themicrulah")
+            watcher, B = _G.MailworthyPadWatcher, ns.Board.shared
+            WowStub.state.numSlots[1], WowStub.state.numSlots[2] = 16, 16
+            for i = 1, o.items or 4 do
+                WowStub.setBag(i > 16 and 2 or 1, (i - 1) % 16 + 1,
+                    WowStub.item(3000 + i, "Ore " .. i, { count = 5, sell = 5, class = 7, subclass = 7 }))
+            end
+            for i = 1, o.junk or 2 do
+                WowStub.setBag(0, i, WowStub.item(4000 + i, "Pelt " .. i, { quality = 0, sell = 12, class = 15 }))
+            end
+            for i = 1, o.friends or 0 do ns.Routes.Add("Friend" .. string.char(64 + i) .. " Surname", ENCHANTING) end
+            MailFrame:Show()
+            SendMailFrame:Show()
+            WowStub.state.activeFrame = MailFrame
+            ns.MailWindow.Show("send")
+            for i = 1, o.sent or 0 do -- one item each, so each has a board
+                for _, it in ipairs(ns.MailWindow.Result().mail) do
+                    if it.itemID == 3000 + i then
+                        ns.Moves.Set({ it }, { kind = ns.Moves.PERSON, to = "Friend" .. string.char(64 + i) .. " Surname" }, "x")
+                    end
+                end
+                ns.MailWindow.Refresh()
+            end
+            tick()
+            assert.is_true(ns.Board.Showing())
+        end
+
+        it("the bank alt alone, starting on its first item", function()
+            board()
+            assertNavigable("board", 8)
+            assert.equal(B.cards[1].button, ns.Nav.Current())
+        end)
+
+        it("nothing in the bags", function()
+            board({ items = 0, junk = 0 })
+            assertNavigable("board, empty", 4)
+        end)
+
+        it("one player, two, three; pages of items", function()
+            for n = 1, 3 do
+                board({ items = 20, junk = 14, friends = n, sent = n })
+                assertNavigable("board with " .. n .. " players", 20)
+            end
+        end)
+
+        it("more players than one page holds: each page", function()
+            board({ items = 14, friends = 9, sent = 9 })
+            assert.is_true(_G.MailworthyBoardMore:IsVisible())
+            assertNavigable("board, 9 players", 20)
+            _G.MailworthyBoardMore:Click()
+            ns.Nav.Revalidate()
+            assertNavigable("board, 9 players, the second page", 10)
+        end)
+
+        it("a skipped player and a skipped bank alt; what waits in the list; Undo and Always after a move", function()
+            board({ friends = 2, sent = 2 })
+            _G.MailworthyBoard1Skip:Click()
+            assertNavigable("board, bank alt skipped", 8)
+            _G.MailworthyBoard1Skip:Click()
+            _G.MailworthyBoard2Skip:Click()
+            assertNavigable("board, a player skipped", 8)
+            local function none() end
+            ns.MailWindow.shared.Notices = function()
+                return { { key = "a", text = "One?", buttons = { { text = "Here", press = none }, { text = "Alt", press = none },
+                    { text = "Off", press = none } } }, { key = "b", text = "Two.", buttons = {} },
+                    { key = "c", text = "3", buttons = {} } }
+            end
+            ns.MailWindow.Refresh()
+            ns.Nav.Select(B.cards[1].button)
+            ns.Board.PadSquare()
+            ns.Nav.Press()
+            assert.is_true(_G.MailworthyBoardUndo:IsVisible())
+            assertNavigable("board with a notice, after a move", 14)
+        end)
+
+        it("several items picked, then in hand; the question Always asks", function()
+            board({ items = 14, friends = 2, sent = 2 })
+            for i = 1, 3 do
+                ns.Nav.Select(B.cards[i].button)
+                ns.Board.PadHold()
+            end
+            assert.is_true(_G.MailworthyBoardMovePicked:IsVisible())
+            assertNavigable("board, three picked", 20)
+            ns.Board.PadSquare()
+            assertNavigable("board, three in hand", 4)
+            ns.Nav.Press()
+            ns.Nav.Revalidate()
+            assert.is_true(_G.MailworthyBoardAlways:IsVisible())
+            assertNavigable("board, after several moved", 14)
+            _G.MailworthyBoardAlways:Click()
+            ns.Nav.Revalidate()
+            assertNavigable("board, after Always", 14)
+        end)
+
+        it("the cog's panel: every button on it, and nothing behind it", function()
+            board({ friends = 2, sent = 2 })
+            ns.Routes.Add("FriendA Surname", 171)
+            ns.MailWindow.Refresh()
+            _G.MailworthyBoard2Options:Click()
+            assertNavigable("the cog's panel", 6)
+            _G.MailworthyBoardPopShade:Click()
+            _G.MailworthyBoard1Options:Click()
+            assertNavigable("the bank alt's panel", 2)
+        end)
+
+        it("Ideas for a player owed: the panel with each idea's buttons", function()
+            board({ friends = 1 })
+            ns.Ledger.Store().players["bob surname"] = { name = BOB, received = 10000, sent = 0, inItems = {}, outItems = {}, at = 1 }
+            MailworthyDB.tierCheck = { [ns.Characters.Key(ns.Characters.Current())] = { [186] = { rank = 100,
+                crafts = { [5763] = { recipe = "Woolen Bag", reagents = { [2589] = 3 } } } } } }
+            ns.Comms.Hear(BOB, ns.Paybacks.EncodeNeeds(BOB, ns.PlayerName(), WowStub.state.serverTime,
+                { level = 24, bags = { 6, 6, 6, 6 } }), "WHISPER")
+            WowStub.setBag(0, 8, WowStub.item(5763, "Woolen Bag", { class = 1, subclass = 0, sell = 50 }))
+            WowStub.state.tooltipLines[5763] = { "8 Slot Bag" }
+            ns.MailWindow.Refresh()
+            tick()
+            local ideas
+            for _, b in ipairs(ns.Nav.Candidates()) do
+                local text = b.button.GetText and b.button:GetText() or ""
+                if text:find("^Ideas") then ideas = b.button end
+            end
+            assertNavigable("board, something to pay back", 9)
+            assert(ideas, "Ideas on the line at the top"):Click()
+            ns.Nav.Revalidate()
+            assertNavigable("board, payback ideas open", 2)
+        end)
+
+        it("an item in hand: only the places it can go, the players without a board, More and Cancel", function()
+            board({ items = 14, friends = 9, sent = 2 })
+            ns.Nav.Select(B.cards[1].button)
+            ns.Board.PadSquare()
+            assert.is_true(ns.Board.Carrying())
+            assert.is_true(_G.MailworthyBoardMorePeople:IsVisible())
+            assertNavigable("board, an item in hand", 10)
+            _G.MailworthyBoardMorePeople:Click()
+            assertNavigable("board, an item in hand, more players", 8)
+        end)
+
+        it("a board opened, two side by side, and an item in hand there", function()
+            board({ items = 12, friends = 5, sent = 5 })
+            ns.Nav.Select(B.cards[1].button)
+            ns.Board.PadOpen()
+            assert.is_true(_G.MailworthyBoardBig1:IsVisible())
+            assertNavigable("one board opened", 16)
+            _G.MailworthyBoardRail1:Click()
+            assert.is_true(_G.MailworthyBoardBig2:IsVisible())
+            assertNavigable("two boards side by side", 16)
+            ns.Nav.Select(B.cards[1].button)
+            ns.Board.PadSquare()
+            assertNavigable("two boards side by side, an item in hand", 9)
+        end)
+
+        it("the bank alt's own mailbox: its list, who it holds things for, Send back, an item in hand", function()
+            for _, back in ipairs({ false, true }) do
+                board({ items = 12, friends = 1, sent = 1 })
+                ns.Config.SetBankAlt(ns.PlayerName())
+                local me = ns.Characters.Key(ns.Characters.Current())
+                MailworthyDB.held = { [me] = {} }
+                for i, name in ipairs({ "Ann Ember", "Cid Ember" }) do
+                    MailworthyDB.characters[ns.Characters.Key(name, "Classic Beta PvP", "Alliance")] = { name = name,
+                        realm = "Classic Beta PvP", faction = "Alliance", class = "MAGE", level = 30 }
+                    MailworthyDB.held[me][name:lower()] = { name = name, items = { [3010 + i] = { count = 5, at = 1 } } }
+                end
+                ns.Bags.InputsChanged("spec")
+                ns.MailWindow.Refresh()
+                if back then _G.MailworthyBoardSendBack:Click() end
+                tick()
+                assert.is_true(_G.MailworthyBoardSendBack:IsVisible())
+                assertNavigable("the bank alt's boards" .. (back and ", Send back on" or ""), 12)
+                ns.Nav.Select(B.cards[1].button)
+                ns.Board.PadSquare()
+                assertNavigable("the bank alt's boards, an item in hand", 7)
+            end
+        end)
+
+        it("Up from the top lands on Send, Down from the bottom leads back", function()
+            board({ friends = 1, sent = 1 })
+            local candidates = ns.Nav.Candidates()
+            ns.Nav.Select(ns.Nav.TopLeft(candidates).button)
+            ns.Nav.Move("up")
+            assert.equal(_G.MailworthyBoardSend, ns.Nav.Current())
+        end)
+
+        it("the list again, with its Board button", function()
+            board()
+            _G.MailworthyBoardList:Click()
+            tick()
+            assert.is_true(_G.MailworthyMailBoard:IsVisible())
+            assertNavigable("list with a Board button", 6)
+        end)
+    end)
+
     it("the mailbox window asking about a barely trained profession: Here, Alt, Off", function()
         WowStub.state.professions = { { index = 1, name = "First Aid", rank = 5, maxRank = 75, skillLine = 129 } }
         WowStub.setBag(0, 2, WowStub.item(2589, "Linen Cloth", { count = 10, sell = 5, class = 7, subclass = 5 }))
@@ -582,6 +782,71 @@ describe("D-pad reach in every view", function()
         ns.Vendor.Frame():Hide()
         MerchantFrame:Hide()
     end)
+
+    -- The same two windows as the Leather board (BoardDocks.lua, 2026-12-26): items with their Sell or Bank, two lanes
+    -- of them, an item in hand, several picked, a board opened large, and nothing at all.
+    for _, place in ipairs({ "vendor", "bank" }) do
+        it("the Leather board at the " .. place, function()
+            ns = loadAddon({ db = { features = { leatherBoard = true } } })
+            WowStub.state.layout, WowStub.state.gamepadUI = true, true
+            ns.Fire("PLAYER_LOGIN")
+            ns.Config.SetBankAlt("Roknua Themicrulah")
+            watcher = _G.MailworthyPadWatcher
+            local B = ns.Board.shared
+            local dock = place == "vendor" and ns.Vendor or ns.BankDock
+            ns.Pins.SetMode(ns.Pins.HERE, "spec")
+            local function fill(junk, pinned)
+                WowStub.state.numSlots[0], WowStub.state.numSlots[1], WowStub.state.numSlots[2] = 16, 16, 16
+                for slot = 1, 16 do
+                    WowStub.setBag(0, slot, slot <= junk and WowStub.item(4865 + slot, "Junk " .. slot,
+                        { quality = 0, sell = 12, class = 15 }) or nil)
+                    WowStub.setBag(1, slot, slot <= pinned and WowStub.item(4000 + slot, "Cloth " .. slot,
+                        { count = 1, sell = 5, class = 7, subclass = 5 }) or nil)
+                    if slot <= pinned then
+                        ns.Pins.Set(4000 + slot, WowStub.link(4000 + slot, "Cloth " .. slot), ns.Pins.BANK, "spec")
+                    end
+                end
+                dock.Refresh()
+                tick()
+            end
+            if place == "vendor" then
+                MerchantFrame:Show()
+                ns.Fire("MERCHANT_SHOW")
+            else
+                BankFrame:Show()
+                WowStub.state.bankOpen = true
+                ns.Fire("BANKFRAME_OPENED")
+            end
+            if not dock.Frame():IsShown() then dock.Toggle("spec") end
+            fill(0, 0)
+            assert.is_true(ns.Board.Showing())
+            assertNavigable("board at the " .. place .. ", nothing", 3)
+            fill(3, 3)
+            assert.is_true(B.acts[3]:IsVisible(), "each with its own button")
+            assertNavigable("board at the " .. place, 9)
+            fill(12, 12)
+            assert.is_true(B.acts[12]:IsVisible(), "two lanes")
+            assertNavigable("board at the " .. place .. ", two lanes", 24)
+            fill(16, 16)
+            assertNavigable("board at the " .. place .. ", more than it holds", 24)
+            ns.Nav.Select(B.cards[2].button)
+            ns.Board.PadHold()
+            assertNavigable("board at the " .. place .. ", one picked", 20)
+            ns.Board.PadSquare()
+            assertNavigable("board at the " .. place .. ", in hand", 4)
+            ns.Board.PadCircle()
+            ns.Board.PadCircle()
+            ns.Board.Open(place)
+            assertNavigable("board at the " .. place .. ", opened", 14)
+            ns.Board.Open(place == "vendor" and "bank" or "vendor")
+            assert.is_true(_G.MailworthyBoardBig1Kind1:IsVisible() and _G.MailworthyBoardBig2Kind1:IsVisible())
+            assertNavigable("board at the " .. place .. ", two opened", 20)
+            dock.Frame():Hide()
+            MerchantFrame:Hide()
+            BankFrame:Hide()
+            WowStub.state.bankOpen = false
+        end)
+    end
 
     -- The bank dock (2026-11-29): rows with their Here | Alt segments (D-pad stops beside the row: no
     -- Square in a free-standing window), the line after a flip, Deposit all and Done.

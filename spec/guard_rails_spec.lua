@@ -167,6 +167,7 @@ describe("guard rails", function()
         -- file -> how many buttons it builds itself, and why Widgets.Button doesn't fit.
         local ALLOWED = {
             ["BankDock.lua"] = 2,      -- a list row (a whole-row press), and the button under the bank window
+            ["Board.lua"] = 1,         -- an item's card (all of it is the press), its move mark, a place's cover
             ["MailButton.lua"] = 1,    -- the button under the mail window (created on UIParent, then parented)
             ["MailRows.lua"] = 1,      -- a list row
             ["MinimapButton.lua"] = 1, -- round, on the minimap

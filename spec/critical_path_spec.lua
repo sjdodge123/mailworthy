@@ -16,6 +16,7 @@
 -- bow fires stays, pinned or mailed by someone else), with a friend's first mail (Mailworthy's note, once; never
 -- to the bank alt), with a stack something else attaches mid-run (nothing sent),
 -- with what the bank alt holds for another character (Held.lua: it stays; Send back mails it to its owner),
+-- on the Leather board (the window's other face, a beta) with one-time sends to players who have a board there,
 -- with this account's own auction history (an item that keeps expiring stays), with a binding
 -- made in the Suggested bindings window that opens at login (pressed by mouse and by controller; left alone,
 -- nothing goes to the alt), and on SavedVariables an older build
@@ -3263,33 +3264,40 @@ describe("critical path: mailing", function()
         assert.is_nil(ns.Routes.Picked(pickKey), "the press lasts one mailbox visit")
     end)
 
-    it("hand down bags: until the bank has been seen a bag stays; once seen, it goes to the alt", function()
+    -- Operator, 2026-12-26 (the rule changed on purpose: until then a spare waited for the bank to be opened once):
+    -- "this should be default instead to mail them away as long as the current inventory doesnt need them".
+    it("hand down bags: with the bank never seen the carried bags decide; seen, one the bank could use stays", function()
         spareBags(false)
         mailbox()
         _G.MailworthyMailButton:Click()
         local preview = previewed(ns)
-        assert.is_nil(preview[WOOLEN_BAG], "the bank might use it: it stays")
-        assert.equal("spareBag", staying(WOOLEN_BAG).result.kind)
-        assert.is_nil(preview[LINEN_BAG])
+        assert.equal(HEIR, preview[WOOLEN_BAG], "no bigger than any carried bag: handed down, shown first")
         assert.is_nil(preview[MAGEWEAVE_BAG], "bigger than a carried bag: it stays, bank or no bank")
-        _G.MailworthyMailSend:Click()
-        deliver(ns)
-        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
-        assert.equal(0, #mailsTo(HEIR))
-        ns.Fire("MAIL_CLOSED")
-        SendMailFrame:Hide()
-        MailFrame:Hide()
-        seeBank({ 10 })
-        ns.Fire("MAIL_SHOW")
-        mailbox()
+        seeBank({ 6, 6 }) -- it is opened before anything is sent: a 6-slot bag for the 12 and one for the 8
         ns.MailWindow.Show("send")
         preview = previewed(ns)
-        assert.equal(HEIR, preview[WOOLEN_BAG], "the bank has been seen: no bag there is smaller")
-        WowStub.state.sent, WowStub.state.sentItems = {}, {}
-        ns.Ledger.Store().log = {}
+        assert.is_nil(preview[WOOLEN_BAG], "the bank could use it: it stays")
+        assert.equal("spareBag", staying(WOOLEN_BAG).result.kind)
+        seeBank({ 10 })
+        ns.MailWindow.Show("send")
+        preview = previewed(ns)
+        assert.equal(HEIR, preview[WOOLEN_BAG], "no bag in the bank is smaller")
         _G.MailworthyMailSend:Click()
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [HEIR] = true })
+        assert.is_true(#mailsTo(HEIR) > 0)
+    end)
+
+    it("hand down bags: with the bank never seen, sent as previewed", function()
+        spareBags(false)
+        mailbox()
+        _G.MailworthyMailButton:Click()
+        local preview = previewed(ns)
+        assert.equal(HEIR, preview[WOOLEN_BAG])
+        _G.MailworthyMailSend:Click()
+        deliver(ns)
+        assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [HEIR] = true })
+        assert.equal(1, #mailsTo(HEIR))
     end)
 
     it("hand down bags: a lock still wins; switched off in Settings, a bag follows the price rule as before", function()
@@ -4884,6 +4892,613 @@ describe("critical path: mailing", function()
         deliver(ns)
         assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
         assert.equal(1, ns.Mailer.state.skipped, "only the mid-run change is a skip; Send's re-read caught the first")
+    end)
+
+    -- The Leather board (Board.lua, Moves.lua; operator, 2026-12-24: "if i wanted to send swifthistle to bob this
+    -- turn why is it stopping me from doing so?", "i just want to to show as a temp 1 time send"): the mailbox
+    -- window's other face, and one-time sends to anyone who has a board. A beta (switch leatherBoard).
+    describe("the Leather board", function()
+        local ALT, B = "Penny Lane", nil
+        local ORE, WOOL, STRANGER = 2770, 2592, "Stranger Danger"
+        local allowed = { [BANK_ALT] = true, [BOB] = true, [ALT] = true }
+
+        local function start(features)
+            ns = loadAddon({ db = { features = features or { leatherBoard = true } } })
+            WowStub.state.layout = true
+            ns.Fire("PLAYER_LOGIN")
+            ns.Config.SetBankAlt(BANK_ALT)
+            MailworthyDB.characters[ns.Characters.Key(ALT, "Classic Beta PvP", "Alliance")] = { name = ALT,
+                realm = "Classic Beta PvP", faction = "Alliance", class = "MAGE", level = 20 }
+            prices = fillBags()
+            useAuctionator(prices)
+            ns.Locks.ToggleItem(2775, WowStub.link(2775, "Silver Ore"), "spec")
+            ns.Routes.Add(BOB, ENCHANTING) -- none of the bag's items: he has a binding, so he can be sent to
+            B = ns.Board.shared
+        end
+        before_each(function() start() end)
+
+        local function open()
+            ns.Fire("MAIL_SHOW")
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            assert.is_true(ns.Board.Showing(), "the board is what shows")
+        end
+        local function close()
+            ns.Fire("MAIL_CLOSED")
+            ns.MailWindow.Frame():Hide() -- (in the game it goes with the mail window it stands on)
+            SendMailFrame:Hide()
+            MailFrame:Hide()
+        end
+
+        --- Every mailed item is on a board that names its recipient, every one that stays on a shelf: over every
+        --- page, as a player would see them. Returns the preview.
+        local function onBoards()
+            local preview, seen, kept = previewed(ns), {}, {}
+            local function turnAll(button, see)
+                local n = 0
+                repeat
+                    see()
+                    n = n + 1
+                    local more = button:IsVisible()
+                    local page, pages = tostring(button:GetText()):match("(%d+)/(%d+)")
+                    if more then button:Click() end
+                until not more or page == pages or n > 20
+            end
+            turnAll(_G.MailworthyBoardMore, function()
+                for i, b in ipairs(B.boards) do
+                    if b:IsVisible() then
+                        turnAll(_G["MailworthyBoard" .. i .. "Page"], function()
+                            local l, bottom, r, top = WowStub.rect(b)
+                            for _, card in ipairs(B.cards) do
+                                local x, y = card.button:GetCenter()
+                                if card.button:IsVisible() and x > l and x < r and y > bottom and y < top then
+                                    assert.truthy(b.name:GetText():find(preview[card.item.itemID], 1, true),
+                                        card.item.link .. " stands on the board of " .. b.name:GetText())
+                                    seen[card.item.itemID] = true
+                                end
+                            end
+                        end)
+                    end
+                end
+            end)
+            for _, key in ipairs({ "vendor", "bank", "bags" }) do
+                turnAll(_G["MailworthyShelfPage" .. key], function()
+                    for _, row in ipairs(B.rows) do if row.button:IsVisible() then kept[row.item.itemID] = true end end
+                end)
+            end
+            for id in pairs(preview) do assert.is_true(seen[id], "mailed, and on no board: " .. id) end
+            for _, item in ipairs(ns.MailWindow.Result().keep) do
+                assert.is_true(kept[item.itemID], "stays, and on no shelf: " .. item.itemID)
+                assert.is_nil(seen[item.itemID] and not preview[item.itemID] or nil, "stays, and on a board")
+            end
+            return preview
+        end
+
+        local function itemOf(id)
+            for _, list in ipairs({ ns.MailWindow.Result().mail, ns.MailWindow.Result().keep }) do
+                for _, item in ipairs(list) do if item.itemID == id then return item end end
+            end
+        end
+        local function person(name)
+            for _ = 1, 5 do
+                for _, b in ipairs(B.people) do if b:IsVisible() and b.move.to == name then return b end end
+                if B.morePeople:IsVisible() then B.morePeople:Click() end
+            end
+        end
+        --- By mouse: the item's arrows, then the player's button under the boards.
+        local function sendOnce(id, name)
+            assert.is_true(ns.Board.PickUp(itemOf(id), "arrows"))
+            assert(person(name), name .. " can't be sent to"):Click()
+        end
+
+        --- Press the i-th answer on the line at the top.
+        local function answer(i)
+            WowStub.state.now = WowStub.state.now + 1
+            _G["MailworthyBoardNote" .. i]:Click()
+        end
+
+        it("untouched, Send mails what the boards show, as the list would", function()
+            open()
+            local preview = onBoards()
+            _G.MailworthyBoardList:Click()
+            assert.same(preview, previewed(ns), "the list says the same")
+            _G.MailworthyMailBoard:Click()
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
+
+        it("a one-time send by mouse: shown on their board, sent as previewed, no rule made, forgotten the next visit", function()
+            open()
+            assert.equal(BANK_ALT, previewed(ns)[ORE])
+            sendOnce(ORE, BOB)
+            sendOnce(WOOL, ALT)
+            local preview = onBoards()
+            assert.equal(BOB, preview[ORE])
+            assert.equal(ALT, preview[WOOL])
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+            close()
+            assert.equal(1, #ns.Routes.List(), "Bob's one binding, as before")
+            WowStub.setBag(0, 2, WowStub.item(ORE, "Copper Ore", { count = 20, sell = 5, class = 7, subclass = 7 }))
+            ns.Bags.InputsChanged("spec")
+            open()
+            assert.equal(BANK_ALT, previewed(ns)[ORE], "it follows its own rule again")
+        end)
+
+        it("a one-time send by controller: Square, the D-pad, Cross; Triangle to Send, Cross", function()
+            WowStub.state.gamepadUI = true
+            WowStub.state.activeFrame = MailFrame
+            open()
+            local function tick() _G.MailworthyPadWatcher.scripts.OnUpdate(_G.MailworthyPadWatcher, 0.2) end
+            local function press(name)
+                WowStub.state.now = WowStub.state.now + 1
+                _G["MailworthyPad" .. name]:Click()
+                tick()
+            end
+            tick()
+            local item = ns.Nav.Current() and ns.MailWindow.shared.rowOf[ns.Nav.Current()].item
+            assert.truthy(item, "the highlight starts on an item")
+            press("Square")
+            for _ = 1, 12 do
+                local now = ns.Nav.Current()
+                if now.move and now.move.to == BOB then break end
+                press("Square")
+            end
+            assert.equal(BOB, ns.Nav.Current().move.to)
+            press("Cross")
+            local preview = onBoards()
+            assert.equal(BOB, preview[item.itemID])
+            press("Triangle")
+            assert.equal(_G.MailworthyBoardSend, ns.Nav.Current())
+            press("Cross")
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+        end)
+
+        it("without a bank alt a one-time send goes all the same, and nothing else does (Codex review)", function()
+            ns.Config.ClearBankAlt()
+            open()
+            assert.same({}, previewed(ns))
+            sendOnce(ORE, BOB)
+            local preview = onBoards()
+            assert.same({ [ORE] = BOB }, preview)
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BOB] = true })
+        end)
+
+        it("Skip once on an alt's board: what was put there isn't sent to them", function()
+            ns.Routes.Add(ALT, ENCHANTING)
+            open()
+            sendOnce(ORE, ALT)
+            assert.equal(ALT, onBoards()[ORE])
+            for i, b in ipairs(B.boards) do
+                if b:IsVisible() and b.name:GetText():find(ALT, 1, true) then _G["MailworthyBoard" .. i .. "Skip"]:Click() break end
+            end
+            local preview = onBoards()
+            assert.equal(BANK_ALT, preview[ORE])
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
+
+        it("Undo takes it back: nothing goes to Bob", function()
+            open()
+            sendOnce(ORE, BOB)
+            _G.MailworthyBoardUndo:Click()
+            local preview = onBoards()
+            assert.equal(BANK_ALT, preview[ORE])
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
+
+        it("every hard keep stays: none can be picked up, and a move made on one anyway mails nothing", function()
+            ns.Pins.Set(3030, "x", ns.Pins.BANK, "spec")
+            open()
+            for id in pairs(HARD_KEEPS) do
+                local item = itemOf(id)
+                if item then
+                    assert.is_false(ns.Board.PickUp(item, "arrows"), HARD_KEEPS[id])
+                    assert.is_false(ns.Board.Carrying())
+                end
+            end
+            local items = {}
+            for _, list in ipairs({ ns.MailWindow.Result().keep, ns.MailWindow.Result().unmailable }) do
+                for _, item in ipairs(list) do if HARD_KEEPS[item.itemID] then items[#items + 1] = item end end
+            end
+            assert.is_true(#items >= 6)
+            ns.Moves.Set(items, { kind = ns.Moves.PERSON, to = BOB }, "forced")
+            ns.MailWindow.Refresh()
+            local preview = onBoards()
+            for id in pairs(HARD_KEEPS) do assert.is_nil(preview[id], HARD_KEEPS[id]) end
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
+
+        it("locked after it was moved: a lock wins", function()
+            open()
+            sendOnce(ORE, BOB)
+            ns.Locks.ToggleItem(ORE, WowStub.link(ORE, "Copper Ore"), "spec")
+            local preview = onBoards()
+            assert.is_nil(preview[ORE])
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
+
+        it("never to a player who has no board: not offered, and a move to one mails nothing to them", function()
+            open()
+            ns.Board.PickUp(itemOf(ORE), "arrows")
+            assert.is_nil(person(STRANGER))
+            assert.is_nil(person(ns.PlayerName()))
+            _G.MailworthyBoardCancel:Click()
+            ns.Moves.Set({ itemOf(ORE) }, { kind = ns.Moves.PERSON, to = STRANGER }, "forced")
+            ns.MailWindow.Refresh()
+            local preview = onBoards()
+            assert.equal(BANK_ALT, preview[ORE])
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
+
+        it("his binding removed between the preview and Send: nothing goes; Send again sends what the board shows now", function()
+            open()
+            sendOnce(ORE, BOB)
+            local list = MailworthyDB.routes[REALM_KEY]
+            assert.equal(1, #list)
+            table.remove(list, 1) -- (behind the window's back: nothing told it to read the bags again)
+            _G.MailworthyBoardSend:Click()
+            WowStub.runTimers()
+            assert.equal(0, #WowStub.state.sent, "what was shown isn't what would go")
+            assert.truthy(B.fees:GetText():find("Not sent", 1, true), "the board says so: " .. tostring(B.fees:GetText()))
+            local preview = onBoards()
+            assert.equal(BANK_ALT, preview[ORE])
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
+
+        it("Return to sender still wins over a move", function()
+            taken()
+            open()
+            sendOnce(WOOL, ALT)
+            assert.equal(ALT, previewed(ns)[WOOL])
+            _G.MailworthyBoardReturn:Click()
+            local preview = onBoards()
+            assert.equal(BOB, preview[WOOL], "Bob mailed it")
+            assert.is_false(ns.Board.PickUp(itemOf(WOOL), "arrows"), "and it can't be moved while it does")
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })
+        end)
+
+        it("a failed price call, and a binding naming this character: not moved by mail", function()
+            ns.Routes.Add((ns.PlayerName()), 164) -- Blacksmithing: metal stays here
+            _G.Auctionator.API.v1.GetAuctionPriceByItemLink = function(_, l)
+                if l == WowStub.link(WOOL, "Wool Cloth") then error("broken") end
+                return prices[l]
+            end
+            open()
+            for _, id in ipairs({ ORE, WOOL }) do
+                ns.Moves.Set({ itemOf(id) }, { kind = ns.Moves.PERSON, to = BOB }, "forced")
+            end
+            ns.MailWindow.Refresh()
+            local preview = onBoards()
+            assert.is_nil(preview[ORE])
+            assert.is_nil(preview[WOOL])
+        end)
+
+        it("moved to the vendor, the bank or the bags: not mailed; to the bank alt: only while it takes mail", function()
+            open()
+            for i, shelf in ipairs({ "vendor", "bank", "bags" }) do
+                ns.Board.PickUp(itemOf(3000 + i), "arrows")
+                B.shelves[shelf].covers[1]:Click()
+            end
+            ns.Board.PickUp(itemOf(4865), "arrows") -- grey junk, which stays by its own rule
+            B.boards[1].covers[2]:Click()
+            local preview = onBoards()
+            for i = 1, 3 do assert.is_nil(preview[3000 + i]) end
+            assert.equal(BANK_ALT, preview[4865])
+            _G.MailworthyBoard1Skip:Click()
+            assert.is_nil(onBoards()[4865], "skipped: its share stays")
+            _G.MailworthyBoard1Skip:Click()
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
+
+        it("Always makes the binding a player could make by hand, and mails by it the next visit", function()
+            open()
+            sendOnce(ORE, BOB)
+            _G.MailworthyBoardAlways:Click()
+            answer(2) -- all its profession uses
+            close()
+            open()
+            local preview = onBoards()
+            assert.equal(BOB, preview[ORE])
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+        end)
+
+        -- The same board in the vendor's window and the bank's (BoardDocks.lua; operator, 2026-12-26: "make sure the
+        -- vendor and bank windows are built as well"). Nothing is mailed there; what is moved there to the bank alt
+        -- goes at the next mailbox, shown before Send like anything.
+        local function rowAt(id)
+            for _, list in ipairs({ B.cards, B.rows }) do
+                for _, row in ipairs(list) do
+                    if row.item and row.item.itemID == id and row.button:IsVisible() then return row end
+                end
+            end
+        end
+        local function coverOf(kind)
+            for _, group in ipairs({ B.boards, B.shelves }) do
+                for _, f in pairs(group) do
+                    for _, c in ipairs(f:IsShown() and f.covers or {}) do
+                        if c:IsShown() and c.move and c.move.kind == kind then return c end
+                    end
+                end
+            end
+        end
+        local function atVendor()
+            SendMailFrame:Hide()
+            MerchantFrame:Show()
+            ns.Fire("MERCHANT_SHOW")
+            if not ns.Vendor.Frame():IsShown() then ns.Vendor.Toggle("spec") end
+            assert.is_true(ns.Board.Showing(), "the board is what shows")
+        end
+        local function leaveVendor()
+            MerchantFrame:Hide()
+            ns.Fire("MERCHANT_CLOSED")
+        end
+
+        it("moved at the vendor's board to the bank alt: mailed at the next mailbox as previewed, once", function()
+            atVendor()
+            rowAt(4865).mark:Click()
+            coverOf(ns.Moves.SELL):Click()
+            assert.equal(0, #WowStub.state.sent, "nothing is mailed from a vendor")
+            _G.MailworthyBoardVendorAll:Click()
+            for _ = 1, 40 do WowStub.runTimers() end
+            for _, s in ipairs(WowStub.state.sold or {}) do
+                assert.are_not.equal(4865, s.itemID, "it left the vendor's board")
+                assert.is_nil(HARD_KEEPS[s.itemID] and s.itemID ~= 6125 and s.itemID or nil, "a hard keep was sold")
+            end
+            leaveVendor()
+            open()
+            local preview = onBoards()
+            assert.equal(BANK_ALT, preview[4865], "shown on the bank alt's board")
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+            close()
+            assert.same({}, ns.Pins.List(), "no rule was made")
+        end)
+
+        it("moved at the bank's board to be banked by the bank alt; locked there, it stays", function()
+            BankFrame:Show()
+            WowStub.state.bankOpen = true
+            ns.Fire("BANKFRAME_OPENED")
+            if not ns.BankDock.Frame():IsShown() then ns.BankDock.Toggle("spec") end
+            for _, id in ipairs({ 4865, 3928 }) do
+                for item in pairs(B.model.at) do -- (it may be on a shelf's second page)
+                    if item.itemID == id then assert.is_true(ns.Board.PickUp(item, "arrows")) break end
+                end
+                coverOf(ns.Moves.HOLD):Click()
+            end
+            ns.Locks.ToggleItem(3928, WowStub.link(3928, "Superior Healing Potion"), "spec")
+            BankFrame:Hide()
+            WowStub.state.bankOpen = false
+            ns.Fire("BANKFRAME_CLOSED")
+            open()
+            local preview = onBoards()
+            assert.equal(BANK_ALT, preview[4865])
+            assert.is_nil(preview[3928], "locked")
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+            assert.same({}, WowStub.state.used or {}, "nothing was used")
+        end)
+
+        it("the vendor's board never sells a hard keep, whatever is put on it", function()
+            atVendor()
+            for id in pairs(HARD_KEEPS) do
+                local row = rowAt(id)
+                if row and id ~= 6125 then -- (a soulbound green a vendor buys is sold there: operator, 2026-12-10)
+                    row.mark:Click()
+                    local cover = ns.Board.Carrying() and coverOf(ns.Moves.VENDOR)
+                    if cover then cover:Click() end
+                    ns.Board.Cancel()
+                end
+            end
+            for _ = 1, 2 do _G.MailworthyBoardVendorAll:Click() end
+            for _ = 1, 40 do WowStub.runTimers() end
+            for _, s in ipairs(WowStub.state.sold or {}) do
+                assert.is_nil(s.itemID ~= 6125 and HARD_KEEPS[s.itemID] or nil, "sold: " .. s.itemID)
+            end
+            leaveVendor()
+        end)
+
+        it("several at once: each goes where the boards show it, a locked one and a hard keep stay, sent as previewed", function()
+            ns.Locks.ToggleItem(WOOL, "x", "spec")
+            open()
+            _G.MailworthyBoardSelect:Click()
+            for _, list in ipairs({ ns.MailWindow.Result().mail, ns.MailWindow.Result().keep }) do
+                for _, item in ipairs(list) do ns.Board.Select(item) end
+            end
+            for _, item in ipairs(ns.Board.Selected()) do
+                assert.is_true(ns.Locks.IsItemLocked(item.itemID) or HARD_KEEPS[item.itemID] == nil,
+                    "a hard keep was picked: " .. item.itemID) -- (a locked one can be, to unlock it)
+            end
+            assert.is_true(ns.Board.Picked(itemOf(ORE)))
+            _G.MailworthyBoardMovePicked:Click()
+            assert(person(BOB), "Bob can't be sent to"):Click()
+            local preview = onBoards()
+            assert.equal(BOB, preview[ORE])
+            assert.is_nil(preview[WOOL])
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+        end)
+
+        it("Always, just this item: from the next visit it goes to Bob by itself, and nothing else does", function()
+            open()
+            sendOnce(ORE, BOB)
+            _G.MailworthyBoardAlways:Click()
+            answer(1)
+            close()
+            open()
+            local preview = onBoards()
+            assert.equal(BOB, preview[ORE])
+            for id, to in pairs(preview) do assert.is_true(to == BANK_ALT or id == ORE or to == BOB and id ~= WOOL) end
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+        end)
+
+        it("an item bound to Bob still stays under a lock, a failed price, a pin made by hand and his Skip once", function()
+            local function to() ns.Bags.InputsChanged("spec"); ns.MailWindow.Refresh(); return previewed(ns)[ORE] end
+            assert.truthy(ns.Routes.AddItem(BOB, ORE, "x", "account"))
+            open()
+            assert.equal(BOB, to())
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            assert.is_nil(to())
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            ns.Pins.Set(ORE, "x", ns.Pins.BANK, "spec")
+            assert.equal(BANK_ALT, to())
+            ns.Pins.Set(ORE, "x", nil, "spec")
+            ns.Routes.SkipOnce(ns.Routes.Key("item:" .. ORE, BOB))
+            assert.equal(BANK_ALT, to())
+            ns.Routes.Unskip(ns.Routes.Key("item:" .. ORE, BOB))
+            ns.Routes.Add((ns.PlayerName()), 164) -- metal is for this character
+            assert.is_nil(to(), "a binding naming this character keeps it")
+            ns.Routes.Remove(ns.Routes.Key(164, (ns.PlayerName())))
+            local lookup = ns.Prices.Lookup
+            ns.Prices.Lookup = function() return { failed = true } end
+            assert.is_nil(to(), "a failed price call")
+            ns.Prices.Lookup = lookup
+            assert.equal(BOB, to())
+            local preview = onBoards()
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+        end)
+
+        it("an item another alt bound to this character: no row switch sends it to Bob, who gets its profession's rest", function()
+            WowStub.state.professions = { { index = 1, name = "Tailoring", rank = 60, maxRank = 150, skillLine = 197 } }
+            ns.Fire("SKILL_LINES_CHANGED")
+            ns.Routes.Add(BOB, 197)
+            open()
+            local routes = MailworthyDB.routes[ns.Util.RealmKey()]
+            local function pick()
+                ns.Bags.InputsChanged("spec")
+                ns.MailWindow.Refresh()
+                ns.Routes.Pick(ns.Routes.PickKey(itemOf(WOOL)), ns.Routes.Key(197, BOB))
+                ns.MailWindow.Refresh()
+                return previewed(ns)[WOOL]
+            end
+            assert.equal("Tailoring", itemOf(WOOL).own.neededBy, "its own profession keeps it")
+            assert.equal(BOB, pick(), "a press of the switch sends it")
+            ns.Routes.ClearPicks()
+            table.insert(routes, { to = (ns.PlayerName()), item = WOOL, at = 1 })
+            assert.is_nil(pick(), "but not what is bound to this character")
+            local preview = onBoards()
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+        end)
+
+        it("Always, sell it: an auction pin mails it to the bank alt, never past a lock; unpinned it follows its rule", function()
+            _G.Auctionator = _G.Auctionator or { API = { v1 = { GetAuctionPriceByItemLink = function() return 1000 end,
+                GetAuctionAgeByItemLink = function() return 0 end } } }
+            ns.Pins.Set(ORE, "x", ns.Pins.SELL, "spec")
+            open()
+            assert.equal(BANK_ALT, onBoards()[ORE])
+            assert.equal("ah", itemOf(ORE).result.route)
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            ns.MailWindow.Refresh()
+            assert.is_nil(onBoards()[ORE])
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            ns.MailWindow.Refresh()
+            local preview = onBoards()
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+            _G.Auctionator = nil
+        end)
+
+        it("the same send on three visits: one question; unanswered nothing changes, No is never asked again", function()
+            local function visit()
+                WowStub.setBag(0, 2, WowStub.item(ORE, "Copper Ore", { count = 20, sell = 5, class = 7, subclass = 7 }))
+                ns.Bags.InputsChanged("spec")
+                open()
+                assert.equal(BANK_ALT, onBoards()[ORE], "its own rule, however often it was moved")
+                sendOnce(ORE, BOB)
+            end
+            local function asked() return B.notices[1] ~= nil and B.notices[1].key:find("^habit") ~= nil end
+            local all = {}
+            for i = 1, 3 do
+                visit()
+                assert.equal(i == 3, asked())
+                for id, to in pairs(onBoards()) do all[id] = to end
+                _G.MailworthyBoardSend:Click()
+                deliver(ns)
+                assertSafeAndComplete(ns, all, allowed) -- (every visit's mails so far)
+                close()
+            end
+            assert.equal(1, #ns.Routes.List(), "no rule by itself")
+            visit()
+            assert.is_true(asked())
+            answer(3)
+            assert.is_false(asked())
+            assert.equal(1, #ns.Routes.List())
+            close()
+            visit()
+            assert.is_false(asked())
+        end)
+
+        it("folded, or on the Inbox, the board's Send sends nothing", function()
+            open()
+            ns.Widgets.Fold(ns.MailWindow.Frame(), "spec")
+            _G.MailworthyBoardSend:Click()
+            WowStub.runTimers()
+            assert.equal(0, #WowStub.state.sent)
+            ns.Widgets.Unfold(ns.MailWindow.Frame(), "spec")
+            SendMailFrame:Hide()
+            InboxFrame:Show()
+            ns.MailWindow.Show("inbox")
+            assert.is_false(_G.MailworthyBoardSend:IsEnabled())
+            _G.MailworthyBoardSend.scripts.OnClick(_G.MailworthyBoardSend)
+            WowStub.runTimers()
+            assert.equal(0, #WowStub.state.sent)
+        end)
+
+        it("Stop during a run, from the same button", function()
+            open()
+            _G.MailworthyBoardSend:Click()
+            assert.is_true(ns.Mailer.Busy())
+            assert.equal("Stop", _G.MailworthyBoardSend:GetText())
+            assert.is_false(ns.Board.PickUp(itemOf(3001), "arrows"), "nothing moves during a send")
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assert.is_true(#WowStub.state.sent <= 1)
+        end)
+
+        it("switched off: the lists, and nothing that can move an item", function()
+            start({ leatherBoard = false })
+            ns.Fire("MAIL_SHOW")
+            mailbox()
+            _G.MailworthyMailButton:Click()
+            assert.is_false(ns.Board.Showing())
+            assert.is_true(_G.MailworthyMailRow1:IsVisible())
+            local preview = previewed(ns)
+            _G.MailworthyMailSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+        end)
     end)
 end)
 

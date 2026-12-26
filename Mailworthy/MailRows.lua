@@ -34,11 +34,12 @@ UI.CHIPS = {
     ["return"] = P.Chip(P.R), -- the chip says "back to <first name>", in R's colour
     payback = P.Chip(P.R, "PB payback"), -- a payback (Paybacks.lua): "PB back to <first name>", in R's colour
     pinned = P.Chip(P.BA, "BA pinned"), -- a bank pin (Pins.lua) to the bank alt: its tag and glow's colour
+    sellpin = P.Chip(P.AH, "AH pinned"), -- an auction pin: to the bank alt, to be sold
 }
 
 --- The chip for a result: a pinned item's own, else its route's.
 function UI.ChipFor(r)
-    return (r.pinned and UI.CHIPS.pinned) or (r.longShot and r.route == "ah" and UI.CHIPS.longshot)
+    return (r.pinned and UI.CHIPS.pinned) or (r.sellPin and UI.CHIPS.sellpin) or (r.longShot and r.route == "ah" and UI.CHIPS.longshot)
         or (r.spike and r.route == "ah" and not r.to and UI.CHIPS.spike)
         or UI.CHIPS[r.route] or UI.CHIPS.common
 end
@@ -72,10 +73,13 @@ function UI.StayText(r)
     return text
 end
 
---- Pure: "|cffRRGGBB" + name from an item link (no brackets), or the link as is.
+--- Pure: an item link's color + its name (no brackets), or the link as is. The client writes the color as
+--- "|cffRRGGBB" or by its name, "|cnIQ2:" (seen in game 2026-12-26: those names kept their brackets).
 function UI.ItemText(link, count, stacks)
-    local color, name = tostring(link):match("|c(%x%x%x%x%x%x%x%x).-%[(.-)%]")
-    local text = name and ("|c" .. color .. name .. "|r") or tostring(link)
+    local whole = tostring(link)
+    local color, name = whole:match("(|c%x%x%x%x%x%x%x%x).-%[(.-)%]")
+    if not name then color, name = whole:match("(|cn[^:|]+:).-%[(.-)%]") end
+    local text = name and (color .. name .. "|r") or whole
     if count and count > 1 then text = text .. " |cffaaaaaax" .. count .. "|r" end
     if stacks and stacks > 1 then text = text .. " |cff888888(" .. stacks .. " stacks)|r" end
     return text
@@ -390,6 +394,7 @@ end
 --- on, as a click on the row's pick button does, and the highlight follows the item to its row.
 --- Nothing on a row without a pick, nor while a send runs. Returns true when it picked.
 function UI.PadPick()
+    if ns.Board.Showing() then return ns.Board.PadSquare() end -- the Leather board: Square moves the item
     local row = S.rowOf[ns.Nav.Current()]
     if not (row and row.item and S.frame and S.frame:IsVisible()) then return false end
     local link = row.item.link

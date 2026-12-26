@@ -1,4 +1,4 @@
--- Mailworthy's bag tags (AH / B / DE / V, BankAlt.lua) and the lock glow (Border.lua) in the bag
+-- Mailworthy's bag tags (AH / B / DE / V, BankAlt.lua) and the lock symbol (Border.lua) in the bag
 -- addons that replace the game's bags (operator, 2026-11-08: "id like to support the top 3 bag
 -- addons"; then "those 3 and add betterbags too"). Picked by CurseForge downloads among bag addons
 -- with a Forever 1.60.1 build, read the same day: Bagnon 170.3M, Baganator 41.6M, ArkInventory
@@ -53,7 +53,7 @@ BagAddons.FEATURE = { baganator = "baganatorTags", bagnon = "bagnonTags", arkInv
 BagAddons.NAME = { baganator = "Baganator", bagnon = "Bagnon", arkInventory = "ArkInventory", betterBags = "BetterBags" }
 -- Kept from v0.2x's lock-glow-only widget: Baganator remembers the corner it auto-added under this ID.
 BagAddons.BAGANATOR_ID = "mailworthy_lock"
-BagAddons.BAGANATOR_LABEL = "Mailworthy tags and lock glow"
+BagAddons.BAGANATOR_LABEL = "Mailworthy tags and lock symbol"
 
 local weak = { __mode = "k" }
 local seen = { baganator = setmetatable({}, weak), bagnon = setmetatable({}, weak),
@@ -247,7 +247,7 @@ function BagAddons.InstallBaganator()
             if not okRedraw then logError("baganator", errRedraw) end
         end, baganatorOwner)
     end
-    ns.Log.Add("bagaddons", "Baganator: tags and lock glow registered (its settings, Icons, top left corner)")
+    ns.Log.Add("bagaddons", "Baganator: tags and lock symbol registered (its settings, Icons, top left corner)")
     return true
 end
 
@@ -321,7 +321,7 @@ function BagAddons.InstallBagnon()
         return false
     end
     installed.bagnon = true
-    ns.Log.Add("bagaddons", "Bagnon: tags and lock glow hooked (ContainerItem.Update)")
+    ns.Log.Add("bagaddons", "Bagnon: tags and lock symbol hooked (ContainerItem.Update)")
     return true
 end
 
@@ -396,7 +396,7 @@ function BagAddons.InstallArkInventory()
         return false
     end
     installed.arkInventory = true
-    ns.Log.Add("bagaddons", "ArkInventory: tags and lock glow hooked (API.ItemFrameUpdated)")
+    ns.Log.Add("bagaddons", "ArkInventory: tags and lock symbol hooked (API.ItemFrameUpdated)")
     return true
 end
 
@@ -494,7 +494,7 @@ function BagAddons.InstallBetterBags()
         return false
     end
     installed.betterBags = true
-    ns.Log.Add("bagaddons", "BetterBags: tags and lock glow on its item/Updated messages")
+    ns.Log.Add("bagaddons", "BetterBags: tags and lock symbol on its item/Updated messages")
     return true
 end
 

@@ -129,6 +129,34 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   is previewed like anything mailed (the "AH spike" chip, AH lit on its switch), never goes to a binding,
   and Send: AH off holds it. Here or Alt pressed on its row during the spike is remembered and holds it
   there through this spike and later ones; AH on that row forgets a Here or Alt saved that way.
+- **One-time moves on the Leather board** (`Moves.lua`, `Board.lua`; a beta, `/mw feature leatherBoard`; operator,
+  2026-12-24: "if i wanted to send swifthistle to bob this turn why is it stopping me from doing so?", "i just want to
+  to show as a temp 1 time send"; docs/BOARD-PLAN.md): the player can put an item on any board or shelf, and it goes
+  there **once**, no rule changed ("i think this conflicts with the design of 'do once'"). By mail: to the bank alt,
+  while it takes this visit's mail, or to **anyone who has a board, whether or not a binding of theirs takes the
+  item**: this account's other characters on this realm and faction, a player a binding or a guild rule in force mails
+  to, a player this account owes in the mail ledger; not one whose every binding is skipped this visit. Never to any
+  other name; who has a board is asked again at every scan, the one Send makes included, so a player whose last
+  binding is gone gets nothing. Shown on their board in the preview like any recipient. Cleared at MAIL_CLOSED; a
+  move to the vendor or the bank lasts until the item leaves the bags, in memory only. It goes past a pin for the visit (the pin stays); never past a hard keep or item data not loaded yet,
+  by mail never past a failed price call or a binding naming this character either (to the vendor or the bank it is
+  what a pin made by hand does, which neither holds), and Return to sender still wins. The send switches don't hold
+  it. Several items picked together (Ctrl or Shift and a click, **Select**, holding Cross) are that many moves, each
+  under its own checks. The board stands at the vendor and at the bank too, in their windows (`BoardDocks.lua`; operator,
+  2026-12-26: "make sure the vendor and bank windows are built as well"): a move made there to the bank alt is mailed at
+  the next mailbox, once, and an item goes to a player only from a mailbox. Selling and depositing are `Vendor.lua`'s and
+  `BankDock.lua`'s own, with every check they have. Off (the default outside alpha and beta builds), no item can be moved.
+- **What Always saves** (`Moves.AlwaysOffer`, `BoardAlways.lua`; operator, 2026-12-24: "possible allow a new binding to
+  form based on the input. can it learn over time with patterns?", "Yes, three"): only on the player's press, only a rule,
+  and Undo takes it back. To a player: a binding for **just this item** (`Routes.ItemOf`) or for all its profession uses,
+  asked each time both are possible. An item's binding is this account's like any other, mails that item whatever its price
+  (no cap) and comes before a profession's or a class's; what this character's own professions keep stays with it unless
+  the rule was made on this character for an item they keep (then it is this character's only). Never past a hard keep, a
+  pin, a failed price call or Return to sender, and Skip once holds it. To be sold: an **auction pin** (`Pins.SELL`, every
+  character of the account): the item goes to the bank alt for the auction house whatever a profession keeps, under a bank
+  pin's limits, and only with a price source. The vendor and the bank: the pin made by hand, or Here / Alt remembered for what a
+  profession keeps. Your bags: the lock. Released: `Held.Release`. **The question** (`Habits.lua`): the same move carried
+  out on three visits is asked about once, on the board; it never makes a rule by itself, and No is never asked again.
 - **Keep my best bandage and potions** (`BestKeep.lua`; operator, 2026-12-06: "keep the highest level
   bandage in the inventory, but V the rest ... most people keep at least 1 stack of the highest level
   bandage they can use"; "the same logic should apply for health and mana potions, if the class of the
@@ -153,9 +181,11 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   only when its bags are recorded (it logged in with this version; its bank's bags once it opened its
   bank), and one spare per slot of the alt's that it beats: the spare bags the alt holds and every plain
   bag this account mailed it, until it takes it out of the mail, count as the alt's. One no alt could use follows the normal rule. Until this
-  character's bank has been opened once, a spare no bigger than a carried bag stays ("open your bank once
-  so Mailworthy knows its bags"; pick "It stays until seen"), and so does a bag whose size the client
-  hasn't loaded. The alt is shown in the preview like any recipient; the row's switch names it, and Me puts
+  character's bank has been opened once, only the bags it carries count (operator, 2026-12-26: "this should be
+  default instead to mail them away as long as the current inventory doesnt need them. if the bank is opened
+  later and bags are needed we can mail them back"; it replaces "It stays until seen"): the alt, where the bag is
+  still a spare, hands it back by this same rule once the bank's bags are known. A bag whose size the client
+  hasn't loaded stays. The alt is shown in the preview like any recipient; the row's switch names it, and Me puts
   the bag back on its own rule for the visit (on a spare that stays, the alt's segment sends it, offered
   only for a slot of the alt's that nothing else took); each row of a split group has its own switch. Never
   past a hard keep, a pin or a failed price call, and Return to sender still wins (a bag it has a claim on
@@ -448,8 +478,8 @@ potions (every stack of the best one stays, the lower ones and one it can't use 
 whose player gets the lower ones; the row's switch sends one, by mouse and by controller; a lock still wins;
 switched off in Settings, as before; Return to sender still wins), with a spare bag (Hand down bags: the one
 bigger than a bag it uses stays, the one that isn't is previewed to the alt that could use it and sent as
-previewed, by mouse; the row's switch puts it back on its own rule, by controller; until the bank has been
-seen it stays; a lock still wins; switched off in Settings, as before; Return to sender still wins; a
+previewed, by mouse; the row's switch puts it back on its own rule, by controller; with the bank never
+seen the carried bags decide; a lock still wins; switched off in Settings, as before; Return to sender still wins; a
 character of the other faction or with no bags recorded is never named), with a buffed food (Send food to
 who eats it: the fisher's and the tank's are previewed to them and sent as previewed, the one this character
 eats stays, by mouse; the row's switch puts one back on its own rule, by controller; a Food binding made in
@@ -465,7 +495,7 @@ Return to sender still wins; counted for the guild), with a suggested binding
 (While grouped, This visit, its player leaving the group), with a payback (picked by mouse and by controller,
 left alone, locked), with paying back in kind (This visit to a player owed), with two of this account's characters bound for one profession (the highest skill that still needs the material, then the other; a friend lower than both first; by mouse and by controller), with a binding made in the Suggested bindings window that opens at login (Bind by mouse and by controller; left alone or answered Not for, nothing goes to the alt), with a bank pin, with a long shot (a spike likely enough to hold to be worth listing; locked, it stays), with TradeSkillMaster's market value and sale rate (what they keep stays; a TSM that fails changes nothing), with this account's own auction history (an item whose auctions keep expiring stays; one that sells goes; a lock still wins; switched off, nothing is counted), with a bank-here row's Alt (remembered: sent again the next visit with no click, never past a lock or a skipped bank alt; the whole profession from the row; a profession's switch on Alt and Off; the mailbox's question about a barely trained one: unanswered nothing changes, Off by mouse and Alt by controller, never past a lock), with what the bank alt holds for another character (stored by the main as before; held, nothing goes; Send back by
 mouse and by controller, each stack to who stored it, never more than that nor a locked one; off at the next visit; an owner no
-longer this account's gets nothing; Me releases it; switched off, nothing is held; Return to sender sends it back once), with a kept row's AH (by mouse: to the bank alt this visit only, a bank-here pin's row too) and a price spike on a kept material (previewed to the bank alt with no press and sent as previewed; Here holds it the next visit too, AH lets it go; a lock, a skipped bank alt, the bank alt itself and Send: AH off each keep it; by controller, Square goes Here, Alt, AH), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a stack something else attaches mid-run in place of one that didn't attach (nothing sent; Send again mails as previewed), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
+longer this account's gets nothing; Me releases it; switched off, nothing is held; Return to sender sends it back once), on the Leather board (untouched it mails what the list would; a one-time send by mouse and by controller, previewed on its player's board, sent as previewed, forgotten the next visit; without a bank alt too; Skip once on their board holds it; Undo; Always, for the profession, for just the item and to be sold, each still held by a lock, a failed price and Skip once; an item another alt bound to this character goes to nobody else by a row's switch; several items at once; the question after three visits: unanswered nothing changes, No is never asked again; moved at the vendor or the bank to the bank alt, mailed once at the next mailbox as previewed; the vendor's board never sells a hard keep; a hard keep, a lock, a failed price call, a binding naming this character and Return to sender still win; never to a player without a board; a binding gone between the preview and Send sends nothing until pressed again; a folded board and the Inbox send nothing; switched off, the list), with a kept row's AH (by mouse: to the bank alt this visit only, a bank-here pin's row too) and a price spike on a kept material (previewed to the bank alt with no press and sent as previewed; Here holds it the next visit too, AH lets it go; a lock, a skipped bank alt, the bank alt itself and Send: AH off each keep it; by controller, Square goes Here, Alt, AH), with vendor trash, with a folded window (nothing sent from it; opened again, by mouse and by controller, what it shows is what is sent), with a stack something else attaches mid-run in place of one that didn't attach (nothing sent; Send again mails as previewed), with a friend's first mail (Mailworthy's note once, never to the bank alt; a refused one
 leaves it for the next), with a hunter's
 ammo, with a guild
 template (on and off), with Return to sender (on a main and on the bank alt), with the 5s

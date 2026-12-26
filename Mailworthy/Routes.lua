@@ -159,6 +159,14 @@ function Routes.TakesGear(route)
     return route ~= nil and not route.class and tonumber(route.profession) == Routes.ENCHANTING
 end
 
+--- Pure: the item ID a record is a binding for ("this item always to Bob"; Leather board, operator, 2026-12-24:
+--- "possible allow a new binding to form based on the input"), or nil: `item`, and nothing else a binding is told by.
+function Routes.ItemOf(route)
+    if type(route) ~= "table" or route.profession ~= nil or route.class ~= nil or route.potions ~= nil
+        or route.food ~= nil then return nil end
+    return tonumber(route.item)
+end
+
 --- Pure: a green or blue weapon or armor piece (what an Enchanting binding takes to disenchant).
 function Routes.IsGear(item)
     return Routes.GEAR_QUALITIES[tonumber(item.quality) or -1] == true and ns.Valuation.CanDisenchant(item)
@@ -202,6 +210,7 @@ function Routes.What(route)
     if route.payback then return "Made for them" end -- a payback pick (Paybacks.lua)
     if route.handDown then return "A bigger bag for them" end -- a spare bag to an alt (HandDown.lua)
     if route.foodTo then return ns.Food.NAMES[route.kind] or "Food" end -- a food to an own character (Food.lua)
+    if Routes.ItemOf(route) then return ns.Locks.NameOf(Routes.ItemOf(route), route.link) end
     local potions = Routes.PotionsKind(route)
     if potions then return ns.Potions.NAMES[potions] end
     local food = Routes.FoodGroup(route)
@@ -215,8 +224,9 @@ function Routes.Key(profession, to)
 end
 
 --- A saved binding's key: "333|bob" for a profession, "class:MAGE|bob" for a class,
---- "potions:healing|bob" / "potions:mana|bob" for potions.
+--- "potions:healing|bob" / "potions:mana|bob" for potions, "item:2452|bob" for one item.
 function Routes.KeyOf(r)
+    if Routes.ItemOf(r) then return Routes.Key("item:" .. Routes.ItemOf(r), r.to) end
     local potions = Routes.PotionsKind(r)
     if potions then return Routes.Key(Routes.POTIONS[potions], r.to) end
     local food = Routes.FoodGroup(r)
@@ -298,6 +308,8 @@ end
 --- class or place in the roster doesn't match either; the third return is then true. `anyLevel`: a row's
 --- pick, which the level rule doesn't hold ("my click wins").
 function Routes.Matches(route, item, tiers, priceOf, anyLevel)
+    -- A binding for one item: that item, whatever it is (Routes.Divertible has said it may be mailed at all).
+    if Routes.ItemOf(route) then return Routes.ItemOf(route) == tonumber(item.itemID) end
     -- A potions binding: Classic's healing or mana potions by item ID, its own kind only (Potions.lua;
     -- operator, 2026-12-03, pick 1A; 2026-12-04, one binding per kind), a mana potion only for a player
     -- whose class, as known when bound, has mana.
@@ -372,7 +384,7 @@ end
 --- or nil): the player when they have the profession or nothing is known, else the first
 --- of their characters that has it. Second return: true when it's another character.
 function Routes.Crafter(route, peer)
-    if route.class then return route.to, false end -- the player named: they're the class
+    if route.class or Routes.ItemOf(route) then return route.to, false end -- the player named: they're the class
     if Routes.IsPotions(route) then return route.to, false end -- the player named: they drink them
     if Routes.IsFood(route) or route.foodTo then return route.to, false end -- the player named: they eat it (Food.lua)
     if route.payback then return route.to, false end -- a payback (Paybacks.lua): the character who mailed us
@@ -491,7 +503,7 @@ end
 --- grows, so the highest is the latest. `cache` (optional, a table): keeps the guild roster between
 --- calls (Routes.Active passes one per scan).
 function Routes.Skill(route, cache)
-    if route.class or Routes.IsPotions(route) or Routes.IsFood(route) then return nil end
+    if route.class or Routes.IsPotions(route) or Routes.IsFood(route) or Routes.ItemOf(route) then return nil end
     local to = Routes.Recipient(route)
     local profession = tonumber(route.profession)
     local best
@@ -523,6 +535,7 @@ end
 
 --- Pure: the bindings of `list` that all take `item`, in the order they get it (a new list; the first is
 --- the one Routes.Divert uses):
+--- * one for this very item before any for its kind (this character's, then the account's);
 --- * this character's, then the account's, then the guild's (this character's win, personal wins);
 --- * within one of those the recipient with the lower skill in their profession (`skill`, Routes.Active;
 ---   operator, 2026-11-07, Blacksmithing and Engineering both taking metal and stone: "Lowest skill
@@ -539,6 +552,7 @@ function Routes.Order(list, item, tiers)
     local rows, groups = {}, {}
     for i, r in ipairs(list or {}) do
         local scope, skill, profession = GROUP[r.scope] or 2, tonumber(r.skill) or math.huge, tonumber(r.profession)
+        if Routes.ItemOf(r) then scope = scope - GROUP.guild end
         local row = { r = r, i = i, scope = scope, skill = skill, place = skill, unit = i,
             past = tiers ~= false and profession ~= nil and ns.Tiers.Outgrown(profession, item.itemID, r.skill) }
         if r.own and profession and scope ~= GROUP.guild then
@@ -580,14 +594,21 @@ end
 --- by Routes.Order; its cap and its Gear switch decide, as if it were the only one.
 function Routes.Divert(item, verdict, price, settings, routes)
     if not Routes.Divertible(verdict, price) then return nil end
+    -- A binding for this very item, made on this character ("just this item", Moves.AlwaysOffer): the player put it
+    -- there past what this character keeps for itself, so it goes past the me-first rules below, as a saved Alt
+    -- does. One for all the account's characters doesn't: each of them comes first with what it uses itself.
+    local mine = false
+    for _, r in ipairs(routes or {}) do
+        mine = mine or (r.scope == "character" and Routes.ItemOf(r) ~= nil and Routes.Matches(r, item))
+    end
     -- Me first (operator, 2026-11-14: "Make me a profit/level my professions first, then the same to
     -- my friend rules, then the same to my guild rules"): what this character's own professions still
     -- use (Valuation's profession keep, its "on my bank alt" mail, an enchanter's disenchant-here) stays
     -- with it, whatever binding takes the material. The row's button (Routes.Pick) sends it anyway.
-    if verdict and verdict.neededBy then return nil end
+    if verdict and verdict.neededBy and not mine then return nil end
     -- A spare bag this character could put on (Valuation's `spareBag` keep, HandDown.lua; operator,
-    -- 2026-12-06, pick "It stays": before any binding). The row's button still sends it.
-    if verdict and verdict.spareBag then return nil end
+    -- 2026-12-06, pick "It stays": before any binding). The row's button still sends it, but for a bag a binding
+    -- naming this character keeps (`forMe` below, as the best potion's; Codex review, 2026-12-26).
     local unit, capUnit = Routes.Units(item, price, settings)
     -- A recipe this character already knows (item.known, Recipes.lua; operator, 2026-11-14: "already
     -- known crafting recipes should continue down regular routing rules"): a binding naming this
@@ -596,17 +617,21 @@ function Routes.Divert(item, verdict, price, settings, routes)
         settings and settings.priceOf, item.known)
     local route = Routes.Order(takers, item, settings and settings.tiers)[1]
     if not route then return nil, nil, outgrown, nil, levelOff end
+    mine = mine and Routes.ItemOf(route) ~= nil -- (a binding naming this character may have come before it)
+    if verdict and not mine and (verdict.neededBy or verdict.spareBag and not Routes.IsMe((Routes.Recipient(route)))) then
+        return nil
+    end
     -- Me first too for the best bandage or potion this character can use (Valuation's `best` keep,
     -- BestKeep.lua; operator, 2026-12-06, pick "Me first"): no binding takes it, a Healing potions or Mana
     -- potions binding neither; the row's button still sends it. A binding naming this character makes it
     -- this character's all the same (Routes.Force: `forMe`), so no pick moves it, as before.
-    if verdict and verdict.best and not Routes.IsMe((Routes.Recipient(route))) then return nil end
+    if verdict and verdict.best and not mine and not Routes.IsMe((Routes.Recipient(route))) then return nil end
     -- The same for a buffed food this character is the best of its account for (Valuation's `food` keep,
     -- Food.lua; operator, 2026-12-09: this character, its account's characters, then the bindings): no
     -- binding takes it, and the row's button still sends it; a binding naming this character makes it this
     -- character's (`forMe`: no pick moves it; Codex review, 2026-12-09: returning before the binding was
     -- known left Bob's binding on the row's switch beside one naming this character).
-    if verdict and verdict.food and not Routes.IsMe((Routes.Recipient(route))) then return nil end
+    if verdict and verdict.food and not mine and not Routes.IsMe((Routes.Recipient(route))) then return nil end
     if route.cap and capUnit and capUnit >= route.cap then return nil, route end
     local beaten = Routes.GearBeaten(route, item, verdict, price, settings)
     if beaten then return nil, nil, outgrown, beaten end
@@ -633,6 +658,13 @@ function Routes.Takers(item, verdict, price, unit, routes, tiers, priceOf, notMe
         if matches and notMe and Routes.IsMe((Routes.Recipient(r))) then matches = false end
         if past then outgrown = outgrown or r end
         if matches then list[#list + 1] = r end
+    end
+    -- A binding for one item never takes it off a binding that names this character: that one keeps it here (as it
+    -- holds a move on the board, Moves.Refused).
+    local forMe = false
+    for _, r in ipairs(list) do forMe = forMe or Routes.IsMe((Routes.Recipient(r))) end
+    for i = forMe and #list or 0, 1, -1 do
+        if Routes.ItemOf(list[i]) and not Routes.IsMe((Routes.Recipient(list[i]))) then table.remove(list, i) end
     end
     -- Food bindings: only the ones the food fits best (Food.TierFor: Intellect food to a Caster food
     -- binding before a Healer food one), among the player's own and among the guild's rules apart: a
@@ -662,7 +694,7 @@ end
 --- Codex review, 2026-11-08). The row's button (Routes.Choices) is held to the same.
 function Routes.Divertible(verdict, price)
     if ns.Valuation.HardKeep(verdict) then return false end
-    if verdict and (verdict.pinned or verdict.failed) then return false end
+    if verdict and (verdict.pinned or verdict.sellPin or verdict.failed) then return false end
     -- A binding naming this character keeps the item here (Routes.Force): no pick moves it (AGENTS Safety).
     if verdict and verdict.forMe then return false end
     if type(price) == "table" and price.failed then return false end
@@ -708,11 +740,14 @@ end
 function Routes.Force(item, route, unit, settings)
     local to, crafter = Routes.Recipient(route)
     if Routes.IsMe(to) then
+        if Routes.ItemOf(route) then return ns.Valuation.Keep(ns.Valuation.K.oneForMe, { forMe = route.key }) end
         return ns.Valuation.Keep(ns.Valuation.K.forMe, { forMe = route.key }, Routes.What(route))
     end
     local n = item.count or 1
     local skill = Routes.SkillItem(route, item)
     local reason = Routes.What(route) .. " go to " .. tostring(to)
+    local one = Routes.ItemOf(route) ~= nil
+    if one then reason = "always to " .. tostring(to) .. ": your binding for this item" end
     local guildFood = route.scope == "guild" and Routes.FoodGroup(route) or nil
     if guildFood and type(item.food) == "table" then
         -- A guild food rule's row says the kind of food and why, as an own character's does (operator,
@@ -720,11 +755,13 @@ function Routes.Force(item, route, unit, settings)
         reason = tostring(ns.Food.NAMES[item.food.kind] or "Food") .. ": the guild's " .. Routes.What(route) .. " rule"
     elseif skill then -- "Lockboxes go to Bob"
         reason = skill.items:sub(1, 1):upper() .. skill.items:sub(2) .. " go to " .. tostring(to)
-    elseif ns.Valuation.RecipeProfession(item) and not route.class then
+    elseif ns.Valuation.RecipeProfession(item) and Routes.ProfessionName(route.profession) then
         reason = Routes.ProfessionName(route.profession) .. " recipe goes to " .. tostring(to)
     end
     return {
-        action = "mail", route = Routes.ROUTE, to = to, crafter = crafter, key = route.key, what = Routes.What(route),
+        action = "mail", route = Routes.ROUTE, to = to, crafter = crafter, key = route.key,
+        -- (what is bound item by item shares its mails, as what is moved there once does: no `what`)
+        what = not one and Routes.What(route) or nil, one = one or nil,
         reason = reason,
         vendor = (item.vendor or 0) * n, postage = (settings and settings.postage or 30) * (item.stacks or 1),
         ahUnit = unit,
@@ -764,8 +801,11 @@ function Routes.Choices(item, verdict, price, settings, routes)
     -- A class skill's item (a rogue's lockbox) that a binding names this character for: on that
     -- character Valuation keeps it first (`neededBy`), so Routes.Divert never reaches the binding and
     -- `forMe` isn't set; no pick moves it all the same (AGENTS Safety; Codex review, 2026-11-20).
+    -- So too a binding for this very item (Codex review, 2026-12-26: "Wool Cloth to Penny" from another alt, and on
+    -- Penny, whose Tailoring keeps it, the Friend segment mailed it to Bob).
     for _, r in ipairs(routes or {}) do
-        if Routes.SkillItem(r, item) and Routes.IsMe((Routes.Recipient(r))) then return {} end
+        local one = Routes.ItemOf(r) ~= nil and Routes.Matches(r, item)
+        if (one or Routes.SkillItem(r, item)) and Routes.IsMe((Routes.Recipient(r))) then return {} end
     end
     local unit = Routes.Units(item, price, settings)
     local list = Routes.Takers(item, verdict, price, unit, routes, false, nil, true, true)
@@ -933,12 +973,15 @@ end
 --- nil for a visit's pick or when nothing was saved (a send is running).
 function Routes.Choose(item, state, how)
     if type(item) ~= "table" or not item.link then return nil end
+    ns.Moves.Drop(Routes.PickKey(item)) -- moved on the Leather board before: the switch is the later word
     -- Held for another character (Held.lua): Me releases it to its own rule, Held holds it again; saved.
     if state == ns.Held.KEY or item.pickState == ns.Held.KEY then
         ns.Held.Release(item.itemID, state ~= ns.Held.KEY)
         return nil
     end
-    if item.bankRow and (state == Routes.MINE or state == Routes.ALT) then
+    -- (with a binding for this very item on a banked row, Here and Alt are picks for the visit too: a side saved
+    -- would say nothing against the binding)
+    if item.bankRow and not item.one and (state == Routes.MINE or state == Routes.ALT) then
         local where = state == Routes.ALT and Routes.ALT or Routes.HERE
         -- While a price spike would move it to the auction house by itself (`item.spike`, Bags' `decide`),
         -- neither side is its own rule: the side pressed is saved, and holds it there through the spike.
@@ -987,7 +1030,8 @@ end
 local function withKeys(list, scope)
     local out = {}
     for _, r in ipairs(list) do
-        if type(r) == "table" and r.to and (r.profession or r.class or Routes.IsPotions(r) or Routes.IsFood(r)) then
+        if type(r) == "table" and r.to
+            and (r.profession or r.class or Routes.IsPotions(r) or Routes.IsFood(r) or Routes.ItemOf(r)) then
             local copy = {}
             for k, v in pairs(r) do copy[k] = v end
             copy.scope, copy.key = scope, Routes.KeyOf(r)
@@ -1138,6 +1182,42 @@ function Routes.Add(name, what, opts)
     ns.Log.Add("routes", "bound %s to %s (%s)", Routes.What(route), name, scope)
     ns.Bags.InputsChanged("routes")
     return Routes.Get(key)
+end
+
+--- Bind one item to a player ("just this item" on the Leather board; made on the player's press like any binding).
+--- `scope` "account", or "character" for one this character would otherwise keep for itself (Routes.Divert). No price
+--- cap: the player named the item (the Mail routing window can give it one). Returns the binding, or nil and why.
+function Routes.AddItem(name, itemID, link, scope)
+    name, itemID = Routes.Clean(name), tonumber(itemID)
+    if not (name and itemID) then return nil, "no name" end
+    if Routes.IsMe(name) then return nil, "that's this character" end
+    local route = { to = name, item = itemID, link = link, at = Util.Now() }
+    local key = Routes.KeyOf(route)
+    if find(key) then return nil, "already bound" end
+    local list = listFor(scope)
+    if #list >= Routes.MAX then return nil, Routes.FULL end
+    list[#list + 1] = route
+    ns.Log.Add("routes", "bound %s to %s (%s)", tostring(link or itemID), name, tostring(scope))
+    ns.Bags.InputsChanged("routes")
+    return Routes.Get(key)
+end
+
+--- Drop every binding for this one item (one rule per item: a new one takes its place). Returns what puts them back,
+--- or nil when there was none.
+function Routes.DropItem(itemID)
+    local gone = {}
+    for _, scope in ipairs({ "character", "account" }) do
+        local list = listFor(scope)
+        for i = #list, 1, -1 do
+            if Routes.ItemOf(list[i]) == tonumber(itemID) then gone[#gone + 1] = { list, table.remove(list, i) } end
+        end
+    end
+    if #gone == 0 then return nil end
+    ns.Bags.InputsChanged("routes")
+    return function()
+        for _, g in ipairs(gone) do table.insert(g[1], g[2]) end
+        ns.Bags.InputsChanged("routes")
+    end
 end
 
 function Routes.Remove(key)
