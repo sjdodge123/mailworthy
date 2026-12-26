@@ -789,8 +789,11 @@ end
 
 -- At a mailbox: what the list says (S.FillTotals, S.FillSend).
 local function mailTexts(total, fees)
-    total:SetText(S.totalLine:GetText() or "")
-    fees:SetText(S.totalNote:GetText() or "")
+    local text, note = S.totalLine:GetText() or "", S.totalNote:GetText() or ""
+    -- Nothing to send: no "+0c more than vendoring" under a board that says so (a receipt or a notice still shows).
+    if S.result and #S.result.mail == 0 and text == UI.TotalText(S.result) then text, note = "", "" end
+    total:SetText(text)
+    fees:SetText(note)
     B.send:SetText(S.sendButton:GetText() or "Send")
     if S.sendButton:IsEnabled() then B.send:Enable() else B.send:Disable() end
 end
@@ -852,6 +855,8 @@ function Board.Create(frame)
     B.calm.head:SetPoint("TOP", letter, "BOTTOM", 0, -14)
     B.calm.line = W.Label(B.calm, "GameFontHighlightSmall")
     B.calm.line:SetPoint("TOP", letter, "BOTTOM", 0, -42)
+    B.calm.head:SetJustifyH("CENTER")
+    B.calm.line:SetJustifyH("CENTER")
     B.calm:Hide()
     B.more:SetHeight(BUTTON)
     B.moreBack:SetHeight(BUTTON)
