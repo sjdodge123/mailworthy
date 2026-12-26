@@ -1,4 +1,4 @@
--- Mailworthy's tags (AH / B / DE / V) and lock glow in the most-downloaded bag addons with a Forever
+-- Mailworthy's tags (AH / B / DE / V) and lock symbol in the most-downloaded bag addons with a Forever
 -- build (operator, 2026-11-08: "id like to support the top 3 bag addons", then "those 3 and add
 -- betterbags too"): Baganator, Bagnon, ArkInventory, BetterBags. Each addon is stubbed the way its
 -- source calls us (BagAddons.lua's header): Baganator's corner widget + "ViewComplete", Bagnon's
@@ -17,10 +17,7 @@ local function tagOf(button)
     return nil
 end
 
-local function glowing(ns, button)
-    for _, t in ipairs(ns.Border.Glow(button)) do if not t:IsShown() then return false end end
-    return true
-end
+local function glowing(ns, button) return ns.Border.LockShown(button) end -- the lock's symbol is on it
 
 --- A button another addon owns: textures / font strings may be created on it, any Lua field
 --- written on it by Mailworthy is an error (the addon's own code uses rawset).
@@ -154,7 +151,7 @@ describe("bag addons: Baganator", function()
 
     it("registers its corner widget and a ViewComplete redraw; the legend goes under the backpack", function()
         assert.equal("mailworthy_lock", reg.widget.id, "the ID Baganator remembers from the glow-only widget")
-        assert.equal("Mailworthy tags and lock glow", reg.widget.label)
+        assert.equal("Mailworthy tags and lock symbol", reg.widget.label)
         assert.same({ corner = "top_left", priority = 1 }, reg.widget.position)
         assert.truthy(reg.callbacks.ViewComplete, "redraws after each layout pass")
         assert.is_nil(reg.region, "no region in its button row (Baganator calls SetFrameLevel on those)")

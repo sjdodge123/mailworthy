@@ -167,9 +167,11 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   only when its bags are recorded (it logged in with this version; its bank's bags once it opened its
   bank), and one spare per slot of the alt's that it beats: the spare bags the alt holds and every plain
   bag this account mailed it, until it takes it out of the mail, count as the alt's. One no alt could use follows the normal rule. Until this
-  character's bank has been opened once, a spare no bigger than a carried bag stays ("open your bank once
-  so Mailworthy knows its bags"; pick "It stays until seen"), and so does a bag whose size the client
-  hasn't loaded. The alt is shown in the preview like any recipient; the row's switch names it, and Me puts
+  character's bank has been opened once, only the bags it carries count (operator, 2026-12-26: "this should be
+  default instead to mail them away as long as the current inventory doesnt need them. if the bank is opened
+  later and bags are needed we can mail them back"; it replaces "It stays until seen"): the alt, where the bag is
+  still a spare, hands it back by this same rule once the bank's bags are known. A bag whose size the client
+  hasn't loaded stays. The alt is shown in the preview like any recipient; the row's switch names it, and Me puts
   the bag back on its own rule for the visit (on a spare that stays, the alt's segment sends it, offered
   only for a slot of the alt's that nothing else took); each row of a split group has its own switch. Never
   past a hard keep, a pin or a failed price call, and Return to sender still wins (a bag it has a claim on
@@ -462,8 +464,8 @@ potions (every stack of the best one stays, the lower ones and one it can't use 
 whose player gets the lower ones; the row's switch sends one, by mouse and by controller; a lock still wins;
 switched off in Settings, as before; Return to sender still wins), with a spare bag (Hand down bags: the one
 bigger than a bag it uses stays, the one that isn't is previewed to the alt that could use it and sent as
-previewed, by mouse; the row's switch puts it back on its own rule, by controller; until the bank has been
-seen it stays; a lock still wins; switched off in Settings, as before; Return to sender still wins; a
+previewed, by mouse; the row's switch puts it back on its own rule, by controller; with the bank never
+seen the carried bags decide; a lock still wins; switched off in Settings, as before; Return to sender still wins; a
 character of the other faction or with no bags recorded is never named), with a buffed food (Send food to
 who eats it: the fisher's and the tank's are previewed to them and sent as previewed, the one this character
 eats stays, by mouse; the row's switch puts one back on its own rule, by controller; a Food binding made in

@@ -81,16 +81,7 @@ end
 
 -- Art ------------------------------------------------------------------------------------
 
---- A texture as one of the game's atlases, at the atlas's own size with `own`. False on a client without it.
-local function atlas(tex, name, own)
-    local api = rawget(_G, "C_Texture")
-    local ok, info = pcall(type(api) == "table" and api.GetAtlasInfo or function() return nil end, name)
-    if not ok or type(info) ~= "table" then return false end
-    -- As Blizzard's NineSlice.lua sets its pieces: tiling first, then the atlas.
-    if tex.SetHorizTile then pcall(tex.SetHorizTile, tex, info.tilesHorizontally == true) end
-    if tex.SetVertTile then pcall(tex.SetVertTile, tex, info.tilesVertically == true) end
-    return (pcall(tex.SetAtlas, tex, name, own == true))
-end
+local atlas = ns.Util.Atlas
 Board.Atlas = atlas
 
 -- The window's metal frame: the pieces and offsets of Blizzard's PortraitFrameTemplate (NineSliceLayouts.lua),
@@ -236,6 +227,7 @@ local function itemButton(name, size)
     row.icon = b:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(size, size)
     row.icon:SetPoint("LEFT", 5, 0)
+    row.locked = ns.Border.LockMark(b, row.icon) -- as on a locked item in the bags
     row.name = W.Label(b, size > 24 and "GameFontHighlight" or "GameFontHighlightSmall")
     row.name:SetJustifyH("LEFT")
     row.why = W.Label(b, "GameFontHighlightSmall")
@@ -282,6 +274,7 @@ end
 local function fillItem(row, item, staying)
     row.item, row.staying = item, staying
     row.icon:SetTexture(item.icon)
+    ns.Border.ShowMark(row.locked, ns.Valuation.Is(item.result, ns.Valuation.K.locked))
     row.name:SetText(UI.ItemText(item.link, item.count))
     row.why:SetText(staying and Model.Short(item) or Model.Why(item))
     local on = Board.Picked(item)

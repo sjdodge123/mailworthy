@@ -171,10 +171,10 @@ local HELP = {
         .. " more > Pins picks where, per character: BA (Send mails it to your bank alt) or BH (it stays, to bank here)."
         .. " Again: always vendor it (it stays, tagged V). A third time unpins."
         .. " Pinned items... (/mw pins) lists them, each with Unpin; Pin warning (/mw pinwarning on|off).",
-    "Locked items glow blue while the Mailworthy window is open (settings: always); a new lock glows a moment anywhere."
+    "Locked items show a lock while the Mailworthy window is open (settings: always); a new one shows it a moment anywhere."
         .. " In the Mailworthy window, pressing an item locks or unlocks it.",
     "/mw or /mw settings - bank alt, minimum gain, disenchant, listing length, keep your professions' materials"
-        .. " (also: tags, lock glow, minimap button)",
+        .. " (also: tags, lock symbol, minimap button)",
     "/mw routing (or /mw friends) - where your mail goes: send a profession's materials to a guild member, party"
         .. " member or one of your characters (bindings; the Mailworthy window shows them with Skip once), the guild's"
         .. " rules and the bank alt; Settings > Mail routing... opens it too",

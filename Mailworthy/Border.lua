@@ -1,6 +1,8 @@
--- Blue glow on locked items in the bags: the quest-item border, tinted blue. A bank-pinned item
--- (Pins.lua) glows the same way in its destination's colour (Palette.lua, the same as its tag and
--- its chip: BA green, BH teal; a lock wins on an item that is both, and its tooltip says so).
+-- A lock on locked items in the bags: the game's own padlock over the icon, which is dimmed under it (operator,
+-- 2026-12-26: "replace the blue highlight around the border with the lock symbol from our demo"; before, the
+-- quest-item border tinted blue). A bank-pinned item (Pins.lua) glows: that border in its destination's colour
+-- (Palette.lua, the same as its tag and its chip: BA green, BH teal; a lock wins on an item that is both, and its
+-- tooltip says so).
 -- Textures are created on the game's bag item buttons (CreateTexture isn't
 -- hooked by smart navigation and
 -- textures aren't returned by GetChildren, so its button scan never sees them)
@@ -10,26 +12,33 @@
 -- and the individual bag frames; the bag addons' buttons through BagAddons.lua and
 -- Border.AddRefresher), whenever a lock changes, and when the Mailworthy
 -- window shows or hides: the glow shows only while that window is open at the
--- mailbox (operator, 2026-11-07: "only when looking at the mailbox with the addon
+-- mailbox, the lock's symbol and a pin's glow alike (operator, 2026-11-07: "only when looking at the mailbox with the addon
 -- open"; before, any open mailbox lit it, and a CurseForge user, 2026-10-21, found
 -- the blue hue all the time noise), unless the "glow everywhere" setting is on.
 -- Elsewhere a fresh lock (Alt+click, L3) still glows for FLASH seconds on every
 -- stack of that item, so the player sees it worked (operator, 2026-10-21).
--- Hovering a glowing item says why it is blue: a tooltip line through
+-- Hovering a locked or glowing item says why: a tooltip line through
 -- TooltipDataProcessor (like the bank alt lines), only while the glow shows.
 local _, ns = ...
 
 local Border = {}
 ns.Border = Border
 
--- The quest-item border Blizzard draws on bag slots (TEXTURE_ITEM_QUEST_BORDER),
--- desaturated and tinted blue, plus an additive copy for the glow.
+-- The padlock Blizzard draws over a bank bag slot that isn't bought (Forever's Camelot/BankFrame.xml, setAllPoints);
+-- a client without that atlas gets the group finder's (Blizzard_GroupFinder/Shared/LFGFrame.lua).
+Border.LOCK_ATLAS = "bankslot-icon-lock"
+Border.LOCK_TEXTURE = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK"
+Border.LOCK_SHADE = 0.45 -- how dark the icon goes under it
+
+-- A pin's glow: the quest-item border Blizzard draws on bag slots (TEXTURE_ITEM_QUEST_BORDER),
+-- desaturated and tinted, plus an additive copy.
 Border.TEXTURE = "Interface\\ContainerFrame\\UI-Icon-QuestBorder"
-Border.COLOR = { 0.3, 0.65, 1 }
+Border.COLOR = { 0.3, 0.65, 1 } -- the lock's blue, for its line in a tooltip
 Border.GLOW_ALPHA = 0.7
 Border.FLASH = 3 -- seconds a fresh lock glows away from the mailbox
 
 local borders = setmetatable({}, { __mode = "k" }) -- button -> { textures }
+local locks = setmetatable({}, { __mode = "k" }) -- button -> { shade, padlock }
 local frames = {}
 local flashes = { lock = {}, pin = {} } -- kind -> itemID -> GetTime() until which a fresh lock / pin glows anyway
 local decorators = {} -- fn(button, bag, slot): more per-slot drawing (bank alt tags)
@@ -47,7 +56,40 @@ function Border.HoldAlpha(region, alpha)
     return region
 end
 
---- The lock glow for any button (ours or the game's bag buttons), created once,
+--- The lock's two textures over `over` (an icon; default the whole button): a shade above the icon and under the
+--- item's count, and the padlock. Hidden until Border.ShowMark. The boards' rows use it too (Board.lua).
+function Border.LockMark(button, over)
+    local shade = button:CreateTexture(nil, "ARTWORK", nil, 1)
+    shade:SetColorTexture(0, 0, 0, Border.LOCK_SHADE)
+    local lock = button:CreateTexture(nil, "OVERLAY", nil, 6)
+    if not ns.Util.Atlas(lock, Border.LOCK_ATLAS) then lock:SetTexture(Border.LOCK_TEXTURE) end
+    for _, tex in ipairs({ shade, lock }) do
+        tex:SetAllPoints(over or button)
+        Border.HoldAlpha(tex)
+        tex:Hide()
+    end
+    return { shade, lock }
+end
+
+--- Show or hide a mark's textures.
+function Border.ShowMark(mark, shown)
+    for _, tex in ipairs(mark) do if shown then tex:Show() else tex:Hide() end end
+end
+
+--- The lock on any item button, created once, kept in our own weak table; shown or hidden.
+function Border.ShowLock(button, shown)
+    if not shown and not locks[button] then return end
+    locks[button] = locks[button] or Border.LockMark(button)
+    Border.ShowMark(locks[button], shown)
+end
+
+--- Is the lock drawn on this button now? For specs.
+function Border.LockShown(button)
+    local mark = locks[button]
+    return mark ~= nil and mark[1]:IsShown() and mark[2]:IsShown()
+end
+
+--- A pin's glow for any button (ours or the game's bag buttons), created once,
 --- kept in our own weak table.
 function Border.Glow(button)
     local set = borders[button]
@@ -67,10 +109,9 @@ function Border.Glow(button)
     return set
 end
 
---- Show the glow in `color` (default the lock's blue), or hide it.
+--- Show the glow in `color`, or hide it.
 function Border.Show(button, shown, color)
     if not shown and not borders[button] then return end
-    color = color or Border.COLOR
     for _, tex in ipairs(Border.Glow(button)) do
         if shown then
             tex:SetVertexColor(color[1], color[2], color[3])
@@ -95,7 +136,7 @@ function Border.WindowOpen()
     return ok and visible == true
 end
 
---- Should locked items glow in the bags right now?
+--- Should locked items show their lock, and pinned ones glow, in the bags right now?
 function Border.Wanted()
     return ns.Features.On("slotBorder") and (Border.WindowOpen() or ns.Config.Flag("glowEverywhere"))
 end
@@ -141,13 +182,13 @@ function Border.OnLockChanged(itemID, locked)
     flash("lock", itemID, locked)
 end
 
---- A pin changed (Pins.OnChanged): a new pin flashes green like a new lock flashes blue.
+--- A pin changed (Pins.OnChanged): a new pin flashes green as a new lock shows its symbol a moment.
 function Border.OnPinChanged(itemID, kind)
     if itemID == nil then return end
     flash("pin", itemID, kind ~= nil)
 end
 
---- Why an item glows. The controller's key is the game's own icon for the left stick press, so
+--- Why an item has the lock. The controller's key is the game's own icon for the left stick press, so
 --- it reads L3 on a PlayStation controller and LS on an Xbox one (Gamepad.Glyph).
 function Border.Tooltip()
     return "Locked in Mailworthy: it stays in your bags and is never mailed. "
@@ -181,7 +222,7 @@ function Border.ShortPinTooltip(where, stays)
     return "Pinned in Mailworthy (" .. letters .. ")."
 end
 
---- The tooltip line that says why an item glows and its colour, or nil when it doesn't glow (or
+--- The tooltip line that says why an item is marked and its colour, or nil when it isn't (or
 --- the player turned item tooltips off: Config.Tooltips). "short": one sentence, no how-to.
 function Border.TooltipLine(itemID)
     if itemID == nil or not ns.Features.On("slotBorder") then return nil end
@@ -250,7 +291,7 @@ function Border.RefreshFrame(frame)
 end
 
 --- The one drawing helper for any item button (Blizzard's bags, the bag addons in BagAddons.lua,
---- Auctionator's views): the lock glow (by `itemID`, else the item at bag / slot) and the
+--- Auctionator's views): the lock or a pin's glow (by `itemID`, else the item at bag / slot) and the
 --- decorators (BankAlt's AH / B / DE / V tag), all kept in our own weak tables keyed by button.
 --- `bag` / `slot` may be nil (a view with no bag slot): decorators then find the item by `link`,
 --- then `itemID`. Called with only `button`, it clears everything we drew on that button.
@@ -263,8 +304,9 @@ function Border.RefreshButton(button, bag, slot, itemID, wanted, link)
         end
         local locked = itemID ~= nil and ns.Locks.IsItemLocked(itemID)
         local pin = not locked and pinned(itemID)
-        Border.Show(button, (locked or pin) and (wanted or Border.Flashing(itemID)),
-            pin and ns.Pins.Palette(itemID).fg or Border.COLOR)
+        local lit = (locked or pin) and (wanted or Border.Flashing(itemID))
+        Border.ShowLock(button, locked and lit)
+        Border.Show(button, pin and lit, pin and ns.Pins.Palette(itemID).fg)
     end
     for _, fn in ipairs(decorators) do
         local okDecorate, err = pcall(fn, button, bag, slot, itemID, link)
@@ -272,7 +314,7 @@ function Border.RefreshButton(button, bag, slot, itemID, wanted, link)
     end
 end
 
---- Clear the glow and every decorator on a button (an empty slot, another character's bags).
+--- Clear the lock, the glow and every decorator on a button (an empty slot, another character's bags).
 function Border.Clear(button)
     Border.RefreshButton(button, nil, nil, nil, false, nil)
 end
@@ -340,7 +382,7 @@ local function containerFrames()
 end
 
 function Border.Install()
-    -- The hooks serve the lock glow and the bank alt tags: either switch keeps them.
+    -- The hooks serve the lock, a pin's glow and the bank alt tags: either switch keeps them.
     if not ns.Features.On("slotBorder") and not ns.Features.On("bankAltTags") then
         ns.Log.Add("border", "slot border and bank alt tags off (/mw feature slotBorder on, then /reload)")
         return

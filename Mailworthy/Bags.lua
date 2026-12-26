@@ -192,7 +192,7 @@ function Bags.InputsChanged(why, lazy)
 end
 
 -- Locks and pins (and the pin mode) load before this file and have their own lists: passed on. At
--- PLAYER_LOGIN, after the lock glow's own listener (Border), as BankAlt listened before.
+-- PLAYER_LOGIN, after the lock symbol's own listener (Border), as BankAlt listened before.
 ns.On("PLAYER_LOGIN", function()
     ns.Locks.OnChanged(function() Bags.InputsChanged("lock") end)
     ns.Pins.OnChanged(function() Bags.InputsChanged("pin") end)

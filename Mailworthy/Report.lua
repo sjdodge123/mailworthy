@@ -102,7 +102,7 @@ function Report.Build()
             date("%Y-%m-%d", ns.Config.FirstSeen())),
         ns.Bags.SettingsLine(v, { extra = {
             "tags " .. (ns.Config.Flag("tagsEverywhere") and "every character" or ("bank alt only, here: " .. tostring(ns.BankAlt.Mode()))),
-            "lock glow " .. (ns.Config.Flag("glowEverywhere") and "always" or "with the Mailworthy window open"),
+            "lock symbol " .. (ns.Config.Flag("glowEverywhere") and "always" or "with the Mailworthy window open"),
             "item tooltips " .. ns.Config.Tooltips(),
             "bags 0-" .. ns.Bags.LastBag() } }),
         "send: " .. ns.Bags.SendText(v),

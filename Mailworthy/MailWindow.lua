@@ -144,7 +144,7 @@ function UI.Create()
     frame:SetScript("OnHide", function(self)
         if type(send) == "table" and self:GetParent() ~= send then self:SetParent(send) end
     end)
-    -- The lock glow shows only while this window is open (Border.Wanted): redraw it on both.
+    -- The lock symbol shows only while this window is open (Border.Wanted): redraw it on both.
     local function glow()
         local ok, err = pcall(ns.Border.RefreshAll)
         if not ok then ns.Log.Caught("border", "refresh error: %s", tostring(err)) end

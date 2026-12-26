@@ -1,4 +1,5 @@
--- Blue glow on locked items (the quest-item border, tinted): textures on the
+-- The lock on locked items (the game's padlock over a dimmed icon; operator, 2026-12-26: it replaces a blue
+-- border) and the glow on pinned ones (the quest-item border, tinted): textures on the
 -- game's bag buttons, refreshed after UpdateItems, on lock changes and when the
 -- Mailworthy window shows or hides; shown only while that window is open at the
 -- mailbox (operator, 2026-11-07) unless the "glow everywhere" setting is on; a
@@ -28,7 +29,7 @@ local function shown(button)
     return true
 end
 
-describe("locked-item glow", function()
+describe("the lock on locked items", function()
     local ns, combined
     before_each(function()
         ns = loadAddon()
@@ -104,7 +105,7 @@ describe("locked-item glow", function()
         _G.MailworthySettingsGlow:Click()
         assert.is_false(ns.Config.Flag("glowEverywhere"))
         assert.is_false(shown(combined.Items[2]), "the settings button refreshes the bags at once")
-        assert.equal("Lock glow: in Mailworthy", _G.MailworthySettingsGlow:GetText())
+        assert.equal("Lock symbol: in Mailworthy", _G.MailworthySettingsGlow:GetText())
     end)
 
     -- Operator, 2026-11-07: "i dont want the bag to always show the blue slots, only when looking
@@ -124,7 +125,21 @@ describe("locked-item glow", function()
         assert.is_false(shown(combined.Items[1]))
         assert.is_true(shown(combined.Items[2]))
         assert.is_true(shown(combined.Items[3]))
-        assert.equal(2, #combined.Items[2].textures, "border + additive glow")
+        assert.equal(2, #combined.Items[2].textures, "the shade and the padlock, no border")
+        assert.is_true(ns.Border.LockShown(combined.Items[2]))
+        assert.equal(ns.Border.LOCK_TEXTURE, combined.Items[2].textures[2].texture, "a client without the atlas")
+    end)
+
+    -- Operator, 2026-12-26: "replace the blue highlight around the border with the lock symbol from our demo".
+    it("draws the game's own padlock over the dimmed icon, not a blue border", function()
+        _G.C_Texture = { GetAtlasInfo = function(name) return name == "bankslot-icon-lock" and {} or nil end }
+        MailworthyCharDB.lockedItems[2770] = { link = "Copper Ore" }
+        combined:UpdateItems()
+        _G.C_Texture = nil
+        local shade, lock = combined.Items[2].textures[1], combined.Items[2].textures[2]
+        assert.equal("bankslot-icon-lock", lock.atlas)
+        assert.is_true(shade:IsShown() and lock:IsShown())
+        for _, t in ipairs(combined.Items[2].textures) do assert.are_not.equal(ns.Border.TEXTURE, t.texture) end
     end)
 
     it("a bank pin glows in its destination's colour under the lock's rules; a lock wins on an item that is both", function()
@@ -137,7 +152,8 @@ describe("locked-item glow", function()
         assert.is_false(shown(combined.Items[1]), "Linen Cloth: no pin, no glow")
         MailworthyCharDB.lockedItems[2770] = { link = "Copper Ore" }
         combined:UpdateItems()
-        assert.same(ns.Border.COLOR, combined.Items[2].textures[1].color, "locked and pinned: the lock's blue")
+        assert.is_true(ns.Border.LockShown(combined.Items[2]), "locked and pinned: the lock")
+        assert.is_false(combined.Items[2].textures[1]:IsShown(), "and no pin's glow under it")
         MailworthyCharDB.lockedItems[2770] = nil
         closeMailbox(ns)
         combined:UpdateItems()
@@ -156,21 +172,23 @@ describe("locked-item glow", function()
         ns.Pins.Set(2770, "Copper Ore", ns.Pins.BANK, "spec")
         closeMailbox(ns)
         ns.Locks.Toggle(0, 2, "Alt+click")
-        assert.same(ns.Border.COLOR, combined.Items[2].textures[1].color, "the lock's blue flash")
-        local glow = combined.Items[2].textures -- [1], [2]: the glow (a pinned item may have a tag after them)
-        assert.is_true(glow[1]:IsShown() and glow[2]:IsShown(), "the lock's flash")
+        assert.is_true(ns.Border.LockShown(combined.Items[2]), "the lock's flash")
         ns.Pins.Set(2770, "Copper Ore", nil, "Ctrl+Alt+click")
-        assert.is_true(glow[1]:IsShown() and glow[2]:IsShown(), "still flashing blue")
-        assert.same(ns.Border.COLOR, combined.Items[2].textures[1].color)
+        assert.is_true(ns.Border.LockShown(combined.Items[2]), "still there")
     end)
 
-    it("a skin that fades the button's textures (EllesmereUI, issue #89) leaves the glow", function()
+    it("a skin that fades the button's textures (EllesmereUI, issue #89) leaves the lock and the glow", function()
         MailworthyCharDB.lockedItems[2770] = { link = "Copper Ore" }
+        ns.Pins.Set(2589, "Linen Cloth", ns.Pins.VENDOR, "spec")
         combined:UpdateItems()
-        local textures = combined.Items[2].textures
-        for _, region in ipairs(textures) do region:SetAlpha(0) end
-        assert.equal(1, textures[1]:GetAlpha(), "the border")
-        assert.equal(ns.Border.GLOW_ALPHA, textures[2]:GetAlpha(), "the additive glow")
+        local lock, pin = combined.Items[2].textures, combined.Items[1].textures
+        for _, list in ipairs({ lock, pin }) do
+            for _, region in ipairs(list) do region:SetAlpha(0) end
+        end
+        assert.equal(1, lock[1]:GetAlpha(), "the shade")
+        assert.equal(1, lock[2]:GetAlpha(), "the padlock")
+        assert.equal(1, pin[1]:GetAlpha(), "a pin's border")
+        assert.equal(ns.Border.GLOW_ALPHA, pin[2]:GetAlpha(), "its additive glow")
     end)
 
     it("follows a lock change at once, and recomputes pooled buttons", function()

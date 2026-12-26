@@ -932,8 +932,8 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   profession bag in a slot is never compared) stays, one spare per slot it beats; one that isn't goes to an
   alt that could use it; one nobody could use follows the rule it had. Picks: the **highest-level** alt that
   could use it (not the biggest gain); **to the alt whatever its price**; a bigger one **stays** (kind
-  `spareBag`, no hard keep, no tag); **until the bank has been seen** a spare no bigger than a carried bag
-  stays; the toggle is **"Hand down bags"** (`MailworthySettingsHandDown`, per character, on, the bank alt
+  `spareBag`, no hard keep, no tag); **until the bank has been seen** only the carried bags count
+  (operator, 2026-12-26; before, such a spare stayed until the bank was opened once); the toggle is **"Hand down bags"** (`MailworthySettingsHandDown`, per character, on, the bank alt
   too). A new recipient kind (AGENTS.md Safety, the critical path's five cases): only this account's other
   characters on this realm and faction whose bags are recorded (`MailworthyDB.bags`: carried and spare bags
   at login and every bag update, the bank's while it is open, the bags on their way). Mine: biggest spares

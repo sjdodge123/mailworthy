@@ -219,6 +219,8 @@ local function newWidget(kind, name)
         if key == "SetVertexColor" or key == "SetColorTexture" then
             return function(_, r, g, b) rawset(self, "color", { r, g, b }) end
         end
+        if key == "SetTexture" then return function(_, file) rawset(self, "texture", file) end end
+        if key == "SetAtlas" then return function(_, a) rawset(self, "atlas", a) end end
         if key == "SetOwner" then return function(_, owner) rawset(self, "owner", owner) end end
         if key == "GetOwner" then return function() return rawget(self, "owner") end end
         if key == "SetText" then return function(_, t) self.text = t end end

@@ -18,9 +18,11 @@
 --       10-slot bag"), no bag tag, one spare per slot it beats (of two spare 12s over 14/14/12/10, one
 --       stays and the other is handed down); no hard keep: the row's switch, a pin and Return to sender
 --       still move it;
---   "It stays until seen": bank bags can only be read at the bank, so until this character's bank has
---       been opened once with this version, a spare no bigger than a carried bag stays ("open your bank
---       once so Mailworthy knows its bags"): never mailed away while the bank might use it;
+--   the bank not seen yet: only the carried bags count (operator, 2026-12-26: "this should be default instead to
+--       mail them away as long as the current inventory doesnt need them. if the bank is opened later and bags are
+--       needed we can mail them back"; it replaces "It stays until seen", where a spare waited for the bank to be
+--       opened once). Mailing it back is this same rule on the alt that got it: once the bank's bags are known,
+--       a spare the alt doesn't use itself is handed to whoever could use it, this character included;
 --   "Hand down bags": the Settings toggle's name, for each character, on by default.
 --
 -- An alt can be handed a bag only once it has logged in with this version (its bag sizes are recorded
@@ -49,7 +51,7 @@ HandDown.WHAT = "a bigger bag for you" -- the mail's subject and the "To:" line,
 HandDown.CONTAINER, HandDown.BAG = 1, 0 -- Enum.ItemClass.Container, its subclass for a plain bag
 HandDown.SENT_DAYS = 30            -- a bag on its way counts this long (the game returns a mail after 30 days)
 HandDown.BAGS, HandDown.BANK = "bags", "bank"
-HandDown.BIGGER, HandDown.UNSEEN, HandDown.UNKNOWN = "bigger", "unseen", "unknown"
+HandDown.BIGGER, HandDown.UNKNOWN = "bigger", "unknown"
 
 -- The rule (pure) --------------------------------------------------------------------------------------
 
@@ -105,7 +107,6 @@ end
 --- Returns a list as long as `spares`, for each one of:
 ---   { keep = "bigger", slots, beats, where, alt }: it stays, bigger than a bag this character uses
 ---       (`beats` its size, 0 for an empty slot; `where` "bags" or "bank"); one spare per slot it beats;
----   { keep = "unseen", slots, alt }: no bigger than a carried bag, and the bank hasn't been seen;
 ---   { to = name, slots, beats, where }: handed down to that alt: the highest level that could use it;
 ---   false: nobody could use it (the normal rule).
 --- `alt` on a kept one: who the row's switch would hand it to ({ to, beats, where }), or nil: an alt's
@@ -145,9 +146,6 @@ function HandDown.Plan(spares, me, alts)
         if size then
             out[i] = { keep = HandDown.BIGGER, slots = slots, beats = size, where = where }
             kept[#kept + 1] = i
-        elseif me.bank == nil then
-            out[i] = { keep = HandDown.UNSEEN, slots = slots }
-            kept[#kept + 1] = i
         else
             out[i] = altFor(slots, true) or false
         end
@@ -161,10 +159,9 @@ end
 local function firstName(name) return tostring(name):match("^(%S+)") or tostring(name) end
 
 --- Pure: why a spare bag stays: "bigger than your 10-slot bag", "you have an empty bag slot", the bank's
---- the same, or what the bank needs first.
+--- the same.
 function HandDown.KeepText(fact)
     if type(fact) ~= "table" then return "" end
-    if fact.keep == HandDown.UNSEEN then return "open your bank once so Mailworthy knows its bags" end
     local n = tonumber(fact.beats) or 0
     if fact.where == HandDown.BANK then
         return n == 0 and "your bank has an empty bag slot" or string.format("bigger than a %d-slot bag in your bank", n)

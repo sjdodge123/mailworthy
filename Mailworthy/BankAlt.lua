@@ -27,7 +27,7 @@
 -- Valuation.IsVendorTrash). Without Auctionator: only that, plus the "Mailed for" line.
 --
 -- Taint: tags are textures and font strings on the game's bag buttons (and the bag
--- addons' buttons, BagAddons.lua), kept in our own weak table (the lock glow's
+-- addons' buttons, BagAddons.lua), kept in our own weak table (the lock symbol's
 -- technique, via Border's hooks and Border.RefreshButton); tooltip
 -- lines go through TooltipDataProcessor, which runs addon callbacks insecurely
 -- by design (forceinsecure behind an attribute delegate). Switches:
@@ -257,7 +257,7 @@ local function ageText(age)
 end
 
 -- Kept for a reason the tooltip doesn't repeat: the game's own lines (soulbound, quest item,
--- conjured item), the lock glow's line (Border), or nothing to say yet: the kinds flagged `quiet`
+-- conjured item), the lock symbol's line (Border), or nothing to say yet: the kinds flagged `quiet`
 -- in Valuation.KINDS.
 
 --- Pure: the label and the line for an item with no verdict tag: where the Mailworthy window
