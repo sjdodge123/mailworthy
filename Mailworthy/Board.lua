@@ -179,6 +179,7 @@ end
 -- A press on an item: locked, or unlocked (a list row's press: every stack, on this character).
 local function toggleLock(row)
     if not row.item or ns.Mailer.Busy() then return end
+    if Board.PressItem(row.item) then return end -- several at once (BoardSelect.lua)
     ns.Mailer.Dismiss() -- what shows changes: the last run's receipt no longer describes it
     ns.Moves.ForgetUndo()
     B.offer, B.want, B.rest = nil, nil, nil
@@ -207,7 +208,7 @@ local function markRow()
     B.marked = row
     if row then row.mark:Show() end
     -- With nothing else to say, the line under the boards says why the item pointed at is where it is.
-    if B.model and not (B.carry or B.said or ns.Moves.UndoText()) then
+    if B.model and not (B.carry or B.said or B.sel or B.selecting or ns.Moves.UndoText()) then
         B.message:SetText(row and Board.WhyLine(row.item) or "")
     end
 end
@@ -225,6 +226,13 @@ local function itemButton(name, size)
     local b = plain(name, B.frame, 4)
     row.button, row.onBoard = b, true
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    row.picked = b:CreateTexture(nil, "BACKGROUND") -- picked, with others (BoardSelect.lua): gold behind it, a check
+    row.picked:SetAllPoints()
+    row.picked:SetColorTexture(1, 0.82, 0, 0.2)
+    row.check = b:CreateTexture(nil, "OVERLAY")
+    row.check:SetSize(18, 18)
+    row.check:SetPoint("TOPLEFT", -2, 3)
+    row.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
     row.icon = b:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(size, size)
     row.icon:SetPoint("LEFT", 5, 0)
@@ -276,6 +284,8 @@ local function fillItem(row, item, staying)
     row.icon:SetTexture(item.icon)
     row.name:SetText(UI.ItemText(item.link, item.count))
     row.why:SetText(staying and Model.Short(item) or Model.Why(item))
+    local on = Board.Picked(item)
+    for _, t in ipairs({ row.picked, row.check }) do if on then t:Show() else t:Hide() end end
     row.button:Show()
 end
 
@@ -396,7 +406,10 @@ local function openIcon(f, name)
     icon:SetSize(34, 34)
     icon:SetPoint("CENTER", f.face, "CENTER")
     icon:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    icon:SetScript("OnClick", function() Board.Open(f.board and f.board.key or f.key) end)
+    icon:SetScript("OnClick", function()
+        local key = f.board and f.board.key or f.key
+        if not Board.PressPicture(key) then Board.Open(key) end
+    end)
     W.Tip(icon, nil, function() return Board.OpenTip(f.board and f.board.key or f.key) end)
     ns.Nav.Skip(icon)
     icon:Show()
@@ -652,6 +665,7 @@ function Board.Create(frame)
     B.fees:SetJustifyH("LEFT")
     B.send = W.Button(f, "Send", 236, function()
         Board.Cancel(true)
+        Board.Unselect(true)
         if ns.Mailer.Busy() then
             UI.Stop()
         else
@@ -666,6 +680,10 @@ function Board.Create(frame)
     Board.CreateOpen(createBoard, { dress = dress, items = placeItems, title = shelfTitle, count = itemsText, icon = SHELF_ICON,
         auction = AUCTION_ICON, face = face, name = nameOf, pager = pager })
     Board.CreateCarry()
+    B.select = W.Button(f, "Select", 60, function() Board.ToggleSelecting() end, "MailworthyBoardSelect")
+    B.select:SetHeight(BUTTON)
+    W.Tip(B.select, "Select", "Press the items, then move or lock them together. Ctrl+click picks one more without this, "
+        .. "Shift+click everything in between, and Ctrl+click on a board's picture all of it.")
     Board.CreatePop()
 
     -- The way back, on the list: with the mouse in its title bar; with a controller on its button row, where the
@@ -680,6 +698,7 @@ function Board.Create(frame)
     frame:HookScript("OnHide", function()
         Board.Cancel(true)
         Board.Close(true)
+        Board.Unselect(true)
         B.over, B.note, B.want, B.offer, B.rest = nil, nil, nil, nil, nil
         B.open = {}
         B.needs, B.measured, B.columns = nil, nil, nil -- the next visit's names and boards decide its width
@@ -733,8 +752,11 @@ local function legendText()
     if notice then lines[#lines + 1] = notice end
     if S.marked then lines[#lines + 1] = ns.Comms.MARK_KEY end
     if B.ctx.pad then
+        local n = B.sel and #Board.Selected() or 0
         local keys = B.carry and { { G.FACE_BOTTOM, "put it there" }, { G.FACE_LEFT, "next place" }, { G.FACE_RIGHT, "keep it" } }
-            or { { G.FACE_BOTTOM, "lock" }, ns.Features.On("padPick") and { G.FACE_LEFT, "move" } or false,
+            or n > 0 and { { G.FACE_BOTTOM, "add, or take off" }, ns.Features.On("padPick") and { G.FACE_LEFT, "move " .. n } or false,
+                { G.FACE_RIGHT, "let go" } }
+            or { { G.FACE_BOTTOM, "lock (hold: select)" }, ns.Features.On("padPick") and { G.FACE_LEFT, "move" } or false,
                 { G.FACE_TOP, "Send" }, { G.FACE_RIGHT, #B.open > 0 and "all boards" or "close" },
                 { G.STICK_LEFT_PRESS, #B.open > 0 and "put back" or "open" },
                 ns.Features.On("padFold") and W.CanFold(S.frame) and { G.STICK_RIGHT_PRESS, "fold" } or false }
@@ -757,7 +779,8 @@ function Board.Fill(result, ctx, shown)
         seller = ns.Config.IsBankAltHere() })
     local m = B.moved
     B.moved = nil
-    if m then Board.Offer(m.item, m.move, m.from) end
+    if m and m.many then B.offer = ns.Moves.AlwaysMany(m.many, m.move) elseif m then Board.Offer(m.item, m.move, m.from) end
+    Board.KeepSelected()
     B.notices = S.Notices(shown)
     for i, note in ipairs(Board.Questions()) do table.insert(B.notices, i, note) end -- what a move asks comes first
     Board.Follow(result) -- an item being moved, in the new scan
@@ -823,6 +846,14 @@ function Board.Draw()
         B.sendBack:Show()
     else
         B.sendBack:Hide()
+    end
+    -- Select: over the shelves at the right, or beside All boards. (Not while there is something else to press.)
+    W.SetToggled(B.select, B.selecting == true)
+    if busy or B.carry then
+        B.select:Hide()
+    else
+        if #opened == 0 then at(B.select, -Model.MARGIN, y + 1, "TOPRIGHT") else at(B.select, Model.MARGIN + 96, y + 1) end
+        B.select:Show()
     end
     if lay.pages > 1 and #opened == 0 then
         B.more:SetText(string.format("Boards %d/%d  >", lay.page, lay.pages))

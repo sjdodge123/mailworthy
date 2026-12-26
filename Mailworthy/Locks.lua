@@ -61,6 +61,28 @@ function Locks.ToggleItem(itemID, link, how)
     return locked
 end
 
+--- Lock (`on`) or unlock several items ({ itemID, link }, ...) as one press: one line in chat, one redraw. Returns
+--- what puts each back as it was.
+function Locks.SetItems(list, on, how)
+    local before, n = {}, 0
+    local function set(id, entry) MailworthyCharDB.lockedItems[id] = entry end
+    for _, item in ipairs(list) do
+        local id = item.itemID
+        if id and before[id] == nil and Locks.IsItemLocked(id) ~= on then
+            before[id], n = MailworthyCharDB.lockedItems[id] or false, n + 1
+            set(id, on and { link = item.link, at = time() } or nil)
+            ns.Log.Add("lock", "%s %s (item %d) by %s", on and "locked" or "unlocked", tostring(item.link), id, tostring(how))
+        end
+    end
+    if n == 0 then return function() end end
+    ns.Print(string.format("%s %d item%s (every stack, wherever it is).", on and "Locked" or "Unlocked", n, n == 1 and "" or "s"))
+    notify(nil, on)
+    return function()
+        for id, entry in pairs(before) do set(id, entry or nil) end
+        notify(nil, not on)
+    end
+end
+
 --- Toggle the lock on whatever item is in this bag slot.
 function Locks.Toggle(bag, slot, how)
     local info = itemAt(bag, slot)

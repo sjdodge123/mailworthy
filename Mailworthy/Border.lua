@@ -137,7 +137,7 @@ end
 --- A lock changed: a new lock away from the mailbox flashes for FLASH seconds. A new pin too
 --- (Border.OnPinChanged).
 function Border.OnLockChanged(itemID, locked)
-    if itemID == nil then return end
+    if itemID == nil then return Border.RefreshAll() end -- several at once (Locks.SetItems)
     flash("lock", itemID, locked)
 end
 

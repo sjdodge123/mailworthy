@@ -5218,6 +5218,28 @@ describe("critical path: mailing", function()
             assertSafeAndComplete(ns, preview, allowed)
         end)
 
+        it("several at once: each goes where the boards show it, a locked one and a hard keep stay, sent as previewed", function()
+            ns.Locks.ToggleItem(WOOL, "x", "spec")
+            open()
+            _G.MailworthyBoardSelect:Click()
+            for _, list in ipairs({ ns.MailWindow.Result().mail, ns.MailWindow.Result().keep }) do
+                for _, item in ipairs(list) do ns.Board.Select(item) end
+            end
+            for _, item in ipairs(ns.Board.Selected()) do
+                assert.is_true(ns.Locks.IsItemLocked(item.itemID) or HARD_KEEPS[item.itemID] == nil,
+                    "a hard keep was picked: " .. item.itemID) -- (a locked one can be, to unlock it)
+            end
+            assert.is_true(ns.Board.Picked(itemOf(ORE)))
+            _G.MailworthyBoardMovePicked:Click()
+            assert(person(BOB), "Bob can't be sent to"):Click()
+            local preview = onBoards()
+            assert.equal(BOB, preview[ORE])
+            assert.is_nil(preview[WOOL])
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+        end)
+
         it("Always, just this item: from the next visit it goes to Bob by itself, and nothing else does", function()
             open()
             sendOnce(ORE, BOB)

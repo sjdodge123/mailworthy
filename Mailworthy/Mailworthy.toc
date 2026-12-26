@@ -88,6 +88,7 @@ BoardModel.lua
 Board.lua
 BoardCarry.lua
 BoardNotes.lua
+BoardSelect.lua
 BoardAlways.lua
 BoardPop.lua
 BoardOpen.lua

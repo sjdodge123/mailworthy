@@ -9,7 +9,7 @@
 --
 --   mail    mail window focused, Mailworthy window closed:  Triangle opens it
 --   window  mail window focused, Mailworthy window open:    Triangle closes (on the Leather board: to Send, and back),
---           D-pad moves Mailworthy's highlight (Nav), Cross presses, Circle closes, Square
+--           D-pad moves Mailworthy's highlight (Nav), Cross presses (held on a board's item: picks it), Circle closes, Square
 --           moves the highlighted row's pick on (switch padPick), R3 folds the window the
 --           highlight is in (Widgets.FoldTop; switch padFold), L3 opens the Leather board's board it is in
 --   bags    bags focused:  L3 locks / unlocks the selected item (Locks), R3 moves its pin on
@@ -190,6 +190,60 @@ local function padButton(name, fn)
     return b
 end
 
+PadKey.HOLD = 0.35 -- seconds until Cross counts as held
+
+-- Cross: like every key it acts on the press, except on an item of the Leather board, where holding it picks the item
+-- (BoardSelect.lua). There the press starts a clock: the release before it is the press, the clock running out is the
+-- hold, and the highlight moving on cancels both. Blizzard's own gamepad buttons get both edges from the same kind of
+-- binding (InputFunctionBinding.lua); when the release never arrives, IsKeyDown says whether the key is still down
+-- (docs/BOARD-PLAN.md, "Holding Cross").
+local function crossButton()
+    local b = padButton("MailworthyPadCross", function() ns.Nav.Press() end)
+    local press = b:GetScript("OnClick")
+    local waiting, ignoreUp
+    local function run(what, fn)
+        PadKey.stats.presses = PadKey.stats.presses + 1
+        local ok, err = pcall(fn)
+        if not ok then ns.Log.Caught("pad", "%s error: %s", what, tostring(err)) end
+    end
+    local function same() return waiting ~= nil and waiting.on == ns.Nav.Current() and ns.Board.CanHold() end
+    b:SetScript("OnClick", function(self, button, down)
+        if down == false then
+            if ignoreUp or waiting then
+                local quick = same()
+                ignoreUp, waiting = nil, nil
+                if quick then run("Cross", ns.Nav.Press) end
+                return
+            end
+        elseif down == true then
+            ignoreUp, waiting = nil, nil
+            if ns.Board.CanHold() then
+                local this = { on = ns.Nav.Current() }
+                waiting = this
+                C_Timer.After(PadKey.HOLD, function()
+                    if waiting ~= this then return end
+                    local still = same()
+                    waiting = nil
+                    if not still then
+                        ignoreUp = true -- it went to neither: its release isn't a press on where the highlight is now
+                        return
+                    end
+                    local ok, isDown = pcall(rawget(_G, "IsKeyDown") or function() return true end, "PAD1")
+                    if ok and isDown == false then
+                        run("Cross", ns.Nav.Press)
+                    else
+                        ignoreUp = true
+                        run("Cross (held)", ns.Board.PadHold)
+                    end
+                end)
+                return
+            end
+        end
+        press(self, button, down)
+    end)
+    return b
+end
+
 function PadKey.Create()
     if watcher then return end
     watcher = CreateFrame("Frame", "MailworthyPadWatcher", UIParent)
@@ -207,7 +261,7 @@ function PadKey.Create()
     padButton("MailworthyPadTriangle", function()
         if not ns.Board.PadTriangle() then ns.MailButton.Activate("Triangle") end
     end)
-    padButton("MailworthyPadCross", function() ns.Nav.Press() end)
+    crossButton()
     -- Square on a highlighted mailbox row: its pick moves on (Me / Friend / Guild; UX review U4).
     padButton("MailworthyPadSquare", function() ns.MailWindow.PadPick() end)
     padButton("MailworthyPadCircle", function()

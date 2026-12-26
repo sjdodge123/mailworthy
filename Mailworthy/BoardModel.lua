@@ -16,6 +16,7 @@ Model.HEAD, Model.ROW, Model.FOOT, Model.GAP = 40, 46, 22, 14 -- a board: name, 
 Model.SHELF_HEAD, Model.SHELF_ROW, Model.SHELF_GAP, Model.SHELF_FOOT = 34, 24, 8, 8 -- foot: the art's bottom edge
 Model.SHELF_WIDTH, Model.MARGIN, Model.COL_GAP, Model.SHELF_SPACE = 240, 20, 14, 18
 Model.PER_COLUMN = 3                            -- boards in one column: each still shows an item
+Model.KINDS = 22 -- an opened board's line of kinds
 Model.CARDS = math.floor((Model.HEIGHT - Model.HEAD - Model.FOOT) / Model.ROW) -- items in a column of one board
 Model.COLUMNS = 3                               -- the most columns of boards (the bank alt's and two more)
 Model.WIDE, Model.NARROW, Model.LEAST = 226, 196, 160 -- a column of two, a column of three, the least it takes
@@ -302,13 +303,14 @@ end
 --- Pure: opened boards `counts` items each, side by side in `width`: { { x, width, rows, lanes, compact }, ... }.
 --- Cards where they all fit, else rows; `most`: the cards there are for each.
 function Model.OpenLayout(counts, width, most)
+    -- (most: the cards there are)
     local list, n = {}, #counts
     local each = math.floor((width - (n - 1) * Model.COL_GAP) / n)
     for i, count in ipairs(counts) do
         local lanes = math.max(1, math.min(math.floor((each - 6) / (Model.NARROW - 6)), math.floor(most / n / Model.CARDS)))
-        local compact = count > lanes * Model.CARDS
+        local compact = count > lanes * Model.OpenRows(false)
         list[i] = { x = (i - 1) * (each + Model.COL_GAP), width = each, lanes = lanes, compact = compact,
-            rows = Model.Lane(1, compact) }
+            rows = Model.OpenRows(compact) }
     end
     return list
 end
@@ -329,6 +331,10 @@ function Model.ShelfLayout(shelves)
         y = y + height + Model.SHELF_GAP
     end
     return places
+end
+--- Pure: items in a lane of an opened board: under its name it has a line of buttons that pick a kind (BoardSelect.lua).
+function Model.OpenRows(compact)
+    return math.floor((Model.HEIGHT - Model.HEAD - Model.KINDS - Model.FOOT) / (compact and Model.SHELF_ROW or Model.ROW))
 end
 --- The most shelf rows on screen.
 Model.SHELF_ROWS = math.floor((Model.HEIGHT - 3 * (Model.SHELF_HEAD + Model.SHELF_FOOT) - 2 * Model.SHELF_GAP) / Model.SHELF_ROW)

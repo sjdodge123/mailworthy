@@ -16,6 +16,7 @@ local S, B = ns.MailWindow.shared, ns.Board.shared
 local MOST = 2                                    -- opened at once
 local RAIL, WIDEST, TILE = 180, 280, 36           -- the rail's width (more for a long name), a small board's height
 local TILES = math.floor(Model.HEIGHT / TILE)
+local KINDS = 7                                   -- the buttons that pick all of it, or one kind, on each
 local draw -- Board.lua's drawing (dress, items, title, count, icon, auction, face, name, pager)
 -- B.open: the keys of the opened boards. B.big, B.tiles: their frames, and the rail's.
 
@@ -98,6 +99,17 @@ function Board.CreateOpen(createBoard, tools)
     for i = 1, MOST do
         local f = createBoard(0, "MailworthyBoardBig" .. i)
         f:Hide()
+        f.pick = W.Label(f, "GameFontDisableSmall")
+        f.pick:SetPoint("TOPLEFT", 12, -Model.HEAD - 3)
+        f.pick:SetText("Select")
+        f.kinds = {}
+        for k = 1, KINDS do
+            local b = W.AutoGrow(W.Button(f, "", 40, function(self) Board.SelectAll(self.items or {}) end,
+                "MailworthyBoardBig" .. i .. "Kind" .. k))
+            b:SetHeight(18)
+            b:Hide()
+            f.kinds[k] = b
+        end
         B.big[i] = f
     end
     for i = 1, TILES do
@@ -177,6 +189,29 @@ local function fillTile(t, key, x, y, width)
     t:Show()
 end
 
+-- Over an opened board's items: all of it, or one kind, picked at a press (BoardSelect.lua). As many as fit.
+local function fillKinds(f, items, width)
+    local kinds, x = Board.Kinds(items, KINDS), 12 + (W.LabelWidth(f.pick) or 34) + 8
+    for i, b in ipairs(f.kinds) do
+        local kind = x and kinds[i]
+        b.items = nil
+        b:Hide()
+        if kind then
+            b:SetText(kind.text)
+            if x + W.WidthOf(b, 40) <= width - 8 then
+                b.items = kind.items
+                W.SetToggled(b, kind.on)
+                S.at(b, x, -Model.HEAD + 1)
+                b:Show()
+                x = x + W.WidthOf(b, 40) + 4
+            else
+                x = nil
+            end
+        end
+    end
+    if #kinds > 0 then f.pick:Show() else f.pick:Hide() end
+end
+
 --- The opened boards (`opened`: Board.Opened's) and the rail, in place of the page; nothing with none open.
 function Board.DrawOpen(opened, y, width)
     for _, f in ipairs(B.big) do
@@ -213,8 +248,9 @@ function Board.DrawOpen(opened, y, width)
         if board then draw.dress(f, board, place.width) else dressShelf(f, key, place.width) end
         f:Show()
         local items = board and board.items or shelfItems(key)
-        draw.items(items, f.pager.Show(key, #items, place.rows * place.lanes), f.x + 6, f.y - Model.HEAD, place.width - 12,
-            place.rows, place.lanes, place.compact)
+        fillKinds(f, items, place.width)
+        draw.items(items, f.pager.Show(key, #items, place.rows * place.lanes), f.x + 6, f.y - Model.HEAD - Model.KINDS,
+            place.width - 12, place.rows, place.lanes, place.compact)
     end
     B.detail = nil
     -- The others, small: players first, the shelves always in sight at the end.
