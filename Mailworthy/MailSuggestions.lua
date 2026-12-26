@@ -212,7 +212,7 @@ function S.SuggestionNotices()
                     or "Their materials go to them this visit only." },
             { text = "Bind", items = s.items, press = function() accept(row, true) end,
                 tip = "A binding that stays until you remove it (the cog on their board, or Mail routing...)." },
-            { text = "Not for " .. S.firstName(s.name), items = s.items, press = function() decline(row) end,
+            { text = "Not for " .. S.called(s.name), items = s.items, press = function() decline(row) end,
                 tip = "Never suggest this player for this profession again." },
             { text = "Not now", press = function()
                 ns.Suggest.NotNow()

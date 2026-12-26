@@ -67,6 +67,17 @@ local W = ns.Widgets
 
 function S.money(c) return ns.Valuation.Money(c) end
 function S.firstName(name) return tostring(name):match("^(%S+)") or tostring(name) end
+--- What to call a player in a few words: the first name, or the whole one when another of this account's characters
+--- here (this one, the bank alt) has the same first name, so it says which.
+function S.called(name)
+    local first, whole = S.firstName(name), ns.Util.NameKey(name)
+    local others = { ns.PlayerName(), ns.Config.BankAlt() }
+    for _, c in ipairs(ns.Characters.Mailable()) do others[#others + 1] = c.name end
+    for _, other in pairs(others) do
+        if S.firstName(other) == first and ns.Util.NameKey(other) ~= whole then return tostring(name) end
+    end
+    return first
+end
 
 -- `text` (default: the name) with the Mailworthy mark when `name` runs Mailworthy (Comms.Mark).
 function S.withMark(name, text)

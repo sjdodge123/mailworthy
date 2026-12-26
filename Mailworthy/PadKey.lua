@@ -11,7 +11,7 @@
 --   window  mail window focused, Mailworthy window open:    Triangle closes (on the Leather board: to Send, and back),
 --           D-pad moves Mailworthy's highlight (Nav), Cross presses, Circle closes, Square
 --           moves the highlighted row's pick on (switch padPick), R3 folds the window the
---           highlight is in (Widgets.FoldTop; switch padFold)
+--           highlight is in (Widgets.FoldTop; switch padFold), L3 opens the Leather board's board it is in
 --   bags    bags focused:  L3 locks / unlocks the selected item (Locks), R3 moves its pin on
 --           (Pins); each key has its own switch (padLock, padPin)
 --   merchant  merchant window focused:  Triangle opens / closes the vendor window (Vendor)
@@ -37,7 +37,7 @@ PadKey.SETS = {
     mail = { PAD4 = "MailworthyPadTriangle" },
     window = {
         PAD4 = "MailworthyPadTriangle", PAD1 = "MailworthyPadCross", PAD2 = "MailworthyPadCircle",
-        PAD3 = "MailworthyPadSquare", PADRSTICK = "MailworthyPadFold",
+        PAD3 = "MailworthyPadSquare", PADRSTICK = "MailworthyPadFold", PADLSTICK = "MailworthyPadOpen",
         PADDUP = "MailworthyPadUp", PADDDOWN = "MailworthyPadDown",
         PADDLEFT = "MailworthyPadLeft", PADDRIGHT = "MailworthyPadRight",
     },
@@ -55,7 +55,8 @@ local NAVIGATES = { window = true, settings = true }
 -- A key with a switch of its own (/mw feature): bound only while its feature is on.
 PadKey.KEY_FEATURE = { PADLSTICK = "padLock", PADRSTICK = "padPin", PAD3 = "padPick" }
 -- The same key under another switch in another set: R3 moves a pin on in the bags, and folds one of our windows.
-PadKey.SET_KEY_FEATURE = { window = { PADRSTICK = "padFold" }, settings = { PADRSTICK = "padFold" } }
+-- L3 locks in the bags, and opens a board on the Leather board (only while that shows).
+PadKey.SET_KEY_FEATURE = { window = { PADRSTICK = "padFold", PADLSTICK = "leatherBoard" }, settings = { PADRSTICK = "padFold" } }
 
 --- The switch a key of a set is bound under, or nil (always bound).
 function PadKey.FeatureFor(set, key)
@@ -67,6 +68,7 @@ end
 function PadKey.KeyOn(set, key)
     local feature = PadKey.FeatureFor(set, key)
     if feature and not ns.Features.On(feature) then return false end
+    if feature == "leatherBoard" then return ns.Board.Showing() end
     return feature ~= "padFold" or ns.Features.On("windowFold")
 end
 
@@ -227,6 +229,7 @@ function PadKey.Create()
         ns.Log.Add("pad", "R3 folded %s", folded and tostring(folded:GetName()) or "nothing")
         ns.Nav.Follow()
     end)
+    padButton("MailworthyPadOpen", function() ns.Board.PadOpen() end)
     padButton("MailworthyPadVendor", function() ns.Vendor.Toggle("Triangle") end)
     padButton("MailworthyPadBank", function() ns.BankDock.Toggle("Triangle") end)
     -- Hint under the combined bags (a font string: not a frame, not seen by smart navigation).

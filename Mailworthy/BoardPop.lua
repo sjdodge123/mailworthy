@@ -58,6 +58,11 @@ local function whoPop(board)
             out.rows[#out.rows + 1] = { text = rule.text, remove = function() ns.OneItem.Remove(rule.itemID) end }
         end
     end
+    if board.owner then
+        out.rows[#out.rows + 1] = { text = "Back what they stored here, with Send back",
+            act = { text = ns.Held.SendingBack() and "Send back: on" or "Send back", on = ns.Held.SendingBack(),
+                press = function() UI.ToggleSendBack() end } }
+    end
     if #out.rows == 0 then
         out.rows[1] = { text = board.bank and "What's worth selling, and what waits for a price." or "Nothing by itself." }
     end
@@ -85,7 +90,7 @@ end
 local function ideasPop()
     local ideas, name = UI.Ideas()
     if not name or #ideas == 0 then return nil end
-    local first = S.firstName(name)
+    local first = S.called(name)
     local out = { title = "What you make that " .. first .. " could use", rows = {}, feet = {} }
     for _, idea in ipairs(ideas) do
         local have
@@ -279,8 +284,10 @@ function Board.DrawPop(width, height)
     pop:SetHeight(tall)
     -- Over what it is about, inside the window.
     local px, py = Model.MARGIN + 24, -106
-    for _, f in ipairs(B.boards) do
-        if board and f.board == board then px, py = f.x + 14, f.y - Model.HEAD + 4 end
+    for _, group in ipairs({ B.boards, B.big }) do
+        for _, f in ipairs(group) do
+            if board and f.board == board then px, py = f.x + 14, f.y - Model.HEAD + 4 end
+        end
     end
     px = math.max(Model.MARGIN, math.min(px, width - wide - Model.MARGIN))
     py = math.min(-24, math.max(py, -(height - tall - 12)))

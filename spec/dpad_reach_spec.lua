@@ -271,6 +271,43 @@ describe("D-pad reach in every view", function()
             assertNavigable("board, an item in hand, more players", 8)
         end)
 
+        it("a board opened, two side by side, and an item in hand there", function()
+            board({ items = 12, friends = 5, sent = 5 })
+            ns.Nav.Select(B.cards[1].button)
+            ns.Board.PadOpen()
+            assert.is_true(_G.MailworthyBoardBig1:IsVisible())
+            assertNavigable("one board opened", 16)
+            _G.MailworthyBoardRail1:Click()
+            assert.is_true(_G.MailworthyBoardBig2:IsVisible())
+            assertNavigable("two boards side by side", 16)
+            ns.Nav.Select(B.cards[1].button)
+            ns.Board.PadSquare()
+            assertNavigable("two boards side by side, an item in hand", 9)
+        end)
+
+        it("the bank alt's own mailbox: its list, who it holds things for, Send back, an item in hand", function()
+            for _, back in ipairs({ false, true }) do
+                board({ items = 12, friends = 1, sent = 1 })
+                ns.Config.SetBankAlt(ns.PlayerName())
+                local me = ns.Characters.Key(ns.Characters.Current())
+                MailworthyDB.held = { [me] = {} }
+                for i, name in ipairs({ "Ann Ember", "Cid Ember" }) do
+                    MailworthyDB.characters[ns.Characters.Key(name, "Classic Beta PvP", "Alliance")] = { name = name,
+                        realm = "Classic Beta PvP", faction = "Alliance", class = "MAGE", level = 30 }
+                    MailworthyDB.held[me][name:lower()] = { name = name, items = { [3010 + i] = { count = 5, at = 1 } } }
+                end
+                ns.Bags.InputsChanged("spec")
+                ns.MailWindow.Refresh()
+                if back then _G.MailworthyBoardSendBack:Click() end
+                tick()
+                assert.is_true(_G.MailworthyBoardSendBack:IsVisible())
+                assertNavigable("the bank alt's boards" .. (back and ", Send back on" or ""), 12)
+                ns.Nav.Select(B.cards[1].button)
+                ns.Board.PadSquare()
+                assertNavigable("the bank alt's boards, an item in hand", 7)
+            end
+        end)
+
         it("Up from the top lands on Send, Down from the bottom leads back", function()
             board({ friends = 1, sent = 1 })
             local candidates = ns.Nav.Candidates()

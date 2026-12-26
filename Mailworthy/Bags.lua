@@ -624,6 +624,7 @@ local function value(item, ctx)
     local h = ctx.settings.held and ctx.settings.held[item.itemID] or nil
     if h and h.released and not ns.Valuation.HardKeep(item.result) and not ns.Valuation.Unmailable(item.result) then
         item.choices[#item.choices + 1] = ns.Held.Choice(h.released)
+        item.releasedOf = h.released
     end
 end
 
@@ -774,8 +775,20 @@ end
 --- to sender goes past a pin, as for anything). Only to a character this account still has (`known`).
 --- Files them; returns the groups left for the normal rule. `owedFor`: Return to sender's list (owedReader): what
 --- goes back here is not owed there too.
+--- A held part moved on the Leather board (Moves.lua) goes there for this visit: past Send back, never past Return to
+--- sender. Each owner's stacks are a row of their own, with a key of their own.
 local function takeHeld(ctx, result, stacksTo, owedFor)
     local settings, free = ctx.settings, {}
+    local function move(part, names, own)
+        part.pickKey = part.link .. "#held:" .. (#names > 1 and "" or tostring(ns.Util.NameKey(names[1])))
+        part.heldOf, part.own = names, own
+        local to = ns.Moves.Any() and ns.Moves.For(part) or nil
+        if not to then return end
+        ctx.people = ctx.people or ns.Moves.People(ctx.routes)
+        local r = ns.Moves.Apply(part, to, { own = own, price = part.price, settings = settings, routes = ctx.routes,
+            people = ctx.people, choices = {}, hold = settings.hold or ctx.tagHold })
+        if r then part.ruled, part.result = part.result, r end
+    end
     local lists = {} -- itemID -> its owners' counts, a copy used up over the item's groups
     for _, item in ipairs(ctx.groups) do
         local h = settings.held and settings.held[item.itemID] or nil
@@ -807,12 +820,16 @@ local function takeHeld(ctx, result, stacksTo, owedFor)
                     part.result = ns.Held.Keep(part, { p.to })
                     part.choices, part.pickState = { ns.Held.Choice({ p.to }) }, ns.Held.KEY
                 end
+                part.heldKnown = p.known
+                if not (settings.returns and p.known) then move(part, { p.to }, own) end
                 tally(result, part, stacksTo)
             end
             if mixed then
                 local part = Bags.Part(item, mixed.slots)
                 part.result = ns.Held.Keep(part, mixed.names, true)
                 part.choices, part.pickState = { ns.Held.Choice(mixed.names) }, ns.Held.KEY
+                part.heldMixed = true
+                move(part, mixed.names, own)
                 tally(result, part, stacksTo)
             end
             if #left == #item.slots then

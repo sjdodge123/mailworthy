@@ -21,27 +21,43 @@ local PEOPLE = 4 -- players without a board on screen, a button each at a time
 
 local function itemName(item) return ns.Util.LinkName(item.link) or "this item" end
 
---- Where each place on a board or shelf stands for: the move a press there makes.
-local function movesFor(key, name)
+--- Where each place on a board or shelf stands for: the moves a press there makes with `item`. The bank alt's board
+--- has two, to sell and to bank; so has the board of a character this one holds the item for: back to them, or here.
+local function movesFor(key, name, item)
     local M = ns.Moves
+    if key == Model.AUCTION then return { { kind = M.LIST } } end
     if key == Model.ALT then return { { kind = M.SELL }, { kind = M.HOLD } } end
     if key == Model.VENDOR then return { { kind = M.VENDOR } } end
     if key == Model.BANK then return { { kind = M.BANK } } end
     if key == Model.BAGS then return { { kind = M.BAGS } } end
+    for _, owner in ipairs(item.heldOf or item.releasedOf or {}) do
+        if Model.PersonKey(owner) == key then return { { kind = M.PERSON, to = name }, { kind = M.KEEP, to = name } } end
+    end
     return { { kind = M.PERSON, to = name } }
 end
 
 --- Pure: a cover's words for a move the item can make. A player's whole name: two may share the first one.
-function Board.MoveText(move)
+function Board.MoveText(move, item)
     local M = ns.Moves
-    if move.kind == M.PERSON then return "Send it to " .. tostring(move.to) end
+    if move.kind == M.PERSON then return (item and item.heldOf and "Send it back to " or "Send it to ") .. tostring(move.to) end
+    if move.kind == M.KEEP then return "Hold it here for " .. tostring(move.to) end
+    if move.kind == M.LIST then return "For the auction house" end
     return ({ [M.SELL] = "Send it, to be sold", [M.HOLD] = "Send it, to be banked", [M.VENDOR] = "For the vendor",
         [M.BANK] = "For the bank", [M.BAGS] = "Keep it in the bags" })[move.kind]
+end
+
+-- The same on a small board of the rail: its name, or which of its two places; the whole of it is in its tooltip.
+local function shortText(b)
+    local M, move = ns.Moves, b.move
+    if not b.two then return tostring(b:GetParent().title) end
+    return ({ [M.SELL] = "To sell", [M.HOLD] = "To bank", [M.KEEP] = "Hold it", [M.PERSON] = "Send back" })[move.kind]
 end
 
 --- Pure: the line after a move.
 function Board.MovedText(name, move, firstName, bankAlt)
     local M = ns.Moves
+    if move and move.kind == M.LIST then return name .. " waits to be listed, this once." end
+    if move and move.kind == M.KEEP then return string.format("%s is held here for %s.", name, tostring(move.to)) end
     if not move then return name .. " follows its own rule again." end
     if move.kind == M.PERSON then return string.format("%s goes to %s, this visit.", name, tostring(move.to)) end
     if move.kind == M.SELL then return string.format("%s goes to %s to be sold, this visit.", name, firstName(bankAlt)) end
@@ -54,7 +70,7 @@ end
 -- Why the item in hand can't go there, or nil; and whether that is where it already is.
 local function refusal(move, skipped)
     local c = B.carry
-    local place, how = Model.PlaceOfMove(move)
+    local place, how = Model.PlaceOfMove(move, c.item)
     if place == c.place and how == c.how then return nil, true end
     if skipped and move.kind == ns.Moves.PERSON then return "skipped this time" end
     local item = c.item
@@ -76,24 +92,29 @@ local function createCover(parent, name)
     b.label:SetPoint("LEFT", 10, 0)
     b.label:SetPoint("RIGHT", -10, 0)
     b:SetScript("OnClick", function() Board.Drop(b) end)
+    W.Tip(b, nil, function()
+        if not (b.short and b.move and B.carry) then return "" end
+        return b.reason and ("Not here: " .. b.reason .. ".") or b.isHere and "It is here."
+            or (Board.MoveText(b.move, B.carry.item) .. ".")
+    end)
     return b
 end
 
-local function fillCover(b, move, skipped)
-    b.move = move
+local function fillCover(b, move, skipped, short, two)
+    b.move, b.short, b.two = move, short, two
     b.reason, b.isHere = refusal(move, skipped)
     if b.reason then
         b.shade:SetColorTexture(0.12, 0.03, 0.03, 0.94)
         b.edge:SetColorTexture(0.6, 0.15, 0.1, 1)
-        b.label:SetText("|cffc08070Not here: " .. b.reason .. "|r")
+        b.label:SetText("|cffc08070" .. (short and shortText(b) or "Not here: " .. b.reason) .. "|r")
     elseif b.isHere then
         b.shade:SetColorTexture(0.05, 0.05, 0.05, 0.93)
         b.edge:SetColorTexture(0.5, 0.5, 0.5, 1)
-        b.label:SetText("|cffaaaaaaIt is here: press to leave it|r")
+        b.label:SetText("|cffaaaaaa" .. (short and shortText(b) or "It is here: press to leave it") .. "|r")
     else
         b.shade:SetColorTexture(0.04, 0.1, 0.03, 0.93)
         b.edge:SetColorTexture(0.3, 0.8, 0.3, 1)
-        b.label:SetText(Board.MoveText(move))
+        b.label:SetText(short and shortText(b) or Board.MoveText(move, B.carry.item))
     end
     b:Show()
 end
@@ -101,9 +122,9 @@ end
 --- At login (Board.Create): the covers, the buttons for players without a board, the line's buttons and the
 --- picture that follows the mouse.
 function Board.CreateCarry()
-    for i, b in ipairs(B.boards) do
-        b.covers = { createCover(b, "MailworthyBoardPlace" .. i) }
-        if i == 1 then b.covers[2] = createCover(b, "MailworthyBoardPlace1Hold") end -- the bank alt: to sell, to bank
+    -- Two each: the bank alt's board (to sell, to bank), and who this character holds the item for (back, or here).
+    for name, list in pairs({ MailworthyBoardPlace = B.boards, MailworthyBoardBigPlace = B.big, MailworthyBoardRailPlace = B.tiles }) do
+        for i, b in ipairs(list) do b.covers = { createCover(b, name .. i), createCover(b, name .. i .. "Hold") } end
     end
     for _, key in ipairs(Model.SHELVES) do
         B.shelves[key].covers = { createCover(B.shelves[key], "MailworthyShelfPlace" .. key) }
@@ -111,7 +132,10 @@ function Board.CreateCarry()
     B.people = {}
     for i = 1, PEOPLE do
         local b = W.AutoGrow(W.Button(B.frame, "", 80, function(self) Board.Drop(self) end, "MailworthyBoardPerson" .. i))
-        W.Tip(b, nil, function(self) return self.move and ("Send it to " .. self.move.to .. ", this visit.") or "" end)
+        W.Tip(b, nil, function()
+            return b.move and B.carry and (Board.MoveText(b.move, B.carry.item)
+                .. (b.move.kind == ns.Moves.PERSON and ", this visit." or ".")) or ""
+        end)
         b:Hide()
         B.people[i] = b
     end
@@ -145,15 +169,27 @@ function Board.CreateCarry()
     B.ghost = ghost
 end
 
+-- The frames that stand for a place now, in reading order: the page's boards and shelves, or the opened ones and the
+-- rail's: { { frame, key, board (Model.Build's; nil on a shelf), small }, ... }.
+local function frames()
+    local list = {}
+    local function add(f, key, board, small)
+        if key and f:IsShown() then list[#list + 1] = { frame = f, key = key, board = board, small = small } end
+    end
+    for _, group in ipairs({ B.boards, B.big }) do
+        for _, f in ipairs(group) do add(f, f.board and f.board.key or f.key, f.board) end
+    end
+    for _, key in ipairs(Model.SHELVES) do add(B.shelves[key], key) end
+    for _, f in ipairs(B.tiles) do add(f, f.key, f.board, true) end
+    return list
+end
+
 --- The covers and people a press can put the item on, in reading order: { button, ... }.
 local function places()
     local list = {}
     local function add(b) if b:IsShown() and b.move then list[#list + 1] = b end end
-    for _, b in ipairs(B.boards) do
-        if b:IsShown() then for _, c in ipairs(b.covers) do add(c) end end
-    end
-    for _, key in ipairs(Model.SHELVES) do
-        for _, c in ipairs(B.shelves[key].covers) do add(c) end
+    for _, place in ipairs(frames()) do
+        for _, c in ipairs(place.frame.covers) do add(c) end
     end
     for _, b in ipairs(B.people) do add(b) end
     return list
@@ -179,7 +215,7 @@ function Board.PickUp(item, how)
     Board.Close(true)
     B.offer, B.said = nil, nil
     ns.Moves.ForgetUndo()
-    if r.route == "return" then
+    if r.route == "return" and not r.sendBack then
         B.said = itemName(item) .. " goes back to who mailed it while Return to sender is on."
     elseif ns.Valuation.HardKeep(r) then
         B.said = ns.Valuation.Is(r, ns.Valuation.K.locked) and (itemName(item) .. " is locked: press it to unlock it first.")
@@ -254,10 +290,18 @@ function Board.Drop(cover)
         return false
     end
     local item, move = c.item, cover.move
+    if move.kind == ns.Moves.KEEP and not item.heldOf then -- released before: held again, as the list's Held does
+        B.carry = nil
+        B.ghost:Hide()
+        ns.Mailer.Dismiss()
+        ns.Moves.HoldAgain(item, Board.MovedText(itemName(item), move))
+        UI.Refresh()
+        return true
+    end
     -- Back to where its own rule has it: no move at all, so a rule that changes later is followed.
     if item.ruled then
         local place, how = Model.PlaceOf(item, item.ruled)
-        local to, toHow = Model.PlaceOfMove(move)
+        local to, toHow = Model.PlaceOfMove(move, item)
         if place == to and how == toHow then move = nil end
     end
     B.carry = nil
@@ -270,7 +314,7 @@ function Board.MoveTo(item, move)
     ns.lastCommand = "Mailworthy board move"
     ns.Mailer.Dismiss() -- what shows changes: the last run's receipt no longer describes it
     B.said = nil
-    local n = ns.Moves.Set({ item }, move, Board.MovedText(itemName(item), move, S.firstName, ns.Config.BankAlt()))
+    local n = ns.Moves.Set({ item }, move, Board.MovedText(itemName(item), move, S.called, ns.Config.BankAlt()))
     B.offer = n > 0 and move and ns.Moves.AlwaysOffer(item, move) or nil
     UI.Refresh()
     Board.Focus(ns.Routes.PickKey(item))
@@ -311,8 +355,8 @@ function Board.PadSquare()
         Board.NextPlace()
         return true
     end
-    for _, b in ipairs(B.boards) do
-        if b.cog == ns.Nav.Current() then return Board.Skip(b.board) end -- on a board's cog: Skip once, or its Undo
+    for _, place in ipairs(frames()) do -- on a board's cog: Skip once, or its Undo
+        if place.board and place.frame.cog == ns.Nav.Current() then return Board.Skip(place.board) end
     end
     local row = S.rowOf[ns.Nav.Current()]
     return row ~= nil and row.onBoard == true and row.item ~= nil and Board.PickUp(row.item, "Square")
@@ -336,11 +380,12 @@ function Board.PadTriangle()
     return true
 end
 
---- Circle goes one step back before it closes the window: an item in hand stays where it was, the panel closes.
+--- Circle goes one step back before it closes the window: an item in hand stays where it was, the panel closes, all
+--- boards show again.
 --- True when it did.
 function Board.PadCircle()
     if not (Board.Showing() and ns.Nav.Root() == S.frame) then return false end
-    return Board.Cancel() or Board.Close()
+    return Board.Cancel() or Board.Close() or Board.ShowAll()
 end
 
 function Board.Undo()
@@ -370,10 +415,14 @@ end
 -- The people buttons for an item in hand: everyone it can be sent to who has no board on screen.
 local function withoutBoard()
     local onScreen, rest = {}, {}
-    for _, place in ipairs(B.places) do onScreen[place.board.key] = true end
+    for _, place in ipairs(frames()) do onScreen[place.key] = true end
     for _, p in ipairs(B.carry.people) do
         local move = { kind = ns.Moves.PERSON, to = p.name }
         if not onScreen[Model.PersonKey(p.name)] and not refusal(move) then rest[#rest + 1] = move end
+    end
+    -- What was released can be held for who stored it again.
+    for _, name in ipairs(B.carry.item.releasedOf or {}) do
+        if not onScreen[Model.PersonKey(name)] then rest[#rest + 1] = { kind = ns.Moves.KEEP, to = name } end
     end
     return rest
 end
@@ -399,7 +448,8 @@ local function fillPeople(rest, x, y, room)
         b:Hide()
         if move and shown == i - 1 then
             local first = S.firstName(move.to)
-            b:SetText(S.withMark(move.to, share[first] > 1 and move.to or first))
+            local called = (share[first] or 1) > 1 and move.to or first
+            b:SetText(move.kind == ns.Moves.KEEP and ("Hold for " .. called) or S.withMark(move.to, called))
             if i == 1 or x + W.WidthOf(b, 80) <= room then
                 b.move, shown = move, i
                 S.at(b, x, y)
@@ -417,36 +467,31 @@ end
 
 --- The line under the boards (its top at `y`), and with an item in hand the covers (Board.Draw).
 function Board.DrawCarry(y, width)
-    for _, b in ipairs(B.boards) do for _, c in ipairs(b.covers) do c.move = nil; c:Hide() end end
-    for _, f in pairs(B.shelves) do for _, c in ipairs(f.covers) do c.move = nil; c:Hide() end end
+    for _, group in ipairs({ B.boards, B.shelves, B.big, B.tiles }) do
+        for _, f in pairs(group) do for _, c in ipairs(f.covers) do c.move = nil; c:Hide() end end
+    end
     for _, b in ipairs(B.people) do b.move = nil; b:Hide() end
     for _, b in ipairs({ B.morePeople, B.cancel, B.undo, B.always }) do b:Hide() end
     local left = Model.MARGIN + 2
     S.at(B.message, left, y - 5)
     if B.carry then
-        for _, b in ipairs(B.boards) do
-            if b.board then
-                local moves = movesFor(b.board.key, b.board.name)
-                for i, c in ipairs(b.covers) do
-                    if moves[i] then
-                        -- The bank alt's two share its board, edge to edge: nothing shows through between them.
-                        local each = math.max(1, ((b:GetHeight() or 0) - 8) / #moves)
-                        c:ClearAllPoints()
-                        c:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -4 - (i - 1) * each)
-                        c:SetSize(math.max(1, (b:GetWidth() or 0) - 8), each)
-                        fillCover(c, moves[i], b.board.skipping)
-                    end
+        local item = B.carry.item
+        for _, place in ipairs(frames()) do
+            local f, small = place.frame, place.small
+            local moves = movesFor(place.key, place.board and place.board.name, item)
+            local edge = small and 1 or 4
+            local wide, tall = math.max(1, (f:GetWidth() or 0) - 2 * edge), math.max(1, (f:GetHeight() or 0) - 2 * edge)
+            for i, c in ipairs(f.covers) do
+                if moves[i] then
+                    -- A board's two share it, edge to edge: nothing shows through between them.
+                    local each = (small and wide or tall) / #moves
+                    c:ClearAllPoints()
+                    c:SetPoint("TOPLEFT", f, "TOPLEFT", edge + (small and (i - 1) * each or 0), -edge - (small and 0 or (i - 1) * each))
+                    c:SetSize(small and each or wide, small and tall or each)
+                    fillCover(c, moves[i], place.board and place.board.skipping, small, #moves > 1)
                 end
             end
         end
-        for key, f in pairs(B.shelves) do
-            local c = f.covers[1]
-            c:ClearAllPoints()
-            c:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)
-            c:SetSize(B.shelf - 8, math.max(1, (f:GetHeight() or 0) - 8))
-            fillCover(c, movesFor(key)[1])
-        end
-        local item = B.carry.item
         local rest = withoutBoard()
         B.message:SetText("Moving " .. UI.ItemText(item.link, item.count) .. (#rest > 0 and ". Or to:" or "."))
         local textWidth = math.min(W.LabelWidth(B.message) or 240, 300)

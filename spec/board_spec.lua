@@ -480,14 +480,6 @@ describe("Leather board window", function()
         assert.same(before, mail())
     end)
 
-    it("on the bank alt the list shows, with no way to a board that isn't built yet", function()
-        ns.Config.SetBankAlt((ns.PlayerName()))
-        open()
-        assert.is_false(ns.Board.Showing())
-        assert.is_false(_G.MailworthyMailBoard:IsShown())
-        assert.is_true(_G.MailworthyMailSummary:IsVisible())
-    end)
-
     it("no bank alt: its board says so and picks one", function()
         ns.Config.ClearBankAlt()
         open()
@@ -705,9 +697,7 @@ describe("Leather board window", function()
 
     describe("the cog on a player's board", function()
         local function pop() return _G.MailworthyBoardPop end
-        local function rowText(i)
-            for _, b in ipairs({ _G["MailworthyBoardPopRemove" .. i] }) do return b:IsVisible() end
-        end
+        local function rowText(i) return _G["MailworthyBoardPopRemove" .. i]:IsVisible() end
         it("says what they get, each binding with Skip and Remove, and Skip all once", function()
             ns.Routes.Add(BOB, ALCHEMY)
             ns.Routes.Add(BOB, TAILORING)

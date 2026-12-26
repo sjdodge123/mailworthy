@@ -23,6 +23,7 @@ Model.ROOMY = 2 * Model.MARGIN + Model.COLUMNS * Model.NARROW + (Model.COLUMNS -
     + Model.SHELF_WIDTH -- the screen room three columns take
 
 Model.ALT = "alt" -- the bank alt's board
+Model.AUCTION = "ah" -- on the bank alt itself, in that one's place: what it is to list at the auction house
 Model.VENDOR, Model.BANK, Model.BAGS = "vendor", "bank", "bags"
 Model.SHELVES = { Model.VENDOR, Model.BANK, Model.BAGS }
 
@@ -30,22 +31,28 @@ function Model.PersonKey(name) return "p:" .. tostring(Util.NameKey(ns.Routes.Cl
 
 --- Where a verdict puts an item: Model.ALT (and "sell" or "hold": listed there, or banked), a person's key, or a
 --- shelf. `item`: for its quality and vendor price; `result`: its verdict (default: the scan's).
+--- On the bank alt itself what a bank alt would be mailed is here already: to list (Model.AUCTION) or for its bank;
+--- and what it holds for another character is on that one's board ("held"; "back": on its way to them).
 function Model.PlaceOf(item, result)
     local r = result or item.result or {}
-    if r.action == "mail" then
-        if r.to then return Model.PersonKey(r.to) end
-        return Model.ALT, r.route == "bank" and "hold" or "sell"
+    if r.heldFor then return Model.PersonKey(r.heldFor[1]), "held" end
+    if r.action == "mail" and r.to then return Model.PersonKey(r.to), r.sendBack and "back" or nil end
+    if (r.action == "mail" or r.held) and ns.Config.IsBankAltHere() then
+        return r.route == "bank" and Model.BANK or r.route == "vendor" and Model.VENDOR or Model.AUCTION
     end
+    if r.action == "mail" then return Model.ALT, r.route == "bank" and "hold" or "sell" end
     local tag = ns.BankAlt.Verdict({ result = r, quality = item.quality, vendor = item.vendor })
     if tag == "v" then return Model.VENDOR end
     if tag == "here" or tag == "craft" then return Model.BANK end
     return Model.BAGS
 end
 
---- Where a move (Moves: { kind, to }) puts an item, as Model.PlaceOf says it.
-function Model.PlaceOfMove(move)
+--- Where a move (Moves: { kind, to }) puts `item`, as Model.PlaceOf says it.
+function Model.PlaceOfMove(move, item)
     local M = ns.Moves
-    if move.kind == M.PERSON then return Model.PersonKey(move.to) end
+    if move.kind == M.PERSON then return Model.PersonKey(move.to), item and item.heldOf and "back" or nil end
+    if move.kind == M.KEEP then return Model.PersonKey(move.to), "held" end
+    if move.kind == M.LIST then return Model.AUCTION end
     if move.kind == M.SELL then return Model.ALT, "sell" end
     if move.kind == M.HOLD then return Model.ALT, "hold" end
     return move.kind == M.VENDOR and Model.VENDOR or move.kind == M.BANK and Model.BANK or Model.BAGS
@@ -62,9 +69,11 @@ local function locksFirst(list)
 end
 
 --- The boards and shelves for a scan (Bags.Evaluate). `o`: bankAlt (its name, or nil), skipped (the bank alt is,
---- this visit), bindings (Routes.List: a player skipped once keeps a board, to undo it).
---- Returns { boards = { { key, name, items, mails, who, bank, skipping, skipped, none, routes = { binding keys } }, ... },
---- shelves = { vendor = items, bank = items, bags = items } }; the bank alt's board is first.
+--- this visit), bindings (Routes.List: a player skipped once keeps a board, to undo it), seller (this is the bank
+--- alt: its first board is what it is to list, and those it holds things for come next, each with a board).
+--- Returns { boards = { { key, name, items, mails, who, bank, seller, skipping, skipped, none, routes = { binding keys },
+--- owner, holding = stacks held here for them }, ... }, shelves = { vendor = items, bank = items, bags = items } }; the
+--- bank alt's board is first. `compact`: its items are rows, not cards.
 --- skipping: Skip once is on for every binding of theirs. skipped: and nothing else goes to them (a food or a bag
 --- for one of the account's own isn't a binding's: it still goes, as in the list, and the board says so).
 function Model.Build(scan, o)
@@ -72,13 +81,17 @@ function Model.Build(scan, o)
     local byKey, boards = {}, {}
     local function board(key, name)
         if not byKey[key] then
-            byKey[key] = { key = key, name = name, items = {}, mails = 0, routes = {} }
+            byKey[key] = { key = key, name = name, items = {}, mails = 0, routes = {}, holding = 0 }
             boards[#boards + 1] = byKey[key]
         end
         return byKey[key]
     end
-    local alt = board(Model.ALT, o.bankAlt)
-    alt.bank, alt.none, alt.skipping = true, o.bankAlt == nil, o.skipped == true
+    local alt = board(o.seller and Model.AUCTION or Model.ALT, o.seller and "Auction house" or o.bankAlt)
+    if o.seller then
+        alt.seller, alt.compact = true, true
+    else
+        alt.bank, alt.none, alt.skipping = true, o.bankAlt == nil, o.skipped == true
+    end
     for _, to in ipairs(totals.recipients or {}) do -- the order the mails go in
         local b = to == "" and alt or board(Model.PersonKey(to), to)
         b.mails = totals.byRecipient and totals.byRecipient[to] and totals.byRecipient[to].mails or 0
@@ -89,7 +102,7 @@ function Model.Build(scan, o)
         b.items[#b.items + 1] = item
         if to and not b.who then -- who they are, in a word: from what they get first
             local r = item.result
-            b.who = r.route == "return" and "sent you this" or r.route == "payback" and "you owe them"
+            b.who = r.sendBack and "stored this here" or r.route == "return" and "sent you this" or r.route == "payback" and "you owe them"
                 or r.guild and "guild" or "friend"
         end
     end
@@ -105,16 +118,39 @@ function Model.Build(scan, o)
             b.who = b.who or (r.scope == "guild" and "guild" or "friend")
         end
     end
+    local shelves = { [Model.VENDOR] = {}, [Model.BANK] = {}, [Model.BAGS] = {} }
+    for _, item in ipairs(scan.keep or {}) do
+        local place, how = Model.PlaceOf(item)
+        local shelf = shelves[place]
+        if how == "held" then
+            local b = board(place, item.result.heldFor[1])
+            b.items[#b.items + 1], b.holding = item, b.holding + (item.stacks or 1)
+        else
+            shelf = shelf or alt.items
+            shelf[#shelf + 1] = item
+        end
+    end
+    shelves[Model.BAGS] = locksFirst(shelves[Model.BAGS])
+    if o.seller then
+        for _, list in pairs(scan.settings and scan.settings.held or {}) do -- also who has all of theirs on its way back
+            for _, h in ipairs(list.list) do
+                local b = byKey[Model.PersonKey(h.to)]
+                if b then b.owner = true end
+            end
+        end
+        local owners, rest = {}, {}
+        for i = 2, #boards do
+            local to = boards[i].owner and owners or rest
+            to[#to + 1] = boards[i]
+        end
+        table.sort(owners, function(a, b) return a.name < b.name end)
+        for _, b in ipairs(rest) do owners[#owners + 1] = b end
+        for i, b in ipairs(owners) do boards[i + 1] = b end
+    end
     for _, b in ipairs(boards) do
         if not b.bank then b.skipping = #b.routes > 0 and not b.inForce end
         b.skipped = b.skipping and #b.items == 0
     end
-    local shelves = { [Model.VENDOR] = {}, [Model.BANK] = {}, [Model.BAGS] = {} }
-    for _, item in ipairs(scan.keep or {}) do
-        local shelf = shelves[(Model.PlaceOf(item))]
-        shelf[#shelf + 1] = item
-    end
-    shelves[Model.BAGS] = locksFirst(shelves[Model.BAGS])
     return { boards = boards, shelves = shelves }
 end
 
@@ -143,6 +179,11 @@ function Model.RowsFor(n)
     return math.floor((Model.HEIGHT - n * (Model.HEAD + Model.FOOT) - (n - 1) * Model.GAP) / Model.ROW)
 end
 
+--- Pure: the items one lane of `n` boards has room for, `compact` ones in rows.
+function Model.Lane(n, compact)
+    return compact and math.floor((Model.HEIGHT - Model.HEAD - Model.FOOT) / Model.SHELF_ROW) or Model.RowsFor(n)
+end
+
 -- The lanes `items` need in a column that has room for `rows` of them: two at the most.
 local function lanesFor(items, rows) return items > rows and 2 or 1 end
 
@@ -159,7 +200,7 @@ end
 --- third that only saves a page. `least`: what the window has now. It never gets narrower while it is open.
 function Model.Columns(boards, roomy, least)
     local others, need, two = othersOf(boards)
-    local lanes = roomy == false and 1 or lanesFor(#boards[1].items, Model.CARDS)
+    local lanes = roomy == false and 1 or lanesFor(#boards[1].items, Model.Lane(1, boards[1].compact))
     if others == 1 and roomy ~= false then lanes = lanes + lanesFor(need, Model.CARDS)
     elseif others > 0 then lanes = lanes + (two and 2 or 1) end
     if two then lanes = Model.COLUMNS end
@@ -180,6 +221,11 @@ function Model.Widths(columns, room, need, shelfNeed)
     end
     if over > 0 then col = math.max(Model.LEAST, math.floor((room - fixed - shelf) / columns)) end
     return col, fixed + columns * col + shelf, shelf
+end
+
+--- Pure: how wide a column must be for the window to be `width` wide, the shelves at their own width.
+function Model.ColumnFor(columns, width)
+    return math.ceil((width - 2 * Model.MARGIN - (columns - 1) * Model.COL_GAP - Model.SHELF_SPACE - Model.SHELF_WIDTH) / columns)
 end
 
 --- Pure: the boards' places on one page: the bank alt's column, then the others shared over the rest in turn.
@@ -212,7 +258,7 @@ function Model.Layout(boards, page, columns)
         for c, list in ipairs(held) do
             local items = 0
             for _, b in ipairs(list) do items = items + math.max(1, #b.items) end
-            local over = items - spans[c] * Model.RowsFor(#list)
+            local over = items - spans[c] * Model.Lane(#list, list[1].compact)
             if over > (most or 0) then best, most = c, over end
         end
         if best then spans[best] = spans[best] + 1 end
@@ -222,14 +268,15 @@ function Model.Layout(boards, page, columns)
         local n = #list
         local needs, used = {}, 0
         for i, b in ipairs(list) do needs[i] = math.max(1, math.ceil(#b.items / spans[c])) end
-        local rows = Model.Share(needs, Model.RowsFor(n))
+        local rows = Model.Share(needs, Model.Lane(n, list[1].compact))
+        local tall = list[1].compact and Model.SHELF_ROW or Model.ROW
         for _, r in ipairs(rows) do used = used + r end
         -- What the rows leave is shared, so a column's boards end where the others' do.
         local spare = math.floor((Model.HEIGHT - n * (Model.HEAD + Model.FOOT) - (n - 1) * Model.GAP
-            - used * Model.ROW) / n)
+            - used * tall) / n)
         local y = 0
         for i, b in ipairs(list) do
-            local height = Model.HEAD + Model.FOOT + rows[i] * Model.ROW + spare
+            local height = Model.HEAD + Model.FOOT + rows[i] * tall + spare
             places[#places + 1] = { board = b, column = c, y = y, height = height, rows = rows[i], lanes = spans[c] }
             y = y + height + Model.GAP
         end
@@ -252,6 +299,20 @@ function Model.Spread(lay, col)
     return list
 end
 
+--- Pure: opened boards `counts` items each, side by side in `width`: { { x, width, rows, lanes, compact }, ... }.
+--- Cards where they all fit, else rows; `most`: the cards there are for each.
+function Model.OpenLayout(counts, width, most)
+    local list, n = {}, #counts
+    local each = math.floor((width - (n - 1) * Model.COL_GAP) / n)
+    for i, count in ipairs(counts) do
+        local lanes = math.max(1, math.min(math.floor((each - 6) / (Model.NARROW - 6)), math.floor(most / n / Model.CARDS)))
+        local compact = count > lanes * Model.CARDS
+        list[i] = { x = (i - 1) * (each + Model.COL_GAP), width = each, lanes = lanes, compact = compact,
+            rows = Model.Lane(1, compact) }
+    end
+    return list
+end
+
 --- Pure: the shelves' places: { { key, items, y, height, rows }, ... } down their one column.
 function Model.ShelfLayout(shelves)
     local n, needs, used = #Model.SHELVES, {}, 0
@@ -269,7 +330,7 @@ function Model.ShelfLayout(shelves)
     end
     return places
 end
---- The most shelf rows on screen (Board makes that many).
+--- The most shelf rows on screen.
 Model.SHELF_ROWS = math.floor((Model.HEIGHT - 3 * (Model.SHELF_HEAD + Model.SHELF_FOOT) - 2 * Model.SHELF_GAP) / Model.SHELF_ROW)
 
 --- Pure: page `page` of `count` entries, `perPage` each, wrapping at both ends: the page, the pages, the
@@ -295,7 +356,12 @@ end
 --- What a card says under the item's name: why it goes there.
 function Model.Why(item)
     local r = item.result or {}
+    if r.heldFor then
+        return r.mixed and ("with " .. tostring(r.heldFor[2]) .. "'s: split it") or r.moved and "you keep it here, this visit"
+            or "held here for them"
+    end
     if r.moved then return "you moved it, this visit" end
+    if r.sendBack then return "goes back to them" end
     if r.to then
         if r.route == "return" then return "they mailed it to you" end
         if r.route == "payback" then return "a payback" end
@@ -307,16 +373,44 @@ function Model.Why(item)
     return (gain ~= "" and (gain .. " ") or "") .. chipWords(ns.MailWindow.ChipFor(r))
 end
 
+--- What a card says under the item's name, on a board or on an opened shelf; `detail`: with what it is worth.
+function Model.Under(item, detail)
+    local r = item.result or {}
+    local mails = r.action == "mail" or r.heldFor
+    local text = mails and Model.Why(item) or Model.PlaceOf(item) ~= Model.VENDOR and Model.Short(item) or ""
+    text = text .. (detail and Model.Worth(item) or "")
+    return (text:gsub("^ · ", ""))
+end
+
+--- What an opened board says after that: what a stack brings at the auction house and at a vendor.
+function Model.Worth(item)
+    local n, out = item.count or 1, ""
+    local ah = type(item.price) == "table" and tonumber(item.price.ah) or nil
+    if ah and not item.bound then out = " · auction " .. ns.Valuation.Money(ah * n) end
+    if (tonumber(item.vendor) or 0) > 0 then out = out .. " · vendor " .. ns.Valuation.Money(item.vendor * n) end
+    return out
+end
+
 -- A shelf row's reason in a word or two; the whole one is in the item's tooltip.
 local SHORT = { locked = "locked", questNeeds = "quest", inUse = "in use", tool = "tool", ammo = "ammo", best = "your best",
     spareBag = "a spare", food = "you eat it", deHere = "disenchant", forMe = "yours", priceFailed = "no price",
     noPrice = "no price", notLoaded = "loading" }
 
+--- What a one-line row says beside the item's name, on a board or a shelf.
+function Model.Line(item) return ((item.result or {}).action == "mail" and Model.Why or Model.Short)(item) end
+
 --- What a shelf row says beside the item's name.
 function Model.Short(item)
     local r = item.result or {}
     if r.moved then return "you moved it" end
-    if r.held then return "for the bank alt" end
+    if r.held and Model.PlaceOf(item) == Model.AUCTION then -- on the bank alt: what listing it here brings
+        local gain = ns.MailWindow.GainText(r)
+        return gain ~= "" and (gain .. (r.route == "de" and " DE" or "")) or chipWords(ns.MailWindow.ChipFor(r))
+    end
+    if r.held then
+        if not ns.Config.IsBankAltHere() then return "for the bank alt" end
+        return r.neededBy and tostring(r.neededBy) or r.listRoute == "ah" and "sells later" or "to keep"
+    end
     if Model.PlaceOf(item) == Model.VENDOR then
         local worth = tonumber(r.vendor) or (tonumber(item.vendor) or 0) * (item.count or 1)
         return worth > 0 and ns.Valuation.Money(worth) or "vendor"

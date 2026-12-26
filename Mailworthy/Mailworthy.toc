@@ -88,6 +88,7 @@ Board.lua
 BoardCarry.lua
 BoardNotes.lua
 BoardPop.lua
+BoardOpen.lua
 BankAlt.lua
 Vendor.lua
 BankDock.lua

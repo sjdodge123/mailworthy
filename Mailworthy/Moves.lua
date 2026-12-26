@@ -27,7 +27,11 @@ Moves.VENDOR = "vendor"   -- stays, for the vendor (as a vendor pin)
 Moves.BANK = "bank"       -- stays, for this character's bank (as a pin banked here)
 Moves.BAGS = "bags"       -- stays in the bags
 Moves.PERSON = "person"   -- mailed to `to`
-local LASTS = { [Moves.VENDOR] = true, [Moves.BANK] = true } -- until the item leaves the bags, not the mailbox
+-- On the bank alt only (its own mailbox; operator, 2026-12-26: "Build it"):
+Moves.LIST = "list"       -- stays, to be listed at the auction house by this character
+Moves.KEEP = "keep"       -- stays, held for `to`, who stored it here (Held.lua), also while Send back is on
+-- Until the item leaves the bags, not the mailbox: those places come after it.
+local LASTS = { [Moves.VENDOR] = true, [Moves.BANK] = true, [Moves.LIST] = true }
 
 local moves = {}  -- Routes.PickKey(item) -> { kind =, to =, item = what it was made on (seen) }
 local undo = nil  -- what the last move or Always changed: { text =, back = fn, items = what a move was made on }
@@ -92,12 +96,28 @@ function Moves.Refused(item, move, c)
         return tostring(c.own and c.own.reason or "it stays")
     end
     if move.kind == Moves.BAGS then return nil end
+    -- What this character holds for another one (Bags' takeHeld: item.heldOf): back to who stored it, and to nobody
+    -- else until it is released; on a shelf or the auction house's list it is released for this visit.
+    if move.kind == Moves.KEEP then
+        for _, name in ipairs(item.heldOf or item.releasedOf or {}) do
+            if Util.NameKey(name) == Util.NameKey(move.to) then return nil end
+        end
+        return "they didn't store it here"
+    end
+    if move.kind == Moves.PERSON and item.heldOf then
+        if item.heldMixed then return "several characters' items in one stack: split it first" end
+        if Util.NameKey(item.heldOf[1]) ~= Util.NameKey(move.to) then
+            return "held for " .. Util.ListText(item.heldOf, "nobody") .. ": release it first"
+        end
+        return not item.heldKnown and "no character of yours here any more" or nil
+    end
+    if move.kind == Moves.LIST and not ns.Config.IsBankAltHere() then return "only your bank alt lists here" end
     -- To the vendor or the bank: what a pin made by hand does today, for this once. So, as over a pin, a failed
     -- price call or a binding naming this character doesn't hold it: those two say what may be mailed.
     if item.vendor == nil then return "its details aren't loaded yet" end
     if move.kind == Moves.VENDOR then
         return item.vendor <= 0 and "no vendor buys it" or nil
-    elseif move.kind == Moves.BANK then
+    elseif move.kind == Moves.BANK or move.kind == Moves.LIST then
         return nil
     end
     -- By mail from here on.
@@ -139,7 +159,17 @@ end
 function Moves.Apply(item, move, c)
     if Moves.Refused(item, move, c) then return nil end
     local r
-    if move.kind == Moves.PERSON then
+    if move.kind == Moves.PERSON and item.heldOf then -- as Send back mails it (Held.Result), this item only
+        r = ns.Held.Result(item.heldOf[1], item.stacks or 1, c.settings)
+    elseif move.kind == Moves.KEEP then
+        r = ns.Held.Keep(item, item.heldOf or item.releasedOf, item.heldMixed)
+    elseif move.kind == Moves.LIST then
+        -- As what is worth selling is shown on the bank alt: it stays (Bags' holdShare), its route says for what.
+        r = type(c.price) == "table" and not c.price.failed and ns.Routes.ToAuction(item, c.settings, c.price)
+            or { route = "ah", vendor = (item.vendor or 0) * (item.count or 1) }
+        r.action, r.held, r.sell = "keep", c.hold or "this is your bank alt", nil
+        r.reason = "auction house: you moved it here"
+    elseif move.kind == Moves.PERSON then
         for _, choice in ipairs(c.choices or {}) do
             local by = not choice.ah and not choice.held and c.resultOf(choice) or nil
             if by and by.to and by.action == "mail" and Util.NameKey(by.to) == Util.NameKey(move.to) then
@@ -202,6 +232,14 @@ function Moves.Set(items, move, text)
     return n
 end
 
+--- An item released before (Held.Release) is held for who stored it again: saved, as the list's Held is.
+function Moves.HoldAgain(item, text)
+    if ns.Mailer.Busy() or not ns.Held.Release(item.itemID, false) then return false end
+    Moves.Drop(ns.Routes.PickKey(item))
+    undo = { text = text, back = function() ns.Held.Release(item.itemID, true) end }
+    return true
+end
+
 --- Drop an item's move: its row's switch was pressed in the list (Routes.Choose), the later word.
 function Moves.Drop(key)
     if key and moves[key] then set(key, nil) end
@@ -248,6 +286,15 @@ function Moves.AlwaysOffer(item, move)
             return function() ns.Pins.Set(id, link, before, "Leather board (undo)") end
         end
     end
+    -- Held for another character: released (saved), when that leads its own rule to where it was put.
+    if item.heldOf and (move.kind == Moves.BANK or move.kind == Moves.LIST) then
+        local Model = ns.BoardModel
+        if Model.PlaceOf(item, item.own) ~= Model.PlaceOfMove(move) then return nil end
+        return { text = "released", save = function()
+            return ns.Held.Release(id, true) and function() ns.Held.Release(id, false) end or nil
+        end }
+    end
+    if item.heldOf and (move.kind == Moves.PERSON or move.kind == Moves.KEEP) then return nil end
     local function where(side)
         return function()
             local own = not item.spike and item.bankRow or nil
