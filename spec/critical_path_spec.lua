@@ -5387,6 +5387,30 @@ describe("critical path: mailing", function()
             assertSafeAndComplete(ns, preview, allowed)
         end)
 
+        it("an item another alt bound to this character: no row switch sends it to Bob, who gets its profession's rest", function()
+            WowStub.state.professions = { { index = 1, name = "Tailoring", rank = 60, maxRank = 150, skillLine = 197 } }
+            ns.Fire("SKILL_LINES_CHANGED")
+            ns.Routes.Add(BOB, 197)
+            open()
+            local routes = MailworthyDB.routes[ns.Util.RealmKey()]
+            local function pick()
+                ns.Bags.InputsChanged("spec")
+                ns.MailWindow.Refresh()
+                ns.Routes.Pick(ns.Routes.PickKey(itemOf(WOOL)), ns.Routes.Key(197, BOB))
+                ns.MailWindow.Refresh()
+                return previewed(ns)[WOOL]
+            end
+            assert.equal("Tailoring", itemOf(WOOL).own.neededBy, "its own profession keeps it")
+            assert.equal(BOB, pick(), "a press of the switch sends it")
+            ns.Routes.ClearPicks()
+            table.insert(routes, { to = (ns.PlayerName()), item = WOOL, at = 1 })
+            assert.is_nil(pick(), "but not what is bound to this character")
+            local preview = onBoards()
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+        end)
+
         it("Always, sell it: an auction pin mails it to the bank alt, never past a lock; unpinned it follows its rule", function()
             _G.Auctionator = _G.Auctionator or { API = { v1 = { GetAuctionPriceByItemLink = function() return 1000 end,
                 GetAuctionAgeByItemLink = function() return 0 end } } }

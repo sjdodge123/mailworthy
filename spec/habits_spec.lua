@@ -67,6 +67,26 @@ describe("Habits", function()
         assert.equal(M.BAGS, question().move.kind)
     end)
 
+    it("a move that something held isn't one: locked before the window closed, or refused by the scan (Codex review)", function()
+        local function counted(kind)
+            return ns.Util.Table(ns.Util.Table(MailworthyCharDB, "habits"), "moves")[H.Key(2452, { kind = kind })]
+        end
+        for _, kind in ipairs({ M.VENDOR, M.BANK }) do
+            M.Set({ find(2452) }, { kind = kind }, "x")
+            ns.Locks.ToggleItem(2452, "x", "spec")
+            find(2452)
+            ns.Fire("MAIL_CLOSED")
+            assert.is_nil(counted(kind))
+            ns.Locks.ToggleItem(2452, "x", "spec")
+        end
+        M.Set({ find(2452) }, { kind = M.VENDOR }, "x")
+        WowStub.setBag(0, 1, WowStub.item(2452, "Swiftthistle", { count = 10, sell = 0, class = 7, subclass = 9 })) -- none buys it
+        ns.Bags.InputsChanged("spec")
+        find(2452)
+        ns.Fire("MAIL_CLOSED")
+        assert.is_nil(counted(M.VENDOR))
+    end)
+
     it("a different herb to Bob each visit asks about the profession's materials", function()
         for _, id in ipairs(HERBS) do visit(id, M.PERSON, BOB) end
         local q = question()

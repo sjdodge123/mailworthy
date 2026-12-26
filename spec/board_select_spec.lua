@@ -245,6 +245,26 @@ describe("Leather board, several items", function()
             assert.is_false(ns.Locks.IsItemLocked(ORE))
         end)
 
+        it("the item under the key changes while it is down: neither pressed nor picked (Codex review)", function()
+            for _, late in ipairs({ false, true }) do
+                local row = B.cards[1]
+                ns.Nav.Select(row.button)
+                local first = row.item.itemID
+                key(true)
+                for slot = 1, 8 do
+                    local it = WowStub.state.bags[0][slot]
+                    if it and it.itemID == first then WowStub.setBag(0, slot, nil) end
+                end
+                ns.Bags.InputsChanged("spec")
+                ns.MailWindow.Refresh()
+                assert.are_not.equal(first, row.item.itemID)
+                if late then WowStub.runTimers() end
+                key(false)
+                assert.is_false(ns.Locks.IsItemLocked(row.item.itemID))
+                assert.is_nil(B.sel)
+            end
+        end)
+
         it("a client that never sends the release: the key's own state decides; moving on cancels", function()
             _G.IsKeyDown = function() return false end
             ns.Nav.Select(rowOf(HERB).button)

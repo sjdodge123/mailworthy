@@ -109,7 +109,13 @@ end
 function Board.AddHost(place, host)
     B.hosts[place] = host
     local frame = host.frame
-    frame:HookScript("OnShow", function() if Board.Chosen() then take(place) end end)
+    -- Opened while the board stood in another window: it moves here, and is drawn for this one (the window's own refresh
+    -- came before it showed, and drew its list; Codex review, 2026-12-26).
+    frame:HookScript("OnShow", function()
+        if not Board.Chosen() or B.place == place then return end
+        take(place)
+        host.refresh()
+    end)
     frame:HookScript("OnHide", function()
         if B.place ~= place then return end
         reset()

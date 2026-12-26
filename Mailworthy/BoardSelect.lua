@@ -277,11 +277,12 @@ end
 
 -- The controller ------------------------------------------------------------------------------
 
---- Can Cross be held where the highlight is: on an item of the board, with none in hand?
+--- Can Cross be held where the highlight is: on an item of the board, with none in hand? Which item it is, or nil: a
+--- redraw while the key is down can put another one on the same card.
 function Board.CanHold()
-    if not Board.Showing() or B.carry or B.pop or Board.Busy() or ns.Nav.Root() ~= Board.Window() then return false end
+    if not Board.Showing() or B.carry or B.pop or Board.Busy() or ns.Nav.Root() ~= Board.Window() then return nil end
     local row = S.rowOf[ns.Nav.Current()]
-    return row ~= nil and row.onBoard == true and row.item ~= nil
+    return row and row.onBoard and row.item and ns.Routes.PickKey(row.item) or nil
 end
 
 --- Cross was held on an item: it is picked, and the next Cross adds one.

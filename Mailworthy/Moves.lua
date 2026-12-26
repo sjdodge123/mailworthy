@@ -157,7 +157,8 @@ end
 --- payback, a food's or a bag's character) with resultOf(choice): a person one of them already mails to
 --- gets it that way, so a guild rule's mail still counts for the guild and a payback still pays back.
 function Moves.Apply(item, move, c)
-    if Moves.Refused(item, move, c) then return nil end
+    move.held = Moves.Refused(item, move, c) -- (Moves.CountStays)
+    if move.held then return nil end
     local r
     if move.kind == Moves.PERSON and item.heldOf then -- as Send back mails it (Held.Result), this item only
         r = ns.Held.Result(item.heldOf[1], item.stacks or 1, c.settings)
@@ -284,7 +285,9 @@ function Moves.ProfessionOf(item)
 end
 
 -- One item, one rule: what was saved for this item before (a pin, a side on this character, a binding of its own) goes
--- with the new one, and Undo brings it back. `save` as an offer's.
+-- with the new one, and Undo brings it back; a pin or a side the player set since is theirs, and stays (Codex review,
+-- 2026-12-26). `save` as an offer's.
+local function pinOf(id) return type(MailworthyDB.pins) == "table" and MailworthyDB.pins[id] or nil end
 local function instead(item, save)
     return function()
         local id, link = item.itemID, item.link
@@ -294,11 +297,13 @@ local function instead(item, save)
             if routes then routes() end
             return nil
         end
+        local newPin, newWhere = pinOf(id), ns.BankWhere.Entry(id)
         return function()
+            local pinned, sided = pinOf(id) == newPin, ns.BankWhere.Entry(id) == newWhere
             back()
             if routes then routes() end
-            if ns.Pins.Kind(id) ~= pin then ns.Pins.Set(id, link, pin, "Leather board (undo)") end
-            if ns.BankWhere.Entry(id) ~= where then ns.BankWhere.Restore(id, where) end
+            if pinned and ns.Pins.Kind(id) ~= pin then ns.Pins.Set(id, link, pin, "Leather board (undo)") end
+            if sided and ns.BankWhere.Entry(id) ~= where then ns.BankWhere.Restore(id, where) end
         end
     end
 end
@@ -392,8 +397,7 @@ function Moves.OfferFor(item, move)
     if move.kind == Moves.BAGS then
         return { text = "locked", saved = name .. " is locked: it stays in your bags.", save = function()
             if ns.Locks.IsItemLocked(id) then return nil end
-            ns.Locks.ToggleItem(id, link, "Leather board")
-            return function() if ns.Locks.IsItemLocked(id) then ns.Locks.ToggleItem(id, link, "Leather board (undo)") end end
+            return ns.Locks.SetItems({ { itemID = id, link = link } }, true, "Leather board")
         end, tip = "Locks it: it is never mailed, sold or banked until you unlock it." }
     end
     -- What a profession keeps is remembered on this character (BankWhere); anything else is a bank pin, and which bank
@@ -515,7 +519,9 @@ ns.On("BAG_UPDATE_DELAYED", bagsChanged)
 --- as one visit's move of it (Habits.lua); what was mailed was counted when it went.
 function Moves.CountStays()
     for _, move in pairs(moves) do
-        if (LASTS[move.kind] or move.kind == Moves.BAGS) and not move.counted then
+        -- Not one a lock or anything else held where it was (Codex review, 2026-12-26).
+        local went = not move.held and not ns.Locks.IsItemLocked(move.item.itemID)
+        if went and (LASTS[move.kind] or move.kind == Moves.BAGS) and not move.counted then
             move.counted = true
             ns.Habits.Count(move.item, move)
         end

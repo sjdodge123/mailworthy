@@ -211,7 +211,9 @@ local function crossButton()
         local ok, err = pcall(fn)
         if not ok then ns.Log.Caught("pad", "%s error: %s", what, tostring(err)) end
     end
-    local function same() return waiting ~= nil and waiting.on == ns.Nav.Current() and ns.Board.CanHold() end
+    local function same()
+        return waiting ~= nil and waiting.on == ns.Nav.Current() and waiting.item == ns.Board.CanHold()
+    end
     b:SetScript("OnClick", function(self, button, down)
         if down == false then
             if ignoreUp or waiting then
@@ -222,8 +224,9 @@ local function crossButton()
             end
         elseif down == true then
             ignoreUp, waiting = nil, nil
-            if ns.Board.CanHold() then
-                local this = { on = ns.Nav.Current() }
+            local item = ns.Board.CanHold()
+            if item then
+                local this = { on = ns.Nav.Current(), item = item }
                 waiting = this
                 C_Timer.After(PadKey.HOLD, function()
                     if waiting ~= this then return end

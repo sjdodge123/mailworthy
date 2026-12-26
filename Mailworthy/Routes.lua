@@ -607,8 +607,8 @@ function Routes.Divert(item, verdict, price, settings, routes)
     -- with it, whatever binding takes the material. The row's button (Routes.Pick) sends it anyway.
     if verdict and verdict.neededBy and not mine then return nil end
     -- A spare bag this character could put on (Valuation's `spareBag` keep, HandDown.lua; operator,
-    -- 2026-12-06, pick "It stays": before any binding). The row's button still sends it.
-    if verdict and verdict.spareBag and not mine then return nil end
+    -- 2026-12-06, pick "It stays": before any binding). The row's button still sends it, but for a bag a binding
+    -- naming this character keeps (`forMe` below, as the best potion's; Codex review, 2026-12-26).
     local unit, capUnit = Routes.Units(item, price, settings)
     -- A recipe this character already knows (item.known, Recipes.lua; operator, 2026-11-14: "already
     -- known crafting recipes should continue down regular routing rules"): a binding naming this
@@ -618,7 +618,9 @@ function Routes.Divert(item, verdict, price, settings, routes)
     local route = Routes.Order(takers, item, settings and settings.tiers)[1]
     if not route then return nil, nil, outgrown, nil, levelOff end
     mine = mine and Routes.ItemOf(route) ~= nil -- (a binding naming this character may have come before it)
-    if verdict and (verdict.neededBy or verdict.spareBag) and not mine then return nil end
+    if verdict and not mine and (verdict.neededBy or verdict.spareBag and not Routes.IsMe((Routes.Recipient(route)))) then
+        return nil
+    end
     -- Me first too for the best bandage or potion this character can use (Valuation's `best` keep,
     -- BestKeep.lua; operator, 2026-12-06, pick "Me first"): no binding takes it, a Healing potions or Mana
     -- potions binding neither; the row's button still sends it. A binding naming this character makes it
@@ -753,7 +755,7 @@ function Routes.Force(item, route, unit, settings)
         reason = tostring(ns.Food.NAMES[item.food.kind] or "Food") .. ": the guild's " .. Routes.What(route) .. " rule"
     elseif skill then -- "Lockboxes go to Bob"
         reason = skill.items:sub(1, 1):upper() .. skill.items:sub(2) .. " go to " .. tostring(to)
-    elseif ns.Valuation.RecipeProfession(item) and not route.class then
+    elseif ns.Valuation.RecipeProfession(item) and Routes.ProfessionName(route.profession) then
         reason = Routes.ProfessionName(route.profession) .. " recipe goes to " .. tostring(to)
     end
     return {
@@ -799,8 +801,11 @@ function Routes.Choices(item, verdict, price, settings, routes)
     -- A class skill's item (a rogue's lockbox) that a binding names this character for: on that
     -- character Valuation keeps it first (`neededBy`), so Routes.Divert never reaches the binding and
     -- `forMe` isn't set; no pick moves it all the same (AGENTS Safety; Codex review, 2026-11-20).
+    -- So too a binding for this very item (Codex review, 2026-12-26: "Wool Cloth to Penny" from another alt, and on
+    -- Penny, whose Tailoring keeps it, the Friend segment mailed it to Bob).
     for _, r in ipairs(routes or {}) do
-        if Routes.SkillItem(r, item) and Routes.IsMe((Routes.Recipient(r))) then return {} end
+        local one = Routes.ItemOf(r) ~= nil and Routes.Matches(r, item)
+        if (one or Routes.SkillItem(r, item)) and Routes.IsMe((Routes.Recipient(r))) then return {} end
     end
     local unit = Routes.Units(item, price, settings)
     local list = Routes.Takers(item, verdict, price, unit, routes, false, nil, true, true)
