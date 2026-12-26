@@ -279,6 +279,28 @@ describe("D-pad reach in every view", function()
             assertNavigable("the bank alt's panel", 2)
         end)
 
+        it("Ideas for a player owed: the panel with each idea's buttons", function()
+            board({ friends = 1 })
+            ns.Ledger.Store().players["bob surname"] = { name = BOB, received = 10000, sent = 0, inItems = {}, outItems = {}, at = 1 }
+            MailworthyDB.tierCheck = { [ns.Characters.Key(ns.Characters.Current())] = { [186] = { rank = 100,
+                crafts = { [5763] = { recipe = "Woolen Bag", reagents = { [2589] = 3 } } } } } }
+            ns.Comms.Hear(BOB, ns.Paybacks.EncodeNeeds(BOB, ns.PlayerName(), WowStub.state.serverTime,
+                { level = 24, bags = { 6, 6, 6, 6 } }), "WHISPER")
+            WowStub.setBag(0, 8, WowStub.item(5763, "Woolen Bag", { class = 1, subclass = 0, sell = 50 }))
+            WowStub.state.tooltipLines[5763] = { "8 Slot Bag" }
+            ns.MailWindow.Refresh()
+            tick()
+            local ideas
+            for _, b in ipairs(ns.Nav.Candidates()) do
+                local text = b.button.GetText and b.button:GetText() or ""
+                if text:find("^Ideas") then ideas = b.button end
+            end
+            assertNavigable("board, something to pay back", 9)
+            assert(ideas, "Ideas on the line at the top"):Click()
+            ns.Nav.Revalidate()
+            assertNavigable("board, payback ideas open", 2)
+        end)
+
         it("an item in hand: only the places it can go, the players without a board, More and Cancel", function()
             board({ items = 14, friends = 9, sent = 2 })
             ns.Nav.Select(B.cards[1].button)
