@@ -91,9 +91,12 @@ function Board.Ready()
     B.open = {}
 end
 
---- A run in this window went one stack on: the lines beside the big button say how far it is. No scan, no redraw.
-function Board.RunMoved(place)
-    if B.place == place and Board.Showing() then Board.Texts() end
+--- A run in this window went one stack on (`stack`: the one that went, { itemID, link }): it flies to the board's
+--- picture, and the lines beside the big button say how far the run is. No scan, no redraw.
+function Board.RunMoved(place, stack)
+    if B.place ~= place or not Board.Showing() then return end
+    if stack then Board.Went(place, { stack }) end
+    Board.Texts()
 end
 
 --- Does the controller drive the board in the vendor's window or the bank's (PadKey's "board" set)?

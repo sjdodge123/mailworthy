@@ -35,7 +35,7 @@ Mailer.RESERVE = 500 -- copper the player keeps after postage: 5s
 
 local state = { busy = false, run = 0 }
 Mailer.state = state
-local changed, sent = ns.Util.Signal("mailer changed"), ns.Util.Signal("mailer sent")
+local changed, sent, mailOut = ns.Util.Signal("mailer changed"), ns.Util.Signal("mailer sent"), ns.Util.Signal("mailer mail")
 
 local Util = ns.Util
 local call = Util.Call
@@ -59,6 +59,10 @@ Mailer.OnChanged = changed.Add
 
 --- fn(mailsSent) once a send run has mailed everything it planned.
 Mailer.OnSent = sent.Add
+--- fn(mail) for each mail the game says went: { to, attached = stacks, ... }.
+Mailer.OnMail = mailOut.Add
+--- The mail waiting for the game's answer while a run is on, or nil.
+function Mailer.Current() return state.busy and state.waiting and state.mails[state.waiting] or nil end
 local function notify() changed.Fire() end
 
 local function setStatus(text, ...)
@@ -669,6 +673,7 @@ local function credit(mail)
         local okCount, err = pcall(ns.Contributions.Count, mail.to, guild)
         if not okCount then ns.Log.Caught("mailer", "contributions error: %s", tostring(err)) end
     end
+    mailOut.Fire(mail)
 end
 
 ns.On("MAIL_SEND_SUCCESS", function()

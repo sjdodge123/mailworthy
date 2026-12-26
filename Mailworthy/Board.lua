@@ -77,6 +77,8 @@ local function reset()
     Board.Unselect(true)
     B.over, B.note, B.want, B.offer, B.rest = nil, nil, nil, nil, nil
     B.open = {}
+    B.drawn, B.gone = nil, nil
+    if B.pieces then Board.Land() end
     B.needs, B.measured, B.columns = nil, nil, nil -- the next visit's names and boards decide its width
 end
 
@@ -377,8 +379,10 @@ end
 --- The board or shelf an item stands on, on screen.
 function Board.PlaceAt(item) return B.model and B.model.at and B.model.at[item] or (Model.PlaceOf(item)) end
 
+Board.FAINT = 0.35 -- an item that has gone in the run that is going
 local function fillItem(row, item, staying)
     row.item, row.staying = item, staying
+    row.button:SetAlpha(Board.Gone(item) and Board.FAINT or 1)
     row.icon:SetTexture(item.icon)
     ns.Border.ShowMark(row.locked, ns.Valuation.Is(item.result, ns.Valuation.K.locked))
     row.name:SetText(UI.ItemText(item.link, item.count))
@@ -431,6 +435,7 @@ local function placeCard(item, x, y, width)
     local row = B.cards[B.next.card]
     if not row then return end
     B.next.card = B.next.card + 1
+    row.x, row.y = x, y
     Board.At(row.button, x, y)
     local took = placeAct(row, item, x, y, width, Model.ROW - 3)
     row.name:SetWidth(width + 12 - ITEM - took)
@@ -451,6 +456,7 @@ local function placeRow(item, x, y, width)
     local row = B.rows[B.next.row]
     if not row then return end
     B.next.row = B.next.row + 1
+    row.x, row.y = x, y
     Board.At(row.button, x, y)
     fillItem(row, item, item.result.action ~= "mail")
     row.why:SetText(Board.RowText(item))
@@ -491,9 +497,16 @@ local function pager(parent, name)
     p.next:SetHeight(BUTTON)
     p.back:SetHeight(BUTTON)
     p.next:Hide()
+    -- The mouse wheel over it turns them too, and stops at both ends.
+    parent:EnableMouseWheel(true)
+    parent:SetScript("OnMouseWheel", function(_, delta)
+        local to = (p.page or 1) + (delta < 0 and 1 or -1)
+        if p.next:IsShown() and to >= 1 and to <= p.pages then turn(p.key, to - p.page) end
+    end)
     function p.Show(key, count, perPage)
         p.key = key
         local page, pages, before = Model.Page(count, perPage, B.pages[key])
+        p.page, p.pages = page, pages
         B.pages[key] = page
         if pages > 1 then
             p.next:SetText(string.format("%d/%d  >", page, pages))
@@ -660,7 +673,39 @@ local function dress(b, board, width)
         if board.none and not B.ctx.busy then b.choose:Show() else b.choose:Hide() end
     end
     b.empty:SetWidth(width - 28)
-    b.empty:SetText(#board.items == 0 and emptyText(board) or "")
+    b.empty:SetText(#board.items == 0 and not Board.Calm(board) and emptyText(board) or "")
+    if board == B.model.boards[1] then Board.FillCalm(board, b) end
+end
+
+--- Is there nothing to do here at all: only the one board, and nothing on it? Then it says so, with a picture (B.calm).
+function Board.Calm(board)
+    return #B.model.boards == 1 and #board.items == 0 and not (board.none or board.skipped or board.seller)
+end
+--- Pure: its two lines, from what stands on the shelves: { [key] = stacks }.
+function Board.CalmText(place, stacks)
+    local head = place == Model.VENDOR and "Nothing to sell" or place == Model.BANK and "Nothing to bank" or "Nothing to send"
+    local parts = {}
+    for _, p in ipairs({ { Model.POST, "to mail" }, { Model.VENDOR, "for a vendor" }, { Model.BANK, "for your bank" } }) do
+        local n = stacks[p[1]] or 0
+        if n > 0 then parts[#parts + 1] = string.format("%d stack%s %s", n, n == 1 and "" or "s", p[2]) end
+    end
+    return head, #parts > 0 and table.concat(parts, ", ") or "Everything here stays in your bags"
+end
+--- That picture and its lines, on the board's frame `b`.
+function Board.FillCalm(board, b)
+    if not Board.Calm(board) then return B.calm:Hide() end
+    local stacks = {}
+    for key, items in pairs(B.model.shelves) do
+        for _, item in ipairs(items) do stacks[key] = (stacks[key] or 0) + #(item.slots or {}) end
+    end
+    local head, line = Board.CalmText(B.place, stacks)
+    B.calm:SetParent(b)
+    B.calm:ClearAllPoints()
+    B.calm:SetAllPoints(b)
+    B.calm.head:SetText(head)
+    B.calm.line:SetWidth((b:GetWidth() or 300) - 28)
+    B.calm.line:SetText(line)
+    B.calm:Show()
 end
 
 -- A board in its place on the page. `at`: its column's { x, width } (Model.Spread).
@@ -679,6 +724,10 @@ local function itemsText(n) return n == 0 and "nothing" or string.format("%d ite
 
 --- Pure: the line under a board's name: who they are, and how many mails go.
 function Board.NoteText(board, mine)
+    local gone = B.gone and B.gone.by[board.key]
+    if gone and not board.dock then -- a run is mailing (BoardFly.lua)
+        return string.format("%d of %d mail%s sent", gone, math.max(gone, board.mails), board.mails == 1 and "" or "s")
+    end
     if board.dock then return board.note or "" end
     if board.none then return "optional" end
     if board.seller then -- on the bank alt: what listing it all brings over the vendor
@@ -790,8 +839,20 @@ function Board.Create(frame)
     B.sells:SetText("To sell here")
     B.here:SetText("At this mailbox")
     B.stays:SetText("Not in this mail")
-    B.more = W.Button(f, "", 100, function() B.page = B.page + 1; Board.Draw() end, "MailworthyBoardMore")
-    B.moreBack = W.PagerBack(f, B.more, "MailworthyBoardMoreBack", function() B.page = B.page - 1; Board.Draw() end)
+    B.more = W.AutoGrow(W.Button(f, "", 60, function() Board.TurnBoards(1) end, "MailworthyBoardMore"))
+    W.Tip(B.more, "More boards", function() return "Next: " .. ns.Util.ListText(B.nextUp or {}, "the first ones") .. "." end)
+    B.moreBack = W.PagerBack(f, B.more, "MailworthyBoardMoreBack", function() Board.TurnBoards(-1) end)
+    B.calm = CreateFrame("Frame", nil, f) -- the one board when there is nothing to do (Board.FillCalm)
+    local letter = B.calm:CreateTexture(nil, "ARTWORK")
+    letter:SetSize(64, 64)
+    letter:SetPoint("CENTER", 0, 60)
+    letter:SetTexture(LETTER)
+    letter:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    B.calm.head = W.Label(B.calm, "GameFontNormalLarge")
+    B.calm.head:SetPoint("TOP", letter, "BOTTOM", 0, -14)
+    B.calm.line = W.Label(B.calm, "GameFontHighlightSmall")
+    B.calm.line:SetPoint("TOP", letter, "BOTTOM", 0, -42)
+    B.calm:Hide()
     B.more:SetHeight(BUTTON)
     B.moreBack:SetHeight(BUTTON)
 
@@ -855,11 +916,13 @@ function Board.Create(frame)
         Board.Texts() -- UI.Send says why nothing went in the list's own line, after the redraw
     end, "MailworthyBoardSend")
     B.send:SetHeight(32)
+    W.Tip(B.send, "Send", function() return UI.SendTip() end)
     B.legend = W.Label(f, "GameFontHighlightSmall")
     B.legend:SetJustifyH("RIGHT")
     Board.CreateOpen(createBoard, { dress = dress, items = placeItems, title = shelfTitle, count = itemsText, icon = SHELF_ICON,
         auction = AUCTION_ICON, face = face, name = nameOf, pager = pager, need = cardNeed })
     Board.CreateCarry()
+    Board.CreateFly()
     B.select = W.Button(f, "Select", 60, function() Board.ToggleSelecting() end, "MailworthyBoardSelect")
     B.select:SetHeight(BUTTON)
     W.Tip(B.select, "Select", "Press the items, then move or lock them together. Ctrl+click picks one more without this, "
@@ -934,7 +997,9 @@ end
 --- The board for a scan (UI.Refresh): `shown` (what notices the list has), `ctx` its context.
 function Board.Fill(result, ctx, shown)
     local started = clock()
+    local spots = Board.Spots()
     B.result, B.ctx = result, ctx
+    if not ctx.busy then B.gone = nil end
     B.alts = {}
     for _, c in ipairs(ns.Characters.Mailable()) do B.alts[ns.Util.NameKey(ns.Routes.Clean(c.name) or c.name) or ""] = c end
     if ctx.dock then -- the vendor's window or the bank's (BoardDocks.lua)
@@ -952,8 +1017,35 @@ function Board.Fill(result, ctx, shown)
     for i, note in ipairs(Board.Questions()) do table.insert(B.notices, i, note) end -- what a move asks comes first
     Board.Follow(result) -- an item being moved, in the new scan
     Board.Draw()
+    Board.Glide(spots)
+    B.drawn = true
     Board.stats.last = clock() - started
     Board.stats.worst = math.max(Board.stats.worst, Board.stats.last)
+end
+
+--- The page button of the boards, and its "<": also held over with an item in hand (BoardCarry.lua).
+function Board.TurnBoards(by)
+    B.page = (B.page or 1) + by
+    Board.Draw()
+end
+
+--- Pure: that button's words: the page, and who is on the next one, as many as `most` names: "1/2  Bob, Orrin +1  >".
+function Board.MoreText(page, pages, names, most)
+    local shown = {}
+    for i = 1, math.min(most, #names) do shown[i] = names[i] end
+    local rest = #names - #shown
+    return string.format("%d/%d  %s%s>", page, pages, table.concat(shown, ", "),
+        #shown == 0 and "" or rest > 0 and string.format(" +%d  ", rest) or "  ")
+end
+-- As many names as a button `most` wide holds; the tooltip has them all.
+local function nameMore(lay, most)
+    B.nextUp = Model.NamesOn(B.model.boards, B.columns, lay.page + 1)
+    local first = {}
+    for i, name in ipairs(B.nextUp) do first[i] = S.called(name) end
+    for n = #first, 0, -1 do
+        B.more:SetText(Board.MoreText(lay.page, lay.pages, first, n))
+        if W.WidthOf(B.more, 60) <= most then return end
+    end
 end
 
 --- Draw what Board.Fill was given: a page turn or an item picked up draws again without reading the bags.
@@ -968,7 +1060,7 @@ function Board.Draw()
         lay = Model.DockLayout(B.model.boards[1], B.columns)
     else
         B.columns = Model.Columns(B.model.boards, not space or space >= Model.ROOMY, B.columns)
-        lay = Model.Layout(B.model.boards, B.page, B.columns)
+        lay = Model.Layout(B.model.boards, Board.SendingPage() or B.page, B.columns)
     end
     B.page, B.places = lay.page, lay.places
     measure()
@@ -1041,8 +1133,10 @@ function Board.Draw()
         B.select:Show()
     end
     if lay.pages > 1 and #opened == 0 then
-        B.more:SetText(string.format("Boards %d/%d  >", lay.page, lay.pages))
-        at(B.more, shelfX - Model.SHELF_SPACE - 100, y + 1)
+        local from = (seller and others or Model.MARGIN) + 2 + ownWidth(B.here) + 8
+            + (B.sendBack:IsShown() and W.WidthOf(B.sendBack, 80) + 8 or 0)
+        nameMore(lay, shelfX - Model.SHELF_SPACE - from - 34)
+        at(B.more, -Model.MARGIN - shelf - Model.SHELF_SPACE, y + 1, "TOPRIGHT")
         B.more:Show()
     else
         B.more:Hide()

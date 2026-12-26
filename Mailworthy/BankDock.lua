@@ -328,7 +328,7 @@ function Dock.Deposit(stacks, what)
         if sent then
             count()
             run.done = banked
-            ns.Board.RunMoved("bank")
+            ns.Board.RunMoved("bank", sent)
         end
         sent, waits = nil, 0
         if why then return finish(why) end

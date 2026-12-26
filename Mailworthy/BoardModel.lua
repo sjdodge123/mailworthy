@@ -262,6 +262,26 @@ local function othersOf(boards)
     return others, need, others > Model.PER_COLUMN or (others > 1 and need > Model.RowsFor(others))
 end
 
+--- Pure: how many of `columns` the players' boards stand in, beside the bank alt's.
+function Model.Across(boards, columns)
+    local _, _, two = othersOf(boards)
+    return two and columns - 1 or 1
+end
+--- Pure: the page a board is on (1 for the bank alt's: it is on each), or nil.
+function Model.PageOf(boards, columns, key)
+    for i, b in ipairs(boards) do
+        if b.key == key then return math.max(1, math.ceil((i - 1) / (Model.Across(boards, columns) * Model.PER_COLUMN))) end
+    end
+    return nil
+end
+--- Pure: who is on page `page` (after the last comes the first): their names.
+function Model.NamesOn(boards, columns, page)
+    local per, names = Model.Across(boards, columns) * Model.PER_COLUMN, {}
+    if (page - 1) * per >= #boards - 1 then page = 1 end
+    for i = (page - 1) * per + 2, math.min(#boards, page * per + 1) do names[#names + 1] = boards[i].name end
+    return names
+end
+
 --- Pure: how many lanes the window is wide: two (the bank alt, and one for everyone else) until the others don't
 --- fit in one, or somebody's items don't fit in theirs; then three. `roomy` false: the screen has no room for a
 --- third that only saves a page. `least`: what the window has now. It never gets narrower while it is open.
@@ -303,8 +323,7 @@ end
 --- rows, lanes }, ... }, spans = { lanes of each column }, page, pages, columns }.
 function Model.Layout(boards, page, columns)
     columns = columns or Model.Columns(boards)
-    local _, _, two = othersOf(boards)
-    local across = two and columns - 1 or 1 -- the others' columns
+    local across = Model.Across(boards, columns)
     local perPage = across * Model.PER_COLUMN
     local pages = math.max(1, math.ceil((#boards - 1) / perPage))
     page = page or 1

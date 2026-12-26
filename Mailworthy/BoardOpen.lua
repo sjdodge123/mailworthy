@@ -182,6 +182,7 @@ local function fillTile(t, key, x, y, width)
     t.note:SetText(b and b.skipped and "skipped" or draw.count(#(b and b.items or shelfItems(key))))
     t.bg:SetColorTexture(lit and 0.13 or 0.1, lit and 0.11 or 0.1, lit and 0.06 or 0.1, 0.92)
     t.edge:SetColorTexture(lit and 0.3 or 0.35, lit and 0.8 or 0.3, lit and 0.3 or 0.25, 1)
+    t.x, t.y = x, y
     Board.At(t, x, y)
     t:SetWidth(width)
     t.name:SetWidth(width - 42)

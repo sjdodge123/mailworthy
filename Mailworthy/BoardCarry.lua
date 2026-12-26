@@ -14,6 +14,7 @@ local _, ns = ...
 local UI, W, Model, Board = ns.MailWindow, ns.Widgets, ns.BoardModel, ns.Board
 local S, B = UI.shared, ns.Board.shared
 
+local TURN = 0.6 -- seconds an item is held over the boards' page button before they turn
 local PEOPLE = 4 -- players without a board on screen, a button each at a time
 -- B.carry: what is in hand: { items (one, or the picked ones: BoardSelect.lua), item (the first), key (its
 -- Routes.PickKey), people, from, drag }
@@ -234,7 +235,16 @@ function Board.CreateCarry()
     ghost.icon:SetAlpha(0.85)
     ghost.count = W.Label(ghost, "NumberFontNormal")
     ghost.count:SetPoint("BOTTOMRIGHT", -2, 2)
-    ghost:SetScript("OnUpdate", function(self) -- only while it shows
+    local over, held = nil, 0
+    ghost:SetScript("OnUpdate", function(self, dt) -- only while it shows
+        -- Held over the page button of the boards, they turn: a player on another page can be dropped on too.
+        local by = B.more:IsVisible() and B.more:IsMouseOver() and 1 or B.moreBack:IsVisible() and B.moreBack:IsMouseOver() and -1 or nil
+        held = by and by == over and held + (tonumber(dt) or 0) or 0
+        over = by
+        if held > TURN then
+            held = 0
+            Board.TurnBoards(by)
+        end
         local ok, x, y = pcall(rawget(_G, "GetCursorPosition") or function() return nil end)
         local scale = ok and x and tonumber((UIParent:GetEffectiveScale())) or nil
         if not scale or scale <= 0 then return end

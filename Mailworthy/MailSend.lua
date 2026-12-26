@@ -34,6 +34,29 @@ function UI.SendText(recipients, bankAlt, isBankAlt, skipped)
     return #text > UI.SEND_CHARS and #names > 1 and string.format("Send to %s +1", names[1]) or text
 end
 
+--- Pure: Send's tooltip: everyone it goes to, by their whole name, then what the total under the list leaves out. `s`:
+--- busy, items (on the mail list), recipients (totals.recipients), bankAlt, fees (the note under the total), longShots.
+function UI.SendTipText(s)
+    if s.busy then return "Stops the run. A mail that is on its way still goes." end
+    if (s.items or 0) == 0 then return UI.EmptyText(s.bankAlt ~= nil) end
+    local names = {}
+    for _, to in ipairs(s.recipients or {}) do names[#names + 1] = to ~= "" and to or s.bankAlt end
+    local text = "To " .. ns.Util.ListText(names, "nobody") .. "."
+    if s.fees then text = text .. "\n" .. s.fees:sub(1, 1):upper() .. s.fees:sub(2):gsub("%.$", "") .. "." end
+    if (s.longShots or 0) > 0 then
+        text = text .. string.format("\n%d long shot%s: listed high, and may well not sell.", s.longShots, s.longShots == 1 and "" or "s")
+    end
+    return text
+end
+--- The same for the scan on screen.
+function UI.SendTip()
+    local scan = S.result
+    if not scan then return "" end
+    local _, fees = UI.TotalText(scan)
+    return UI.SendTipText({ busy = ns.Mailer.Busy(), items = #scan.mail, recipients = scan.totals.recipients,
+        bankAlt = ns.Config.BankAlt(), fees = fees, longShots = scan.totals.longShots })
+end
+
 --- The greyed-out Send button's text on the Inbox (the controller reaches Send Mail with its
 --- right shoulder button: R1 / RB, by the player's controller).
 function UI.InboxSendText(pad)
@@ -154,6 +177,7 @@ function S.CreateButtons()
     S.sendButton = W.Button(frame, "Send", 236, function()
         if ns.Mailer.Busy() then UI.Stop() else UI.Send() end
     end, "MailworthyMailSend")
+    W.Tip(S.sendButton, "Send", function() return UI.SendTip() end)
     S.settingsButton = W.Button(frame, "Settings...", 110, function() ns.SettingsUI.Show(S.frame) end,
         "MailworthyMailSettings")
     S.returnButton = W.Button(frame, "Return to sender", 160, function() UI.ToggleReturns() end, "MailworthyMailReturn")

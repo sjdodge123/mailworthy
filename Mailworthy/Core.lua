@@ -69,6 +69,7 @@ ns.Features = { DEFAULTS = {
     -- Held.lua: what a character stores on the bank alt stays there, held for it, and Send back mails it back
     held = true,
     askProfession = true, -- MailBanners.lua: a barely trained profession that keeps something is asked about once
+    boardMotion = true, -- BoardFly.lua: on the board, items glide to their new place and fly to who gets them
     -- Board.lua, Moves.lua (docs/BOARD-PLAN.md): the Leather board in place of the mail window's lists. A beta: on by
     -- itself only in an alpha or beta build, which only players who chose such files get
     leatherBoard = ns.VERSION:find("alpha", 1, true) ~= nil or ns.VERSION:find("beta", 1, true) ~= nil,

@@ -370,12 +370,13 @@ function Vendor.Sell(stacks, what)
         local stack = stacks[i]
         if not stack then return finish() end
         local ok, why = Vendor.StillThere(stack)
+        local went
         if ok then
             local count = ns.Moves.Doing(ns.Moves.VENDOR, stack.itemID)
             local okUse, err = pcall(C_Container.UseContainerItem, stack.bag, stack.slot)
             if okUse then
                 sold, total = sold + 1, total + stack.price
-                run.sold, run.total = sold, total
+                run.sold, run.total, went = sold, total, stack
                 count()
             else
                 skipped = skipped + 1
@@ -385,7 +386,7 @@ function Vendor.Sell(stacks, what)
             skipped = skipped + 1
             ns.Log.Add("vendor", "skipped %s (bag %d slot %d): %s", tostring(stack.link), stack.bag, stack.slot, why)
         end
-        ns.Board.RunMoved("vendor")
+        ns.Board.RunMoved("vendor", went)
         C_Timer.After(Vendor.INTERVAL, step)
     end
     ns.Log.Add("vendor", "selling %d stack(s)", #stacks)
