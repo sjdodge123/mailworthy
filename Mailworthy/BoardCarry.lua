@@ -16,7 +16,6 @@ local S, B = UI.shared, ns.Board.shared
 
 local PEOPLE = 4 -- players without a board on screen, a button each at a time
 -- B.carry: the item in hand: { item, key (Routes.PickKey), place, how (its place now), people, page, drag }
--- B.offer: what Always would save for the last move (Moves.AlwaysOffer), or nil
 -- B.said: a line for a press that did nothing (why this item can't be moved)
 
 local function itemName(item) return ns.Util.LinkName(item.link) or "this item" end
@@ -67,15 +66,19 @@ function Board.MovedText(name, move, firstName, bankAlt)
     return name .. " stays in your bags, this visit."
 end
 
+--- Why this item can't be moved there, in the scan on screen, or nil when it can. `people`: Moves.People.
+function Board.Refusal(item, move, people)
+    return ns.Moves.Refused(item, move, { own = item.own or item.result, price = item.price, settings = B.result.settings,
+        routes = B.result.routes, people = people, hold = B.result.settings.hold })
+end
+
 -- Why the item in hand can't go there, or nil; and whether that is where it already is.
 local function refusal(move, skipped)
     local c = B.carry
     local place, how = Model.PlaceOfMove(move, c.item)
     if place == c.place and how == c.how then return nil, true end
     if skipped and move.kind == ns.Moves.PERSON then return "skipped this time" end
-    local item = c.item
-    return ns.Moves.Refused(item, move, { own = item.own or item.result, price = item.price, settings = B.result.settings,
-        routes = B.result.routes, people = c.people, hold = B.result.settings.hold }), false
+    return Board.Refusal(c.item, move, c.people), false
 end
 
 -- A cover over a place: a press puts the item there.
@@ -149,8 +152,15 @@ function Board.CreateCarry()
     B.cancel = W.Button(B.frame, "Cancel", 64, function() Board.Cancel() end, "MailworthyBoardCancel")
     B.undo = W.Button(B.frame, "Undo", 56, function() Board.Undo() end, "MailworthyBoardUndo")
     B.always = W.AutoGrow(W.Button(B.frame, "Always", 110, function() Board.Always() end, "MailworthyBoardAlways"))
-    W.Tip(B.always, "Always", "Saves a rule for this, so it goes there by itself from now on. Without it, the move is for this visit only.")
-    for _, b in ipairs({ B.morePeople, B.cancel, B.undo, B.always }) do b:Hide() end
+    W.Tip(B.always, "Always", function()
+        return (B.offer and B.offer.tip or "Saves a rule for this, so it goes there by itself from now on.")
+            .. " Without it, the move is for this visit only."
+    end)
+    B.allKind = W.AutoGrow(W.Button(B.frame, "All", 90, function() Board.MoveRest() end, "MailworthyBoardRest"))
+    W.Tip(B.allKind, nil, function()
+        return B.rest and string.format("Moves the other %d there too.", #B.rest.items) or ""
+    end)
+    for _, b in ipairs({ B.morePeople, B.cancel, B.undo, B.always, B.allKind }) do b:Hide() end
 
     local ghost = CreateFrame("Frame", "MailworthyBoardGhost", UIParent)
     ghost:SetSize(34, 34)
@@ -213,7 +223,7 @@ function Board.PickUp(item, how)
     local r = item.result or {}
     S.hideTooltip()
     Board.Close(true)
-    B.offer, B.said = nil, nil
+    B.offer, B.want, B.rest, B.said = nil, nil, nil, nil
     ns.Moves.ForgetUndo()
     if r.route == "return" and not r.sendBack then
         B.said = itemName(item) .. " goes back to who mailed it while Return to sender is on."
@@ -313,11 +323,14 @@ end
 function Board.MoveTo(item, move)
     ns.lastCommand = "Mailworthy board move"
     ns.Mailer.Dismiss() -- what shows changes: the last run's receipt no longer describes it
-    B.said = nil
+    B.said, B.offer, B.want, B.rest = nil, nil, nil, nil
+    local from = Model.PlaceOf(item)
     local n = ns.Moves.Set({ item }, move, Board.MovedText(itemName(item), move, S.called, ns.Config.BankAlt()))
-    B.offer = n > 0 and move and ns.Moves.AlwaysOffer(item, move) or nil
+    B.offerKey = ns.Routes.PickKey(item)
+    if n > 0 and move then B.moved = { item = item, move = move, from = from } end -- (Board.Fill: Board.Offer)
+    B.note = 1 -- the question after three visits comes up on the line at the top
     UI.Refresh()
-    Board.Focus(ns.Routes.PickKey(item))
+    Board.Focus(B.offerKey)
     return n > 0
 end
 
@@ -390,17 +403,8 @@ end
 
 function Board.Undo()
     if ns.Mailer.Busy() or not ns.Moves.Undo() then return false end
-    B.offer = nil
+    B.offer, B.want, B.rest = nil, nil, nil
     ns.Mailer.Dismiss()
-    UI.Refresh()
-    ns.Nav.Revalidate()
-    return true
-end
-
-function Board.Always()
-    local offer = B.offer
-    if not offer or not ns.Moves.Always(offer) then return false end
-    B.offer = nil
     UI.Refresh()
     ns.Nav.Revalidate()
     return true
@@ -471,7 +475,7 @@ function Board.DrawCarry(y, width)
         for _, f in pairs(group) do for _, c in ipairs(f.covers) do c.move = nil; c:Hide() end end
     end
     for _, b in ipairs(B.people) do b.move = nil; b:Hide() end
-    for _, b in ipairs({ B.morePeople, B.cancel, B.undo, B.always }) do b:Hide() end
+    for _, b in ipairs({ B.morePeople, B.cancel, B.undo, B.always, B.allKind }) do b:Hide() end
     local left = Model.MARGIN + 2
     S.at(B.message, left, y - 5)
     if B.carry then
@@ -509,10 +513,16 @@ function Board.DrawCarry(y, width)
         B.undo:Show()
         taken = 62
         if B.offer then
-            B.always:SetText("Always: " .. B.offer.text)
+            B.always:SetText(Board.AlwaysText(B.offer))
             S.at(B.always, -Model.MARGIN - taken, y, "TOPRIGHT")
             B.always:Show()
             taken = taken + W.WidthOf(B.always, 110) + 6
+        end
+        if B.rest then
+            B.allKind:SetText(string.format("All %s (%d)", B.rest.name, #B.rest.items + 1))
+            S.at(B.allKind, -Model.MARGIN - taken, y, "TOPRIGHT")
+            B.allKind:Show()
+            taken = taken + W.WidthOf(B.allKind, 90) + 6
         end
     end
     B.message:SetWidth(width - 2 * Model.MARGIN - taken - 10)

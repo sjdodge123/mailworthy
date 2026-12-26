@@ -26,7 +26,7 @@ local function press(i)
     local spec = note and note.buttons[i]
     if not spec or ns.Mailer.Busy() or now() - (B.noteAt or -1) < SETTLE then return end
     Board.Light(nil)
-    B.said, B.offer = nil, nil
+    B.said, B.offer, B.rest = nil, nil, nil
     local key = B.noteKey
     spec.press()
     if ns.Nav.Current() == slots[i].button and B.noteKey ~= key then -- answered: not onto the next one's button

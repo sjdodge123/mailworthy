@@ -34,11 +34,12 @@ UI.CHIPS = {
     ["return"] = P.Chip(P.R), -- the chip says "back to <first name>", in R's colour
     payback = P.Chip(P.R, "PB payback"), -- a payback (Paybacks.lua): "PB back to <first name>", in R's colour
     pinned = P.Chip(P.BA, "BA pinned"), -- a bank pin (Pins.lua) to the bank alt: its tag and glow's colour
+    sellpin = P.Chip(P.AH, "AH pinned"), -- an auction pin: to the bank alt, to be sold
 }
 
 --- The chip for a result: a pinned item's own, else its route's.
 function UI.ChipFor(r)
-    return (r.pinned and UI.CHIPS.pinned) or (r.longShot and r.route == "ah" and UI.CHIPS.longshot)
+    return (r.pinned and UI.CHIPS.pinned) or (r.sellPin and UI.CHIPS.sellpin) or (r.longShot and r.route == "ah" and UI.CHIPS.longshot)
         or (r.spike and r.route == "ah" and not r.to and UI.CHIPS.spike)
         or UI.CHIPS[r.route] or UI.CHIPS.common
 end

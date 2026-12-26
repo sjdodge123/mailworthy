@@ -59,7 +59,7 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
                 busy and UI.BUSY_LINE or (verb .. " to unlock."), pick
         end
         local where = (not r.moved and UI.PinnedHere(r) and "BH: it stays, to bank here: you pinned it, and "
-                .. tostring(ns.Pins.ModeText()) .. ".")
+                .. (ns.Pins.HereFor(item.itemID) and "you chose this character's bank for it" or tostring(ns.Pins.ModeText())) .. ".")
             or (r.heldFor and ("BH: held for " .. ns.Util.ListText(r.heldFor, "nobody") .. ": Send back mails it to them."))
             or (ns.Valuation.BankForCraft(r) and ("BH: bank it here: " .. UI.WhyKept(r) .. "."))
             or ("It stays: " .. UI.StayReason(r) .. ".")
@@ -71,6 +71,7 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
     local where = to and ((r.route == "return" and "Going back to " or "Mailing to ") .. name
         .. (r.pinned and not r.moved and ": you pinned it for your bank alt (BA)." or ".")) or "Mailing."
     if r.moved then where = where .. " You moved it here, for this visit." end
+    if r.one then where = where .. " Your binding for this item." end
     -- The pin beats this character's own profession (operator, 2026-11-13): said on the row too.
     if r.pinConflict then
         where = where .. string.format(" Your %s uses it, but the pin wins (Settings > Pinned items: Bank here keeps it).",
@@ -87,7 +88,9 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
     end
     -- A kept material on its way to the auction house (Routes.ToAuction): a price spike moved it, or the
     -- row's AH was pressed; with a spike, both prices and what it is worth over buying it back later.
-    if r.sell and not r.to then
+    if r.sellPin then
+        where = where .. " You pinned it for the auction house (AH)."
+    elseif r.sell and not r.to and not r.moved then
         if r.spike then
             where = where .. string.format(" %s: %s. Sold now, that is %s more than buying it back later at the usual price.%s",
                 r.picked and "You picked AH" or "A price spike", ns.Valuation.SpikeText(r.spike), S.money(r.spike.over),

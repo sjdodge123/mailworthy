@@ -353,9 +353,19 @@ function Model.Tag(item)
     return ({ ah = ns.Palette.AH, de = ns.Palette.DE, vendor = ns.Palette.V })[r.route]
 end
 
+-- What an item's card is about: its verdict, or, moved by hand to where a rule has it by now (Always was pressed),
+-- that rule's.
+local function verdictOf(item)
+    local r, ruled = item.result or {}, item.ruled
+    if not (r.moved and ruled) then return r end
+    local place, how = Model.PlaceOf(item)
+    local rule, ruleHow = Model.PlaceOf(item, ruled)
+    return place == rule and how == ruleHow and ruled or r
+end
+
 --- What a card says under the item's name: why it goes there.
 function Model.Why(item)
-    local r = item.result or {}
+    local r = verdictOf(item)
     if r.heldFor then
         return r.mixed and ("with " .. tostring(r.heldFor[2]) .. "'s: split it") or r.moved and "you keep it here, this visit"
             or "held here for them"
@@ -366,6 +376,7 @@ function Model.Why(item)
         if r.route == "return" then return "they mailed it to you" end
         if r.route == "payback" then return "a payback" end
         if r.handDown then return "a bigger bag" end
+        if r.one then return "always" end
         if r.food then return (tostring(r.reason):gsub(":.*$", "")) end -- "Stamina food"; who eats it: in the tooltip
         return "for " .. (tostring(r.what or "them"):gsub(" materials$", "")) -- (whole in the tooltip)
     end
@@ -393,7 +404,7 @@ end
 
 -- A shelf row's reason in a word or two; the whole one is in the item's tooltip.
 local SHORT = { locked = "locked", questNeeds = "quest", inUse = "in use", tool = "tool", ammo = "ammo", best = "your best",
-    spareBag = "a spare", food = "you eat it", deHere = "disenchant", forMe = "yours", priceFailed = "no price",
+    spareBag = "a spare", food = "you eat it", deHere = "disenchant", forMe = "yours", oneForMe = "yours", priceFailed = "no price",
     noPrice = "no price", notLoaded = "loading" }
 
 --- What a one-line row says beside the item's name, on a board or a shelf.
@@ -401,7 +412,7 @@ function Model.Line(item) return ((item.result or {}).action == "mail" and Model
 
 --- What a shelf row says beside the item's name.
 function Model.Short(item)
-    local r = item.result or {}
+    local r = verdictOf(item)
     if r.moved then return "you moved it" end
     if r.held and Model.PlaceOf(item) == Model.AUCTION then -- on the bank alt: what listing it here brings
         local gain = ns.MailWindow.GainText(r)
@@ -416,6 +427,6 @@ function Model.Short(item)
         return worth > 0 and ns.Valuation.Money(worth) or "vendor"
     end
     if r.neededBy then return tostring(r.neededBy) end
-    if r.pinned then return "pinned" end
+    if r.pinned or r.sellPin then return "pinned" end
     return SHORT[r.kind] or ""
 end

@@ -4984,6 +4984,12 @@ describe("critical path: mailing", function()
             assert(person(name), name .. " can't be sent to"):Click()
         end
 
+        --- Press the i-th answer on the line at the top.
+        local function answer(i)
+            WowStub.state.now = WowStub.state.now + 1
+            _G["MailworthyBoardNote" .. i]:Click()
+        end
+
         it("untouched, Send mails what the boards show, as the list would", function()
             open()
             local preview = onBoards()
@@ -5202,6 +5208,7 @@ describe("critical path: mailing", function()
             open()
             sendOnce(ORE, BOB)
             _G.MailworthyBoardAlways:Click()
+            answer(2) -- all its profession uses
             close()
             open()
             local preview = onBoards()
@@ -5209,6 +5216,98 @@ describe("critical path: mailing", function()
             _G.MailworthyBoardSend:Click()
             deliver(ns)
             assertSafeAndComplete(ns, preview, allowed)
+        end)
+
+        it("Always, just this item: from the next visit it goes to Bob by itself, and nothing else does", function()
+            open()
+            sendOnce(ORE, BOB)
+            _G.MailworthyBoardAlways:Click()
+            answer(1)
+            close()
+            open()
+            local preview = onBoards()
+            assert.equal(BOB, preview[ORE])
+            for id, to in pairs(preview) do assert.is_true(to == BANK_ALT or id == ORE or to == BOB and id ~= WOOL) end
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+        end)
+
+        it("an item bound to Bob still stays under a lock, a failed price, a pin made by hand and his Skip once", function()
+            local function to() ns.Bags.InputsChanged("spec"); ns.MailWindow.Refresh(); return previewed(ns)[ORE] end
+            assert.truthy(ns.Routes.AddItem(BOB, ORE, "x", "account"))
+            open()
+            assert.equal(BOB, to())
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            assert.is_nil(to())
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            ns.Pins.Set(ORE, "x", ns.Pins.BANK, "spec")
+            assert.equal(BANK_ALT, to())
+            ns.Pins.Set(ORE, "x", nil, "spec")
+            ns.Routes.SkipOnce(ns.Routes.Key("item:" .. ORE, BOB))
+            assert.equal(BANK_ALT, to())
+            ns.Routes.Unskip(ns.Routes.Key("item:" .. ORE, BOB))
+            ns.Routes.Add((ns.PlayerName()), 164) -- metal is for this character
+            assert.is_nil(to(), "a binding naming this character keeps it")
+            ns.Routes.Remove(ns.Routes.Key(164, (ns.PlayerName())))
+            local lookup = ns.Prices.Lookup
+            ns.Prices.Lookup = function() return { failed = true } end
+            assert.is_nil(to(), "a failed price call")
+            ns.Prices.Lookup = lookup
+            assert.equal(BOB, to())
+            local preview = onBoards()
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+        end)
+
+        it("Always, sell it: an auction pin mails it to the bank alt, never past a lock; unpinned it follows its rule", function()
+            _G.Auctionator = _G.Auctionator or { API = { v1 = { GetAuctionPriceByItemLink = function() return 1000 end,
+                GetAuctionAgeByItemLink = function() return 0 end } } }
+            ns.Pins.Set(ORE, "x", ns.Pins.SELL, "spec")
+            open()
+            assert.equal(BANK_ALT, onBoards()[ORE])
+            assert.equal("ah", itemOf(ORE).result.route)
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            ns.MailWindow.Refresh()
+            assert.is_nil(onBoards()[ORE])
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            ns.MailWindow.Refresh()
+            local preview = onBoards()
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+            _G.Auctionator = nil
+        end)
+
+        it("the same send on three visits: one question; unanswered nothing changes, No is never asked again", function()
+            local function visit()
+                WowStub.setBag(0, 2, WowStub.item(ORE, "Copper Ore", { count = 20, sell = 5, class = 7, subclass = 7 }))
+                ns.Bags.InputsChanged("spec")
+                open()
+                assert.equal(BANK_ALT, onBoards()[ORE], "its own rule, however often it was moved")
+                sendOnce(ORE, BOB)
+            end
+            local function asked() return B.notices[1] ~= nil and B.notices[1].key:find("^habit") ~= nil end
+            local all = {}
+            for i = 1, 3 do
+                visit()
+                assert.equal(i == 3, asked())
+                for id, to in pairs(onBoards()) do all[id] = to end
+                _G.MailworthyBoardSend:Click()
+                deliver(ns)
+                assertSafeAndComplete(ns, all, allowed) -- (every visit's mails so far)
+                close()
+            end
+            assert.equal(1, #ns.Routes.List(), "no rule by itself")
+            visit()
+            assert.is_true(asked())
+            answer(3)
+            assert.is_false(asked())
+            assert.equal(1, #ns.Routes.List())
+            close()
+            visit()
+            assert.is_false(asked())
         end)
 
         it("folded, or on the Inbox, the board's Send sends nothing", function()

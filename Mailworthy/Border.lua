@@ -163,9 +163,12 @@ function Border.PinTooltip(where, stays)
     if where == ns.Pins.VENDOR then
         return "Pinned in Mailworthy (V): it stays for the vendor, never mailed; the vendor window sells it." .. unpin
     end
+    if where == ns.Pins.SELL then
+        return "Pinned in Mailworthy (AH): it goes to your bank alt to be sold, every time." .. unpin
+    end
     if where == ns.Pins.HERE then
         return "Pinned in Mailworthy (BH): it stays on this character, to bank here ("
-            .. tostring(ns.Pins.WHY[ns.Pins.HereBecause()]) .. ")." .. unpin
+            .. tostring(ns.Pins.WHY[ns.Pins.HereBecause()] or "you chose that for it") .. ")." .. unpin
     end
     return "Pinned in Mailworthy (BA): Send mails it to your bank alt every time." .. unpin
 end
@@ -173,7 +176,8 @@ end
 --- Pure: the short pin line (Settings: Item tooltips: short), by where the pin banks it.
 function Border.ShortPinTooltip(where, stays)
     if stays then return "Pinned in Mailworthy, but it stays: " .. tostring(stays) .. "." end
-    local letters = where == ns.Pins.VENDOR and "V" or where == ns.Pins.HERE and "BH" or "BA"
+    local letters = where == ns.Pins.VENDOR and "V" or where == ns.Pins.HERE and "BH"
+        or where == ns.Pins.SELL and "AH" or "BA"
     return "Pinned in Mailworthy (" .. letters .. ")."
 end
 
@@ -192,7 +196,7 @@ function Border.TooltipLine(itemID)
         -- A hard keep (soulbound, a quest's, ...) beats the pin: the glow says why nothing happens.
         local item = ns.BankAlt and ns.BankAlt.ItemFor and ns.BankAlt.ItemFor(itemID)
         local r = item and item.result
-        local stays = r and not r.pinned and ns.Valuation.HardKeep(r) and r.reason or nil
+        local stays = r and not r.pinned and not r.sellPin and ns.Valuation.HardKeep(r) and r.reason or nil
         local text = size == "short" and Border.ShortPinTooltip(ns.Pins.Effective(itemID), stays)
             or Border.PinTooltip(ns.Pins.Effective(itemID), stays)
         return text, ns.Pins.Palette(itemID).fg

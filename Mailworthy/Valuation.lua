@@ -865,6 +865,7 @@ Valuation.KINDS = {
     notWorth = { text = "not worth it" },
     heldFor = { text = "held for %s" }, -- stored here by another character of the account (Held.Keep)
     forMe = { text = "%s are for this character" }, -- a binding naming this character (Routes.Force)
+    oneForMe = { text = "your binding keeps it on this character" }, -- the same, a binding for one item
     moved = { text = "you moved it to your bags" }, -- this visit, on the Leather board (Moves.lua)
 }
 
@@ -965,6 +966,7 @@ local evaluate
 Valuation.PIN_BANK = "bank"
 Valuation.PIN_HERE = "here"
 Valuation.PIN_VENDOR = "vendor"
+Valuation.PIN_SELL = "sell"
 
 --- Pure: the crafting profession of this character that uses the item and keeps it (the keep
 --- below), or nil; with the rest of Valuation.NeededBy's returns, then that profession's switch
@@ -1087,6 +1089,16 @@ function Valuation.Evaluate(item, price, settings)
             -- With "on my bank alt" the materials go there anyway: no conflict to report.
             pinConflict = keptHere(item, settings) or ownSkillKept(item, settings) or nil,
             vendor = (item.vendor or 0) * (item.count or 1), postage = (settings.postage or 0) * (item.stacks or 1) }
+    end
+    -- An auction pin (Pins.SELL; the Leather board's Always on "to be sold"; operator, 2026-12-24): to the bank alt to
+    -- be sold whatever a profession here says, with a price source; without one there is nothing to sell it by, and
+    -- it follows the normal rule. Under a bank pin's limits.
+    if item.pin == Valuation.PIN_SELL and type(price) == "table" then
+        if item.vendor == nil then return keep(K.notLoaded) end
+        if price.failed then return keep(K.priceFailed, { vendor = item.vendor * (item.count or 1), failed = true }) end
+        local r = ns.Routes.ToAuction(item, settings, price)
+        r.sellPin, r.reason = true, "auction house: you pinned it"
+        return r
     end
     local profession, _, untilSkill, convert, window, skillNow, mode = professionKeep(item, settings)
     if profession then

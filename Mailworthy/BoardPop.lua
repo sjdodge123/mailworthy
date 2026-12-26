@@ -53,11 +53,6 @@ local function whoPop(board)
         if not said[what:lower()] then out.rows[#out.rows + 1] = { text = what } end
     end
     if each and each.once then out.rows[#out.rows + 1] = { text = "What you moved there, this visit" } end
-    if ns.OneItem then
-        for _, rule in ipairs(ns.OneItem.For(board.bank and ns.OneItem.SELL or board.name)) do
-            out.rows[#out.rows + 1] = { text = rule.text, remove = function() ns.OneItem.Remove(rule.itemID) end }
-        end
-    end
     if board.owner then
         out.rows[#out.rows + 1] = { text = "Back what they stored here, with Send back",
             act = { text = ns.Held.SendingBack() and "Send back: on" or "Send back", on = ns.Held.SendingBack(),
@@ -77,6 +72,10 @@ local function whoPop(board)
                 ns.Bags.InputsChanged("guild")
             end
         end }
+    end
+    if board.bank and ns.Pins.Any() then
+        out.feet[#out.feet + 1] = { text = ns.PinsUI.ButtonText(#ns.Pins.List()), away = true,
+            press = function() ns.PinsUI.Show(S.frame) end }
     end
     out.feet[#out.feet + 1] = board.bank
         and { text = "Settings...", away = true, press = function() ns.SettingsUI.Show(S.frame, "pick") end }

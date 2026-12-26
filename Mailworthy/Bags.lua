@@ -310,7 +310,7 @@ end
 function Bags.ApplySendSwitches(item, settings, priced)
     local r = item.result
     if settings.forTags or settings.hold or type(r) ~= "table" then return end
-    if r.to or r.held or r.pinned or r.altPick or (r.sell and r.picked) then return end
+    if r.to or r.held or r.pinned or r.sellPin or r.altPick or (r.sell and r.picked) then return end
     local tag = ns.Valuation.Verdict(item, ns.Config.BanksHere())
     local key = tag and ns.Valuation.SEND[tag]
     if not key then return end
@@ -487,7 +487,7 @@ local function decide(item, ctx)
     local food = type(item.food) == "table" and item.food or nil
     local foodTo = food and food.to and ns.Routes.Divertible(own, price) and not own.neededBy
         and ns.Food.Choice(food) or nil
-    if foodTo and not (diverted and diverted.forMe) and (not diverted or food.why ~= "anyone") then
+    if foodTo and not (diverted and (diverted.forMe or diverted.one)) and (not diverted or food.why ~= "anyone") then
         diverted = ns.Food.Result(item, foodTo, settings)
     end
     -- The same food with this character as the anyone (`keepLast`): it stays when no binding took it.
@@ -549,7 +549,7 @@ local function decide(item, ctx)
     -- with no bank alt, with it skipped, or on the bank alt itself nothing moves, the tag stays BH and the
     -- bank dock still lists it (Codex review, 2026-12-10: the tag said AH where the mailbox kept it).
     local spiked = false
-    if pick == nil and sell and sell.spike and item.where == nil and not ctx.tagHold then
+    if pick == nil and sell and sell.spike and item.where == nil and not moved and not ctx.tagHold then
         pick, spiked = ns.Routes.AH, true
     end
     -- A choice's verdict: how the player it names (or the auction house) gets the item.
@@ -599,6 +599,7 @@ local function decide(item, ctx)
         if r then ruled, result = result, r end -- `ruled`: where its rule has it, for a move back there
     end
     return { own = own, result = result, ruled = ruled, choices = choices, pickState = pickState, bankHere = bankHere, alt = alt,
+        one = moved and diverted.one or nil,
         bankRow = base, bankFor = base and own.neededID and { id = own.neededID, name = own.neededBy } or nil,
         spike = spike }
 end
@@ -616,6 +617,7 @@ local function value(item, ctx)
     item.result, item.choices, item.pickState = d.result, d.choices, d.pickState
     item.bankHere, item.alt = d.bankHere or nil, d.alt or nil
     item.bankRow, item.bankFor = d.bankRow, d.bankFor
+    item.one = d.one -- a binding for this very item takes it (Routes.ItemOf): what Routes.Choose picks against
     item.spike = d.spike -- Routes.Choose: while it is on, Here and Alt are both saved sides
     if ns.Moves.On() then item.own, item.ruled = d.own, d.ruled end -- what a move of it is checked against (Board)
     holdShare(item, ctx.settings)
@@ -760,6 +762,7 @@ local function tally(result, item, stacksTo)
             each.what[item.result.what] = true
             each.what[#each.what + 1] = item.result.what
         end
+        each.one = each.one or item.result.one -- bound item by item (Routes.ItemOf)
     elseif ns.Valuation.Unmailable(item.result) then
         table.insert(result.unmailable, item)
     else

@@ -647,6 +647,9 @@ local function credit(mail)
     -- What the bank alt holds for this character from now on, or gave back to one (Held.lua).
     local okHeld, errHeld = pcall(ns.Held.Sent, mail)
     if not okHeld then ns.Log.Caught("mailer", "held error: %s", tostring(errHeld)) end
+    -- What the player moved there by hand (Habits.lua): one visit more.
+    local okHabit, errHabit = pcall(ns.Habits.Sent, mail)
+    if not okHabit then ns.Log.Caught("mailer", "habits error: %s", tostring(errHabit)) end
     -- A guild template rule's mail (Contributions.lua): its rule, revision and stack units, or nil.
     local okTag, guild = pcall(ns.Contributions.Tag, mail)
     if not okTag then

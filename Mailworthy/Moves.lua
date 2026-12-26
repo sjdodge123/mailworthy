@@ -202,31 +202,41 @@ local function set(key, move)
     ns.Bags.InputsChanged("move")
 end
 
+-- `move` for an item: the same for all, or what a function says of each.
+local function moveFor(move, item)
+    if type(move) == "function" then return move(item) end
+    return move
+end
+
 -- What a move was made on, to tell when it has left the bags (`gone`): its link, and for a share of a spare
 -- bag's stacks (item.pickKey: the same link has more than one row) how many slots that link fills.
 local function seen(item)
-    return { link = item.link, slots = item.pickKey and (ns.Bags.Links()[item.link] or 0) or nil }
+    return { itemID = item.itemID, link = item.link, slots = item.pickKey and (ns.Bags.Links()[item.link] or 0) or nil }
 end
 
 --- Put valued items somewhere for this visit: `move` = { kind, to }, or nil for back on their own rule. Not
---- while a send runs. Returns how many were set; the last one can be taken back (Moves.Undo).
-function Moves.Set(items, move, text)
+--- while a send runs. `move` may be a function that says it for each item. Returns how many were set; the last
+--- one can be taken back (Moves.Undo), with the one before it when this goes `on` with that one (the rest of a kind).
+function Moves.Set(items, move, text, goesOn)
     if ns.Mailer.Busy() then return 0 end
+    local last = goesOn and undo or nil
     local before, on, n = {}, {}, 0
     for _, item in ipairs(items) do
         local key = ns.Routes.PickKey(item)
         if key then
-            local it = seen(item)
+            local it, to = seen(item), moveFor(move, item)
             before[#before + 1], on[#on + 1] = { key, moves[key] }, it
-            moves[key] = move and { kind = move.kind, to = move.to, item = it } or nil
+            moves[key] = to and { kind = to.kind, to = to.to, item = it } or nil
             n = n + 1
-            ns.Log.Add("moves", "%s: %s%s, this visit", tostring(item.link), move and move.kind or "its own rule",
-                move and move.to and (" " .. move.to) or "")
+            ns.Log.Add("moves", "%s: %s%s, this visit", tostring(item.link), to and to.kind or "its own rule",
+                to and to.to and (" " .. to.to) or "")
         end
     end
     if n == 0 then return 0 end
+    for _, it in ipairs(last and last.items or {}) do on[#on + 1] = it end
     undo = { text = text, back = function()
         for _, b in ipairs(before) do moves[b[1]] = b[2] end
+        if last then last.back() end
     end, items = on }
     ns.Bags.InputsChanged("move")
     return n
@@ -273,72 +283,188 @@ function Moves.ProfessionOf(item)
     return nil
 end
 
---- What Always would save for an item where the move put it: { text, save = fn() -> undo fn or nil }, or nil when
---- there is no rule for that yet (one item to one player, always sell this: docs/BOARD-PLAN.md stage 3).
---- Only rules the player can make elsewhere: a pin, the lock, Here / Alt on what a profession keeps, a binding.
+-- One item, one rule: what was saved for this item before (a pin, a side on this character, a binding of its own) goes
+-- with the new one, and Undo brings it back. `save` as an offer's.
+local function instead(item, save)
+    return function()
+        local id, link = item.itemID, item.link
+        local pin, where, routes = ns.Pins.Kind(id), ns.BankWhere.Entry(id), ns.Routes.DropItem(id)
+        local back = save()
+        if not back then
+            if routes then routes() end
+            return nil
+        end
+        return function()
+            back()
+            if routes then routes() end
+            if ns.Pins.Kind(id) ~= pin then ns.Pins.Set(id, link, pin, "Leather board (undo)") end
+            if ns.BankWhere.Entry(id) ~= where then ns.BankWhere.Restore(id, where) end
+        end
+    end
+end
+
+--- "All Alchemy materials to Bob", as an offer (Moves.AlwaysOffer), or nil: for no profession's material, a binding
+--- that is there already, or an item that binding wouldn't take from here (this character's own use, a pin, a binding
+--- to somebody else).
+function Moves.AllOffer(item, to)
+    local p = Moves.ProfessionOf(item)
+    if not p or ns.Routes.Get(ns.Routes.Key(p.id, to)) then return nil end
+    local own, rule = item.own or item.result or {}, item.ruled or item.result or {}
+    if own.neededBy or own.best or own.food or own.spareBag or own.pinned or own.sellPin then return nil end
+    if rule.to and not rule.once then return nil end
+    local what = ns.Routes.What({ profession = p.id })
+    return { text = "all " .. what, short = what, profession = p, habit = ns.Habits.Key("p" .. p.id, { kind = Moves.PERSON, to = to }),
+        saved = string.format("From now on %s gets your %s.", tostring(to), what),
+        tip = string.format("A binding: %s gets your %s from now on, as one made under Mail routing.", tostring(to), what),
+        save = function()
+            local route = ns.Routes.Add(to, p.id)
+            return route and function() ns.Routes.Remove(route.key) end or nil
+        end }
+end
+
+-- "Just this item, always to Bob": a binding for the item (Routes.AddItem). For all the account's characters, except
+-- one this character would keep for itself: that one is this character's only (Routes.Divert).
+local function itemOffer(item, to)
+    local own = item.own or item.result or {}
+    local scope = (own.neededBy or own.best or own.food or own.spareBag) and "character" or "account"
+    local id, name = item.itemID, ns.Locks.NameOf(item.itemID, item.link)
+    local key = ns.Routes.Key("item:" .. tostring(id), to)
+    if ns.Routes.Get(key) then return nil end
+    return { text = "this item", saved = string.format("From now on %s gets your %s.", tostring(to), name),
+        tip = string.format("A binding for one item: %s goes to %s from now on, whatever its price, %s.", name, tostring(to),
+            scope == "character" and "from this character" or "from every character of yours"),
+        save = instead(item, function()
+            local route = ns.Routes.AddItem(to, id, item.link, scope)
+            if not route then return nil end
+            if ns.Pins.Kind(id) then ns.Pins.Set(id, item.link, nil, "Leather board") end
+            if ns.BankWhere.Entry(id) then ns.BankWhere.Set(id, nil, item.link, nil, "Leather board") end
+            return function() ns.Routes.Remove(route.key) end
+        end) }
+end
+
+--- What Always would save for an item where the move put it: { text, saved (what the line says then), tip, habit (what
+--- to stop counting, Habits.lua), save = fn() -> undo fn or nil }, or nil when there is nothing to save. To a player
+--- there can be two, to choose from: ask = { to, just = (this item), all = (all its profession uses) }.
+--- Every rule is one the player can see and take off elsewhere: a binding (Mail routing), a pin (Pinned items), the
+--- lock, Here / Alt on what a profession keeps.
 function Moves.AlwaysOffer(item, move)
     if not item or not move or not item.itemID then return nil end
+    local offer = Moves.OfferFor(item, move)
+    if offer then offer.habit = offer.habit or ns.Habits.Key(item.itemID, move) end
+    return offer
+end
+
+function Moves.OfferFor(item, move)
     local id, link = item.itemID, item.link
-    local function pin(kind)
-        return function()
-            local before = ns.Pins.Kind(id)
+    local name = ns.Locks.NameOf(id, link)
+    local function pin(kind, side)
+        return instead(item, function()
             ns.Pins.Set(id, link, kind, "Leather board")
-            return function() ns.Pins.Set(id, link, before, "Leather board (undo)") end
-        end
+            local entry = ns.BankWhere.Entry(id)
+            if (entry and entry.where) ~= side then ns.BankWhere.Set(id, side, link, nil, "Leather board") end
+            return function() end -- (instead: puts back what was there)
+        end)
     end
     -- Held for another character: released (saved), when that leads its own rule to where it was put.
     if item.heldOf and (move.kind == Moves.BANK or move.kind == Moves.LIST) then
         local Model = ns.BoardModel
         if Model.PlaceOf(item, item.own) ~= Model.PlaceOfMove(move) then return nil end
-        return { text = "released", save = function()
+        return { text = "released", saved = name .. " is this character's own now.", save = function()
             return ns.Held.Release(id, true) and function() ns.Held.Release(id, false) end or nil
         end }
     end
-    if item.heldOf and (move.kind == Moves.PERSON or move.kind == Moves.KEEP) then return nil end
+    if item.heldOf or move.kind == Moves.KEEP then return nil end
     local function where(side)
-        return function()
+        return instead(item, function()
             local own = not item.spike and item.bankRow or nil
-            local ok, before = ns.BankWhere.Set(id, side ~= own and side or nil, link, item.bankFor and item.bankFor.id,
-                "Leather board")
-            return ok and function() ns.BankWhere.Restore(id, before) end or nil
-        end
+            local ok = ns.BankWhere.Set(id, side ~= own and side or nil, link, item.bankFor and item.bankFor.id, "Leather board")
+            return ok and function() end or nil
+        end)
     end
-    if move.kind == Moves.VENDOR then return { text = "to the vendor", save = pin(ns.Pins.VENDOR) } end
+    if move.kind == Moves.VENDOR then
+        return { text = "to the vendor", saved = name .. " is for the vendor from now on.", save = pin(ns.Pins.VENDOR),
+            tip = "A vendor pin: it stays for the vendor (V), on every character." }
+    end
+    if move.kind == Moves.SELL or move.kind == Moves.LIST then
+        return { text = "sell it", saved = name .. " is for the auction house from now on.", save = pin(ns.Pins.SELL),
+            tip = "An auction pin: it goes to your bank alt to be sold (AH), from every character." }
+    end
     if move.kind == Moves.BAGS then
-        return { text = "locked", save = function()
+        return { text = "locked", saved = name .. " is locked: it stays in your bags.", save = function()
             if ns.Locks.IsItemLocked(id) then return nil end
             ns.Locks.ToggleItem(id, link, "Leather board")
             return function() if ns.Locks.IsItemLocked(id) then ns.Locks.ToggleItem(id, link, "Leather board (undo)") end end
-        end }
+        end, tip = "Locks it: it is never mailed, sold or banked until you unlock it." }
     end
-    -- What a profession keeps is remembered on this character (BankWhere); anything else is a pin, which banks
-    -- where this character's pins go (Pins.HereBecause): offered only where that is where the item was put.
+    -- What a profession keeps is remembered on this character (BankWhere); anything else is a bank pin, and which bank
+    -- this character uses for it is remembered with it where its own setting says the other (Pins.HereFor, Bags' `alt`).
+    local crafted = item.bankRow and item.bankFor
     if move.kind == Moves.BANK then
-        if item.bankRow and item.bankFor then return { text = "banked here", save = where(ns.Routes.HERE) } end
-        return ns.Pins.HereBecause() and { text = "banked here", save = pin(ns.Pins.BANK) } or nil
+        return { text = "banked here", saved = name .. " goes in this character's bank from now on.",
+            save = crafted and where(ns.Routes.HERE)
+                or pin(ns.Pins.BANK, not ns.Pins.HereBecause() and ns.BankWhere.HERE or nil),
+            tip = crafted and "Remembered for this item, on this character." or "A bank pin: it goes in this character's bank (BH)." }
     end
     if move.kind == Moves.HOLD then
-        if item.bankRow and item.bankFor then return { text = "banked there", save = where(ns.Routes.ALT) } end
-        return not ns.Pins.HereBecause() and { text = "banked there", save = pin(ns.Pins.BANK) } or nil
+        return { text = "banked there", saved = name .. " goes to your bank alt to be banked from now on.",
+            save = crafted and where(ns.Routes.ALT)
+                or pin(ns.Pins.BANK, ns.Pins.HereBecause() == "setting" and ns.BankWhere.ALT or nil),
+            tip = crafted and "Remembered for this item, on this character." or "A bank pin: your bank alt keeps it (BA)." }
     end
-    if move.kind == Moves.PERSON then
-        local p = Moves.ProfessionOf(item)
-        if not p or ns.Routes.Get(ns.Routes.Key(p.id, move.to)) then return nil end
-        return { text = "all " .. ns.Routes.What({ profession = p.id }), save = function()
-            local route = ns.Routes.Add(move.to, p.id)
-            return route and function() ns.Routes.Remove(route.key) end or nil
+    if move.kind ~= Moves.PERSON then return nil end
+    local just, all = itemOffer(item, move.to), Moves.AllOffer(item, move.to)
+    if just and all then return { text = "...", ask = { to = move.to, just = just, all = all } } end
+    return just or all
+end
+
+--- The same for several items that went to one place: one rule each, or all their profession uses; what a profession
+--- keeps, moved to a bank as a whole (`whole`: every one of them in the bags), sets that profession's switch.
+function Moves.AlwaysMany(items, move, whole)
+    if #items == 1 then return Moves.AlwaysOffer(items[1], move) end
+    local craft, sameCraft, sameKind = items[1].bankFor, true, true
+    local all = move.kind == Moves.PERSON and Moves.AllOffer(items[1], move.to) or nil
+    local kind = all and all.profession.id
+    local offers = {}
+    for _, item in ipairs(items) do
+        sameCraft = sameCraft and craft ~= nil and item.bankFor ~= nil and item.bankFor.id == craft.id
+        if kind then
+            local p = Moves.ProfessionOf(item)
+            sameKind = sameKind and p ~= nil and p.id == kind
+        end
+        local offer = Moves.AlwaysOffer(item, move)
+        if offer then offers[#offers + 1] = offer.ask and offer.ask.just or offer end
+    end
+    if whole and sameCraft and (move.kind == Moves.BANK or move.kind == Moves.HOLD) then
+        local mode = move.kind == Moves.BANK and "here" or "alt"
+        return { text = "all " .. tostring(craft.name), saved = string.format("All %s: %s on this character, new items too.",
+            tostring(craft.name), mode == "here" and "Here" or "Alt"),
+            tip = string.format("Sets %s to %s in Settings, so what you loot later follows it.", tostring(craft.name),
+                mode == "here" and "Here" or "Alt"),
+            save = function()
+                local undone = ns.Config.SetProfessionMode(craft.id, mode, "Leather board")
+                return undone and function() ns.Config.RestoreProfessionMode(undone) end or nil
+            end }
+    end
+    if #offers == 0 then return sameKind and all or nil end
+    local each = { text = string.format("%d items", #offers), saved = string.format("%d items go there from now on.", #offers),
+        tip = "One rule for each of them. " .. tostring(offers[1].tip or ""), save = function()
+            local backs = {}
+            for _, offer in ipairs(offers) do backs[#backs + 1] = offer.save() end
+            if #backs == 0 then return nil end
+            return function() for i = #backs, 1, -1 do backs[i]() end end
         end }
-    end
-    return nil
+    if all and sameKind then return { text = "...", ask = { to = move.to, just = each, all = all, many = true } } end
+    return each
 end
 
 --- Press Always: save it. Returns true when a rule was made; Undo takes that rule back (the move stays).
 function Moves.Always(offer)
-    if not offer or ns.Mailer.Busy() then return false end
+    if not offer or offer.ask or ns.Mailer.Busy() then return false end
     local back = offer.save()
     if not back then return false end
+    local count = ns.Habits.Forget(offer.habit)
     ns.Log.Add("moves", "always: %s", offer.text)
-    undo = { text = "Saved: " .. offer.text .. ".", back = back, always = true }
+    undo = { text = offer.saved or ("Saved: " .. offer.text .. "."), back = function() back(); count() end, always = true }
     ns.Bags.InputsChanged("move")
     return true
 end
@@ -385,8 +511,21 @@ local function bagsChanged()
 end
 ns.On("BAG_UPDATE_DELAYED", bagsChanged)
 
+--- The visit is over (the mailbox, the vendor's window or the bank's closed): where the player left what stays counts
+--- as one visit's move of it (Habits.lua); what was mailed was counted when it went.
+function Moves.CountStays()
+    for _, move in pairs(moves) do
+        if (LASTS[move.kind] or move.kind == Moves.BAGS) and not move.counted then
+            move.counted = true
+            ns.Habits.Count(move.item, move)
+        end
+    end
+    ns.Habits.EndVisit()
+end
+
 --- The mailbox closed: moves by mail and to the bags are over; the vendor's and the bank's wait for them.
 function Moves.EndVisit()
+    Moves.CountStays()
     for key, move in pairs(moves) do
         if not LASTS[move.kind] then moves[key] = nil end
     end

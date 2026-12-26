@@ -181,7 +181,7 @@ local function toggleLock(row)
     if not row.item or ns.Mailer.Busy() then return end
     ns.Mailer.Dismiss() -- what shows changes: the last run's receipt no longer describes it
     ns.Moves.ForgetUndo()
-    B.offer = nil
+    B.offer, B.want, B.rest = nil, nil, nil
     ns.Locks.ToggleItem(row.item.itemID, row.item.link, "Leather board")
 end
 
@@ -267,8 +267,8 @@ end
 
 --- "Copper Ore x20: auction house: worth 3s more than vendoring": an item, and the reason for where it is.
 function Board.WhyLine(item)
-    local reason = tostring(item.result and item.result.reason or "")
-    return UI.ItemText(item.link, item.count) .. (reason ~= "" and ("|cffaaaaaa: " .. reason .. "|r") or "")
+    local why = item.result and item.result.reason
+    return UI.ItemText(item.link, item.count) .. (why and ("|cffaaaaaa: " .. tostring(why) .. "|r") or "")
 end
 
 local function fillItem(row, item, staying)
@@ -680,7 +680,7 @@ function Board.Create(frame)
     frame:HookScript("OnHide", function()
         Board.Cancel(true)
         Board.Close(true)
-        B.over, B.note = nil, nil
+        B.over, B.note, B.want, B.offer, B.rest = nil, nil, nil, nil, nil
         B.open = {}
         B.needs, B.measured, B.columns = nil, nil, nil -- the next visit's names and boards decide its width
     end)
@@ -755,7 +755,11 @@ function Board.Fill(result, ctx, shown)
     for _, c in ipairs(ns.Characters.Mailable()) do B.alts[ns.Util.NameKey(ns.Routes.Clean(c.name) or c.name) or ""] = c end
     B.model = Model.Build(result, { bankAlt = ctx.bankAlt, skipped = ctx.skipped, bindings = ns.Routes.List(),
         seller = ns.Config.IsBankAltHere() })
+    local m = B.moved
+    B.moved = nil
+    if m then Board.Offer(m.item, m.move, m.from) end
     B.notices = S.Notices(shown)
+    for i, note in ipairs(Board.Questions()) do table.insert(B.notices, i, note) end -- what a move asks comes first
     Board.Follow(result) -- an item being moved, in the new scan
     Board.Draw()
     Board.stats.last = clock() - started

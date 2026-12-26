@@ -56,6 +56,7 @@ function UI.Recipients(totals, bankAlt, isBankAlt, skipped)
             bankLine(each)
         else
             local what = table.concat(each.what, ", ")
+            if each.one then what = (what ~= "" and what .. ", " or "") .. "items you bound to them" end
             if each.once then what = (what ~= "" and what .. ", " or "") .. "what you moved there" end
             if what == "" then what = "a binding" end
             lines[#lines + 1] = { name = to, note = what .. (each.crafter and " (their crafter)" or "")
