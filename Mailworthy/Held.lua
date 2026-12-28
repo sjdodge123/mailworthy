@@ -21,7 +21,7 @@
 -- "to be sold" half of the bank alt's board (Moves.SELL) is remembered the same way, and that many stay for the auction
 -- house there, before its own professions, pins to bank here and bindings: a binding naming the character it came from
 -- would mail it straight back. The row's switch still sends it to a binding, a vendor pin and Return to sender still win.
--- Counted off when it is mailed on or an auction of it sold (Auctions.lua), and forgotten after SALE_DAYS.
+-- Counted off when it is mailed on, sold to a vendor or by an auction (Auctions.lua), and forgotten after SALE_DAYS.
 --
 -- Limits: a count, not the stacks themselves: while its auction runs, that many of the same item bought or looted since
 -- stay for sale in its place (the row's switch sends them). What is in the bags (not the bank alt's bank), what was
@@ -30,8 +30,8 @@
 --
 -- MailworthyDB.held[<holder: Characters.Key>][<owner: Util.NameKey>] = { name, items = { [itemID] = {
 --   count, at (held here), out (released),
---   coming = { { count, at, sell }, ... } (mailed here, not taken out of the mail yet; `sell`: to be sold),
---   sale = { { count, at }, ... } (here, to be sold),
+--   coming = { { count, at, sell, name }, ... } (mailed here, not taken out of the mail yet; `sell`: to be sold),
+--   sale = { { count, at, name }, ... } (here, to be sold; `name`: the item's, as an auction's mail says it),
 --   away = { { count, at }, ... } (given back, not taken out of the mail there: held again if it returns) } } }
 -- A field of its own: the mail ledger's log is pruned. Switch: /mw feature held.
 local _, ns = ...
@@ -110,18 +110,18 @@ local function inMail(e, field)
     e[field] = total > 0 and kept or nil
     return total, kept
 end
-local function mailOut(e, field, n, sell)
+local function mailOut(e, field, n, sell, name)
     local _, kept = inMail(e, field)
-    kept[#kept + 1] = { count = n, at = Util.Now(), sell = sell or nil }
+    kept[#kept + 1] = { count = n, at = Util.Now(), sell = sell or nil, name = name }
     e[field] = kept
 end
 -- Up to `n` units off it, the oldest first. `byThem`: the one it was mailed to took it, so it is no older than a
 -- mail can wait before the game returns it. `sentAt` (nil: not known): when the mail taken was sent, the entry
 -- nearest to it first (a newer mail can be taken before an older one; Codex review, 2026-12-24). Second return: how
--- many of them were to be sold.
+-- many of them were to be sold; third: what those were called.
 local function takeOff(e, field, n, byThem, sentAt)
     if type(e) ~= "table" then return 0, 0 end
-    local used, sell = 0, 0
+    local used, sell, name = 0, 0, nil
     local _, kept = inMail(e, field)
     local order = {}
     for i, m in ipairs(kept) do
@@ -136,11 +136,11 @@ local function takeOff(e, field, n, byThem, sentAt)
         if not byThem or age(m) <= Held.COMING_DAYS * 86400 then
             local use = math.min(n - used, whole(m.count))
             m.count, used = whole(m.count) - use, used + use
-            if m.sell then sell = sell + use end
+            if m.sell then sell, name = sell + use, m.name or name end
         end
     end
     inMail(e, field)
-    return used, sell
+    return used, sell, name
 end
 
 -- An entry with nothing left to say is dropped.
@@ -188,10 +188,16 @@ local function sold(id, n)
     end)
 end
 
--- What was held here for `names` went to somebody else, by the player's own move (Moves.lua): held for them no more.
+local function among(names, name)
+    for _, one in ipairs(names) do if Util.NameKey(one) == Util.NameKey(name) then return true end end
+    return false
+end
+
+-- What was held here for `names` went to somebody else (`to`; nil: a vendor), by the player's own move (Moves.lua):
+-- held for them no more.
 local function movedOn(id, n, names, to)
     for _, name in ipairs(names) do
-        local items = Util.NameKey(name) ~= Util.NameKey(to) and itemsOf(myKey(), name) or nil
+        local items = not (to and among({ to }, name)) and itemsOf(myKey(), name) or nil
         local e = items and items[id]
         if type(e) == "table" then
             local use = math.min(n, whole(e.count))
@@ -199,6 +205,14 @@ local function movedOn(id, n, names, to)
             tidy(items, id)
         end
     end
+end
+
+--- A vendor bought this stack (Vendor.lua: { itemID, count, heldOf, forSale, vendorPin }): held for nobody any more, and
+--- not for sale here (Codex review, 2026-12-28: the next ones looted were still held for who had stored it).
+function Held.Vendored(stack)
+    local id, n = tonumber(stack.itemID), math.max(1, whole(stack.count))
+    if not id then return end
+    if stack.heldOf then movedOn(id, n, stack.heldOf) elseif stack.forSale or stack.vendorPin then sold(id, n) end
 end
 
 --- A mail the game confirmed. `mail`: { to, attached = { { itemID, count, item } } }: Mailer's own (`item`: the
@@ -215,7 +229,9 @@ function Held.Sent(mail)
         local item = type(stack.item) == "table" and stack.item or nil
         local sells = id and alt and Held.Sells(item and item.result)
         local stores = sells or id and alt and Held.Stores(item and item.result)
-        local e = id and mine and mine[id]
+        -- Another one's stack, put on this one's board, is none of what is held for this one (Codex review, 2026-12-28).
+        local theirs = not (item and item.heldOf) or among(item.heldOf, mail.to)
+        local e = id and mine and theirs and mine[id]
         local left = count -- not counted off a record yet
         -- What this character stores there is its own: it gives nothing back, and what it had released of the
         -- other one's is used up by it (Codex review, 2026-12-24).
@@ -230,16 +246,17 @@ function Held.Sent(mail)
             tidy(mine, id)
         end
         if id and item and item.heldOf then movedOn(id, left, item.heldOf, mail.to) end
-        if id and (item == nil or item.forSale) then
+        -- With the feature off a scan doesn't say which stacks were for sale: what is mailed is counted as those.
+        if id and (item == nil or item.forSale or not Held.On()) then
             sold(id, left)
         elseif type(e) == "table" and Util.Table(item.result).route == "return" then -- Return to sender took it back
             takeOff(e, "sale", left)
             tidy(mine, id)
         end
         if stores then
-            local theirs = itemsOf(ns.Characters.Key(alt.name, alt.realm, alt.faction), ns.PlayerName(), true)
-            local to = Util.Store(theirs, id)
-            mailOut(to, "coming", count, sells)
+            local there = itemsOf(ns.Characters.Key(alt.name, alt.realm, alt.faction), ns.PlayerName(), true)
+            local to = Util.Store(there, id)
+            mailOut(to, "coming", count, sells, sells and Util.LinkName(item.link) or nil)
             stored = stored + count
         end
     end
@@ -251,7 +268,7 @@ function Held.Sent(mail)
 end
 
 --- This character took an item out of a mail (LedgerHooks' confirmed take). `header`: { sender, returned,
---- system, subject, expires (minutes: when it leaves the mailbox) }, `item`: { itemID, count }. From a
+--- system, subject, expires (minutes: when it leaves the mailbox) }, `item`: { itemID, count, link, name }. From a
 --- character that stored it here: held (or for sale) from now on, up to what that one recorded; what it had released is held
 --- again (what was released before is this character's own now). From the bank alt giving it back: it has
 --- arrived. This character's own mail coming back: what it stored is no longer on its way, what it gave back is
@@ -271,15 +288,15 @@ function Held.Took(header, item)
     -- A mail with an item waits 30 days, so when it leaves the mailbox says when it was sent.
     local expires = tonumber(header.expires)
     local sentAt = expires and expires * 60 - Held.MAIL_DAYS * 86400 or nil
-    local n, held, sell = 0, 0, 0
+    local n, held, sell, name = 0, 0, 0, nil
     if header.returned then
         if deposit ~= false then n = takeOff(there and there[id], "coming", count) end
         if not deposit then held = takeOff(e, "away", count - n) end
     else
-        if deposit ~= false then held, sell = takeOff(e, "coming", count, true, sentAt) end
+        if deposit ~= false then held, sell, name = takeOff(e, "coming", count, true, sentAt) end
         if not deposit then takeOff(there and there[id], "away", count - held, true, sentAt) end
     end
-    if sell > 0 then mailOut(e, "sale", sell) end
+    if sell > 0 then mailOut(e, "sale", sell, nil, Util.LinkName(item.link) or name or item.name) end
     if held > sell then
         e.count, e.out, e.at = (e.out and 0 or whole(e.count)) + held - sell, nil, Util.Now()
     end
@@ -295,16 +312,22 @@ function Held.Took(header, item)
 end
 
 --- An auction of this character's sold (Auctions.lua): that many of what was here to be sold are gone. By name, all a
---- sale's mail gives.
+--- sale's mail gives: the one it had when it was mailed or taken (the client may not have the item's data now; Codex
+--- review, 2026-12-28).
 function Held.Sold(name, units)
-    local key, ids = ns.Auctions.Key(name), {}
-    local getInfo = (C_Item and C_Item.GetItemInfo) or rawget(_G, "GetItemInfo")
+    local key, left = ns.Auctions.Key(name), units
+    if not key then return end
     eachOwner(function(items)
         for id, e in pairs(items) do
-            if type(e) == "table" and e.sale and key and ns.Auctions.Key((Util.Call(getInfo, id))) == key then ids[id] = true end
+            for _, m in ipairs(type(e) == "table" and select(2, inMail(e, "sale")) or {}) do
+                if ns.Auctions.Key(m.name) == key then
+                    local use = math.min(left, whole(m.count))
+                    m.count, left = whole(m.count) - use, left - use
+                end
+            end
+            tidy(items, id)
         end
     end)
-    for id in pairs(ids) do sold(id, units) end
 end
 ns.On("PLAYER_LOGIN", function()
     ns.Auctions.OnChanged(function(kind, name, units)

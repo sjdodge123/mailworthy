@@ -393,6 +393,8 @@ function Moves.OfferFor(item, move)
         end)
     end
     if move.kind == Moves.VENDOR then
+        -- A pin doesn't sell what another player mailed here (Vendor.Items), only this move does (Codex review, 2026-12-28).
+        if ns.Vendor.OwedNames()[id] then return nil end
         return { text = "to the vendor", saved = name .. " is for the vendor from now on.", save = pin(ns.Pins.VENDOR),
             tip = "A vendor pin: it stays for the vendor (V), on every character." }
     end

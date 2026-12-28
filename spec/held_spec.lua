@@ -56,7 +56,7 @@ describe("held for another character", function()
     local function take(from, id, count, o)
         o = o or {}
         S.inbox = { { sender = from, subject = o.subject or "Mailworthy", daysLeft = o.daysLeft or 29, returned = o.returned,
-            items = { { itemID = id, name = "x", count = count } } } }
+            items = { { itemID = id, name = o.name or "x", count = count } } } }
         TakeInboxItem(1, 1)
         ns.Fire("MAIL_SUCCESS", id)
         S.inbox = {}
@@ -430,10 +430,11 @@ describe("held for another character", function()
         local function forSale(id, count)
             login(MAIN)
             ns.Held.Sent({ to = ALT, attached = { { itemID = id, count = count,
-                item = { result = { action = "mail", route = "ah", moved = ns.Moves.SELL } } } } })
+                item = { link = WowStub.link(id, "Copper Ore"),
+                    result = { action = "mail", route = "ah", moved = ns.Moves.SELL } } } } })
             login(ALT)
             ns.Routes.Add(MAIN, 164)
-            take(MAIN, id, count)
+            take(MAIN, id, count, { name = "Copper Ore" })
         end
         local function sale(id)
             local h = ns.Held.Current()
@@ -527,13 +528,14 @@ describe("held for another character", function()
             _G.AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
             put(1, ORE, "Copper Ore", 20, 40)
             local info = _G.GetItemInfo
-            _G.GetItemInfo = function(l) if l == ORE then return "Copper Ore" end return info(l) end
+            _G.GetItemInfo = function() end -- the client may not have its data: the name was kept (Codex review)
             finally(function() _G.GetItemInfo, _G.AUCTION_EXPIRED_MAIL_SUBJECT = info, nil end)
             ns.Auctions.Record(ns.Auctions.EXPIRED, "Copper Ore", 5)
             ns.Auctions.Record(ns.Auctions.SOLD, "Tin Ore", 5)
             assert.equal(20, sale(ORE))
             ns.Auctions.Record(ns.Auctions.SOLD, "Copper Ore", 5)
             assert.equal(15, sale(ORE))
+            _G.GetItemInfo = info
             S.serverTime = S.serverTime + 31 * 86400
             assert.equal(0, sale(ORE))
             assert.equal(MAIN, rows("mail", ORE)[1].result.to)
@@ -543,7 +545,48 @@ describe("held for another character", function()
             forSale(ORE, 20)
             put(1, ORE, "Copper Ore", 20, 40)
             ns.HandleSlash("feature held off")
-            assert.equal(MAIN, rows("mail", ORE)[1].result.to)
+            local row = rows("mail", ORE)[1]
+            assert.equal(MAIN, row.result.to)
+            -- What went while it was off is for sale no more once it is on again (Codex review, 2026-12-28).
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20, item = row } } })
+            ns.HandleSlash("feature held on")
+            assert.equal(0, sale(ORE))
+        end)
+    end)
+
+    -- Codex review, 2026-12-28.
+    describe("another character's stack", function()
+        local function count(name, id)
+            local e = MailworthyDB.held[key(ALT)][ns.Util.NameKey(name)].items[id]
+            return e and e.count or 0
+        end
+        before_each(function()
+            hold(ORE, 20)
+            login(CID)
+            ns.Held.Sent({ to = ALT, attached = { stored(ORE, 20) } })
+            login(ALT)
+            record(CID)
+            take(CID, ORE, 20)
+        end)
+
+        it("put on somebody else's board is counted off its owner, not off who gets it", function()
+            assert.same({ 20, 20 }, { count(MAIN, ORE), count(CID, ORE) })
+            ns.Held.Sent({ to = CID, attached = { { itemID = ORE, count = 20,
+                item = { heldOf = { MAIN }, result = { action = "mail", route = "friend", to = CID, moved = "person" } } } } })
+            assert.same({ 0, 20 }, { count(MAIN, ORE), count(CID, ORE) })
+        end)
+
+        it("of the two in one stack: first what is held for who gets it, the rest off the other", function()
+            ns.Held.Sent({ to = CID, attached = { { itemID = ORE, count = 30,
+                item = { heldOf = { MAIN, CID }, result = { action = "mail", route = "friend", to = CID, moved = "person" } } } } })
+            assert.same({ 10, 0 }, { count(MAIN, ORE), count(CID, ORE) })
+        end)
+
+        it("sold to a vendor is held for its owner no more", function()
+            ns.Held.Vendored({ itemID = ORE, count = 20, heldOf = { MAIN } })
+            assert.same({ 0, 20 }, { count(MAIN, ORE), count(CID, ORE) })
+            ns.Held.Vendored({ itemID = ORE, count = 20 })
+            assert.equal(20, count(CID, ORE), "one that was nobody's")
         end)
     end)
 

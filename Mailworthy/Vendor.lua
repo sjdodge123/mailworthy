@@ -245,13 +245,14 @@ function Vendor.UnlistedText(unlisted)
 end
 
 --- Pure: the bag stacks of `items`, in bag order: { bag, slot, itemID, link, count, price } (price = what
---- the vendor pays for the stack), and `key`, what a move of it is kept by.
+--- the vendor pays for the stack), `key`, what a move of it is kept by, and what Held.Vendored asks.
 function Vendor.StacksOf(items)
     local stacks = {}
     for _, item in ipairs(items or {}) do
         for _, s in ipairs(item.slots or {}) do
             stacks[#stacks + 1] = { bag = s.bag, slot = s.slot, itemID = item.itemID, link = item.link,
-                count = s.count, price = (item.vendor or 0) * s.count, key = ns.Routes.PickKey(item) }
+                count = s.count, price = (item.vendor or 0) * s.count, key = ns.Routes.PickKey(item),
+                heldOf = item.heldOf, forSale = item.forSale, vendorPin = item.result and item.result.vendorPin }
         end
     end
     table.sort(stacks, function(a, b)
@@ -382,6 +383,7 @@ function Vendor.Sell(stacks, what)
                 sold, total = sold + 1, total + stack.price
                 run.sold, run.total, went = sold, total, stack
                 count()
+                ns.Held.Vendored(stack)
             else
                 skipped = skipped + 1
                 ns.Log.Add("vendor", "selling %s failed: %s", tostring(stack.link), tostring(err))

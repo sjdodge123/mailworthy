@@ -164,8 +164,8 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   asked each time both are possible. An item's binding is this account's like any other, mails that item whatever its price
   (no cap) and comes before a profession's or a class's; what this character's own professions keep stays with it unless
   the rule was made on this character for an item they keep (then it is this character's only). Never past a hard keep, a
-  pin, a failed price call or Return to sender, and Skip once holds it; not offered for an item a binding naming this
-  character takes (that binding comes first, so it would do nothing), nor an auction pin with no price source. To be sold: an **auction pin** (`Pins.SELL`, every
+  pin, a failed price call or Return to sender, and Skip once holds it; not offered where it would do nothing: a binding for an item one naming this character takes (that one comes
+  first), an auction pin with no price source, a vendor pin for what another player mailed here (a pin never sells it). To be sold: an **auction pin** (`Pins.SELL`, every
   character of the account): the item goes to the bank alt for the auction house whatever a profession keeps, under a bank
   pin's limits, and only with a price source. The vendor and the bank: the pin made by hand, or Here / Alt remembered for what a
   profession keeps. Your bags: the lock. Released: `Held.Release`. **The question** (`Habits.lua`): the same move carried
@@ -271,8 +271,8 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   the player put on the upper half of the bank alt's board is remembered too (`Held.Sells`), and on the bank alt that many,
   in whole stacks, stay for the auction house, tagged AH, before its own professions, pins to bank here and bindings; never
   held for anybody (Send back leaves it), never past a hard keep, a vendor pin or Return to sender; the row's switch or a
-  move still sends it on. It is over when that many are mailed on or an auction of it sold, or after 30 days. An item the
-  player moves to somebody other than who stored it is held for its owner no more. `/mw feature held`; off, those items
+  move still sends it on. It is over when that many are mailed on, sold to a vendor or by an auction, or after 30 days. An item the
+  player moves to somebody other than who stored it, or to the vendor, is held for its owner no more once it went. `/mw feature held`; off, those items
   follow the rules they had.
 - Re-check each slot right before attaching it; skip anything that changed. Right before each mail goes,
   the Send Mail tab must carry exactly the stacks that mail attached, nothing else and nothing missing

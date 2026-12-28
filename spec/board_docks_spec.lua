@@ -234,6 +234,19 @@ describe("Leather board at the vendor and the bank", function()
             _G.MailworthyBoardCancel:Click()
         end)
 
+        it("what is held for another character, put on the vendor's and sold, is held for them no more", function()
+            local me = ns.Characters.Key(ns.Characters.Current())
+            ns.Config.SetBankAlt((ns.PlayerName()))
+            MailworthyDB.held = { [me] = { [ns.Util.NameKey(ALT)] = { name = ALT, items = { [WOOL] = { count = 10, at = 1 } } } } }
+            merchant()
+            assert.is_nil(move(WOOL, ns.Moves.VENDOR))
+            for _, b in ipairs(B.acts) do if b:IsVisible() and b.item.itemID == WOOL then b:Click() break end end
+            run(ns.Vendor)
+            assert.same({ WOOL }, sold())
+            local e = MailworthyDB.held[me][ns.Util.NameKey(ALT)].items[WOOL]
+            assert.equal(0, e and e.count or 0)
+        end)
+
         -- (operator, 2026-12-28: "If im dragging it to a column please dont block me")
         it("what another player mailed here stays on Your bags, with their name, until the player puts it on the vendor's", function()
             ns.Fire("MAIL_SHOW")
@@ -252,6 +265,7 @@ describe("Leather board at the vendor and the bank", function()
             stack.key = stack.link
             assert.same({ false, "another player mailed it to you" }, { ns.Vendor.StillThere(stack) })
             assert.is_nil(move(PELT, ns.Moves.VENDOR))
+            assert.is_nil(B.offer, "Always: a pin doesn't sell what may go back to them (Codex review, 2026-12-28)")
             assert.same({}, on("bags"))
             assert.same({ HERB, FANG, PELT }, on("vendor"))
             assert.is_true((ns.Vendor.StillThere(stack)))
