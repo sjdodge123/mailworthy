@@ -213,8 +213,13 @@ describe("profession switches and the saved Here | Alt", function()
             assert.is_nil(find(ns.Bags.Evaluate().mail, BAR), "a failed price call: it stays")
             _G.Auctionator.API.v1.GetAuctionPriceByItemLink = function(_, l) return prices[l] end
             ns.Routes.Add(ns.PlayerName(), 164)
-            assert.truthy(find(ns.Bags.Evaluate().keep, BAR), "bound to this character: the account's characters mail it here")
-            assert.equal("alt", ns.BankWhere.Get(BAR), "the saved side waits; it is never dropped by a scan")
+            -- Operator, 2026-12-28: "it should work for any item i want to Bank" (it stayed before: the bank alt would
+            -- have mailed it straight back; it now holds it there for this character, Held.lua).
+            local mine = find(ns.Bags.Evaluate().mail, BAR)
+            assert.truthy(mine, "bound to this character: still the player's Alt")
+            assert.is_nil(mine.result.to)
+            assert.is_true(mine.result.altPick)
+            assert.equal("alt", ns.BankWhere.Get(BAR), "never dropped by a scan")
         end)
 
         it("the visit's pick comes first: a friend picked this visit, the saved Alt again the next", function()

@@ -647,6 +647,105 @@ describe("Leather board window", function()
         assert.truthy(ns.Widgets.TipText(_G.MailworthyBoard2Skip):find(long, 1, true))
     end)
 
+    -- Operator, 2026-12-28: "I want a clean way to shift all of the BH items to BA".
+    describe("all of the Bank shelf to the bank alt", function()
+        local function smith(count)
+            WowStub.state.professions = { { index = 1, name = "Blacksmithing", rank = 1, maxRank = 75, skillLine = 164 } }
+            ns.Fire("SKILL_LINES_CHANGED")
+            WowStub.state.numSlots[1] = 16
+            for i = 1, count or 0 do
+                WowStub.setBag(1, i, WowStub.item(3000 + i, "Ore " .. i, { count = 5, sell = 5, class = 7, subclass = 7 }))
+            end
+        end
+        local function inside(b, f)
+            local l, bottom, r, top = WowStub.rect(b)
+            local fl, fb, fr, ft = WowStub.rect(f)
+            return l >= fl and r <= fr and bottom >= fb and top <= ft
+        end
+
+        it("a button beside the shelf's name says how many and to whom; one press, one Undo; gone with nothing to send", function()
+            smith(2)
+            open()
+            local b = B.toAlt
+            assert.equal("All 3 to Roknua", b:GetText())
+            assert.is_true(inside(b, B.shelves.bank))
+            assert.truthy(ns.Widgets.TipText(b):find("these 3 items to " .. BANK_ALT, 1, true))
+            assert.equal("", B.shelves.bank.note:GetText(), "the button says how many")
+            b:Click()
+            for _, id in ipairs({ 2770, 3001, 3002 }) do assert.equal(BANK_ALT, placeOf(id)) end
+            assert.equal("3 items go to " .. BANK_ALT .. " to be banked, this visit.", ns.Moves.UndoText())
+            assert.is_false(b:IsVisible())
+            assert.equal("nothing", B.shelves.bank.note:GetText())
+            _G.MailworthyBoardUndo:Click()
+            assert.equal("bank", placeOf(2770))
+            assert.is_true(b:IsVisible())
+        end)
+
+        it("not while items are picked or in hand, nor without a bank alt that takes mail", function()
+            smith(2)
+            open()
+            _G.MailworthyBoardSelect:Click()
+            assert.is_false(B.toAlt:IsVisible())
+            _G.MailworthyBoardSelect:Click()
+            assert.is_true(B.toAlt:IsVisible())
+            ns.Board.PickUp(rowOf(2770).item, "arrows")
+            assert.is_false(B.toAlt:IsVisible())
+            ns.Board.Cancel()
+            ns.Bags.SkipBankAlt(true)
+            ns.MailWindow.Refresh()
+            assert.is_false(B.toAlt:IsVisible())
+            ns.Bags.SkipBankAlt(false)
+            ns.Config.ClearBankAlt()
+            ns.MailWindow.Refresh()
+            assert.is_false(B.toAlt:IsVisible())
+        end)
+
+        it("one of them can't go: the button counts the others, and the line and the tooltip say why", function()
+            smith(2)
+            open()
+            _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemLink = function(_, link)
+                if link:find("item:3001:", 1, true) then error("no") end
+                return 5
+            end, GetAuctionAgeByItemLink = function() return 0 end } } }
+            finally(function() _G.Auctionator = nil end)
+            ns.Bags.InputsChanged("spec")
+            ns.MailWindow.Refresh()
+            assert.equal("2 of 3 to Roknua", B.toAlt:GetText())
+            assert.truthy(ns.Widgets.TipText(B.toAlt):find("1 can't go: the price lookup failed", 1, true))
+            B.toAlt:Click()
+            assert.equal(BANK_ALT, placeOf(2770))
+            assert.equal("bank", placeOf(3001))
+            assert.is_false(B.toAlt:IsVisible(), "nothing left that can go")
+        end)
+
+        it("a full shelf has its page buttons after it, and the shelves widen; with no room it stands over them", function()
+            smith(16)
+            local wide = function() return 130 end
+            open()
+            rawset(B.toAlt, "GetWidth", wide)
+            ns.MailWindow.Frame():Hide() -- (what the shelves need is measured anew)
+            open()
+            local shelf, pager = B.shelves.bank, B.shelves.bank.pager
+            assert.is_true(pager.next:IsVisible())
+            assert.is_true(inside(B.toAlt, shelf))
+            local _, _, right = WowStub.rect(B.toAlt)
+            assert.is_true(right <= (WowStub.rect(pager.back)), "no two share space")
+            ns.MailWindow.Frame():Hide()
+            MailFrame.GetRight = function() return 0 end
+            local real = UIParent.GetWidth
+            rawset(UIParent, "GetWidth", function() return ns.BoardModel.LEAST * 2 + 330 end)
+            open()
+            rawset(UIParent, "GetWidth", real)
+            MailFrame.GetRight = nil
+            assert.is_true(B.toAlt:IsVisible())
+            assert.equal("All 17 BH to Roknua", B.toAlt:GetText())
+            assert.is_false(inside(B.toAlt, shelf))
+            assert.equal("", B.stays:GetText())
+            _, _, right = WowStub.rect(B.toAlt)
+            assert.is_true(right <= (WowStub.rect(B.select)))
+        end)
+    end)
+
     it("a long item name widens its column, and a shelf's the shelves; turning a page or moving it never narrows them", function()
         open()
         local frame = ns.MailWindow.Frame()

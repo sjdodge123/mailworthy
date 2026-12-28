@@ -11,8 +11,8 @@
 --   "here"  on a material its profession's switch sends to the bank alt (Config.ProfessionMode "alt"):
 --           it stays, to bank on this character.
 -- It decides nothing by itself: Bags.Evaluate reads it per item and applies it through the same checks
--- as the visit's pick (Routes.AltOffered: never a hard keep, item data not loaded yet, a failed price
--- call or a binding naming this character, and only while the bank alt takes this visit's mail), so a
+-- as the visit's pick (Routes.AltOffered: never a hard keep, item data not loaded yet or a failed price
+-- call, and only while the bank alt takes this visit's mail), so a
 -- saved Alt that can't be honoured leaves the item where its own rule puts it. `profession` is the
 -- switch it was saved against (a skill line ID): setting that profession's switch clears its rows
 -- (Config.SetProfessionMode), which then follow the profession again.

@@ -37,11 +37,14 @@ The board is a second face of the mail window (`MailWindow.lua`), not a second w
 | A row's switch offers only the bindings that take the item | An item can be sent **once** to anyone who has a board (this account's characters here, the players with a binding or a guild rule in force, a player this account owes), a player skipped this visit left out | "if i wanted to send swifthistle to bob this turn why is it stopping me from doing so?", "i just want to to show as a temp 1 time send" |
 | Here and Alt pressed on a row are remembered | A move lasts **this visit** (to the vendor or the bank: until the item leaves the bags, or until logout), unless **Always** is pressed | "why by default does it change my routing rules. i think this conflicts with the design of 'do once'" |
 | A pick never goes past a pin | A move goes past a pin for that visit; the pin itself stays | the same: one move, one visit |
+| Bank items go to the bank alt one by one, or a profession's switch | **All 5 to <bank alt>** on the Bank shelf: this visit, one Undo, no rule and no question after it | 2026-12-28: "I want a clean way to shift all of the BH items to BA", "one visit, and i still want to be able to drag and drop in the bottom portion of the bank alt column" |
 | Nothing is learned | After the same move on 3 visits, one question. Never a rule by itself (**stage 3**) | "can it learn over time with patterns?", "Yes, three" |
 
 What a move never does, as today: go past a hard keep (locked, soulbound, quest, conjured, in use, tool, ammo),
-item data not loaded or Return to sender; mail past a failed price call or a binding naming this character (to
-the vendor or the bank a move is a pin for one time, and neither of the two holds a pin made by hand); go to a name
+item data not loaded or Return to sender; mail past a failed price call; mail past a binding naming this character,
+except to the bank alt to be banked (operator, 2026-12-28: "it should work for any item i want to Bank"; it is held
+there for this character). To the vendor or the bank a move is a pin for one time, and neither of the two holds a pin
+made by hand. Nor does a move go to a name
 that isn't on the list above (it is checked again at every scan, the one Send makes included); go to the bank
 alt while there is none, it is skipped, or it is this character. A move is made only by the player, shown in the
 preview like any recipient, and sent only by Send.

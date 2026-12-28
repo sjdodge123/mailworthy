@@ -105,6 +105,31 @@ describe("Moves", function()
         assert.equal("keep", find(2452).result.action)
     end)
 
+    -- Operator, 2026-12-28: "it should work for any item i want to Bank".
+    it("but the player can send it to the bank alt to be banked there, whether or not a profession keeps it", function()
+        ns.Routes.Add((ns.PlayerName()), ALCHEMY)
+        for _, professions in ipairs({ {}, { { index = 1, name = "Alchemy", rank = 1, maxRank = 75, skillLine = ALCHEMY } } }) do
+            WowStub.state.professions = professions
+            ns.Fire("SKILL_LINES_CHANGED")
+            local own = find(2452).own
+            assert.equal(#professions == 0, own.forMe ~= nil)
+            assert.equal(#professions == 1, own.neededBy ~= nil)
+            move(M.SELL)
+            assert.equal("keep", find(2452).result.action, "not to be sold")
+            move(M.HOLD)
+            local r = find(2452).result
+            assert.equal("mail", r.action)
+            assert.equal("bank", r.route)
+            assert.is_nil(r.to)
+            assert.is_true(ns.Held.Stores(r), "held there for this character")
+            ns.Locks.ToggleItem(2452, HERB, "spec")
+            assert.equal("keep", find(2452).result.action, "never a locked one")
+            ns.Locks.ToggleItem(2452, HERB, "spec")
+            ns.Fire("MAIL_CLOSED")
+            assert.equal("keep", find(2452).result.action, "this visit only")
+        end
+    end)
+
     it("the vendor and the bank: it stays, tagged V or BH, through the mailbox closing, until it leaves the bags", function()
         move(M.VENDOR)
         local item = find(2452)

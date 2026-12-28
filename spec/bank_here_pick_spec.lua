@@ -136,17 +136,20 @@ describe("Here / Alt on a bank-here row", function()
             assert.truthy(find(ns.Bags.Evaluate().mail, 2840))
         end)
 
-        it("no Alt on a material bound to this character: the account's characters mail it here (Codex review)", function()
+        -- Operator, 2026-12-28: "it should work for any item i want to Bank"; from 2026-11-21 no Alt was offered, since
+        -- the bank alt would have mailed it straight back. It holds it there now (Held.lua; the critical path).
+        it("Alt on a material bound to this character too: it stays until the player sends it; never to be sold", function()
             ns.Routes.Add(ns.PlayerName(), 164)
             local item = find(ns.Bags.Evaluate().keep, 2840)
-            assert.truthy(item, "it stays")
-            assert.is_nil(item.alt)
+            assert.truthy(item, "it stays by itself")
+            assert.is_true(item.alt)
+            ns.Routes.Pick(item.link, ns.Routes.AH)
+            assert.truthy(find(ns.Bags.Evaluate().keep, 2840), "not to the auction house")
             ns.Routes.Pick(item.link, ns.Routes.ALT)
-            assert.truthy(find(ns.Bags.Evaluate().keep, 2840), "an Alt pick doesn't move it either")
-            local me = { to = ns.PlayerName(), profession = 164, key = "me", scope = "account" }
-            local other = { to = "Bob Surname", profession = 164, key = "f", scope = "account" }
-            assert.is_false(ns.Routes.AltOffered(bar, craft, nil, {}, { me }))
-            assert.is_true(ns.Routes.AltOffered(bar, craft, nil, {}, { other }), "a friend's binding: Alt still offered")
+            local sent = find(ns.Bags.Evaluate().mail, 2840)
+            assert.equal("bank", sent.result.route)
+            assert.is_nil(sent.result.to)
+            assert.is_true(ns.Held.Stores(sent.result), "held there for this character")
         end)
 
         it("Alt keeps the item's own gain: a priced bar adds to the total, not to the unpriced count (Codex review)", function()

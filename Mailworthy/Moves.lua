@@ -8,8 +8,10 @@
 --
 -- AGENTS Safety. A move is made only by the player and applied by the bag scan (Bags' `decide`) after a row's
 -- pick, so it is previewed like anything mailed and the scan Send makes checks it all over again
--- (Moves.Apply). It never goes past a hard keep, item data not loaded, a failed price call or a binding
--- naming this character, and Return to sender still wins (Bags splits its share off first). A person is one
+-- (Moves.Apply). It never goes past a hard keep, item data not loaded, a failed price call or (to be sold, or to a
+-- person) a binding naming this character, and Return to sender still wins (Bags splits its share off first). To be
+-- banked on the bank alt it does go past such a binding (operator, 2026-12-28: "it should work for any item i want to
+-- Bank"): the item stays this character's, held for it there (Held.lua). A person is one
 -- of Moves.People and nobody else, asked again at every scan: a name that has left that list gets nothing. To
 -- the bank alt only while it takes this visit's mail. It does go past a pin, for the visit; the pin stays.
 --
@@ -122,10 +124,12 @@ function Moves.Refused(item, move, c)
     end
     -- By mail from here on.
     if c.own.failed or (type(c.price) == "table" and c.price.failed) then return "the price lookup failed" end
-    if c.own.forMe then return tostring(c.own.reason) end
-    for _, r in ipairs(c.routes or {}) do
-        if ns.Routes.IsMe((ns.Routes.Recipient(r))) and ns.Routes.Matches(r, item, false) then
-            return ns.Routes.What(r) .. " are for this character"
+    if move.kind ~= Moves.HOLD then -- banked on the bank alt it stays this character's: held for it (Held.lua)
+        if c.own.forMe then return tostring(c.own.reason) end
+        for _, r in ipairs(c.routes or {}) do
+            if ns.Routes.IsMe((ns.Routes.Recipient(r))) and ns.Routes.Matches(r, item, false) then
+                return ns.Routes.What(r) .. " are for this character"
+            end
         end
     end
     if move.kind == Moves.PERSON then
@@ -194,7 +198,7 @@ function Moves.Apply(item, move, c)
     else
         r = ns.Valuation.Keep(ns.Valuation.K.moved, { vendor = (item.vendor or 0) * (item.count or 1) })
     end
-    r.moved, r.picked = move.kind, true
+    r.moved, r.picked, r.quiet = move.kind, true, move.quiet
     return r
 end
 
@@ -215,8 +219,8 @@ local function seen(item)
     return { itemID = item.itemID, link = item.link, slots = item.pickKey and (ns.Bags.Links()[item.link] or 0) or nil }
 end
 
---- Put valued items somewhere for this visit: `move` = { kind, to }, or nil for back on their own rule. Not
---- while a send runs. `move` may be a function that says it for each item. Returns how many were set; the last
+--- Put valued items somewhere for this visit: `move` = { kind, to, quiet (Habits doesn't count it) }, or nil for
+--- back on their own rule. Not while a send runs. `move` may be a function that says it for each item. Returns how many were set; the last
 --- one can be taken back (Moves.Undo), with the one before it when this goes `on` with that one (the rest of a kind).
 function Moves.Set(items, move, text, goesOn)
     if ns.Mailer.Busy() then return 0 end
@@ -227,7 +231,7 @@ function Moves.Set(items, move, text, goesOn)
         if key then
             local it, to = seen(item), moveFor(move, item)
             before[#before + 1], on[#on + 1] = { key, moves[key] }, it
-            moves[key] = to and { kind = to.kind, to = to.to, item = it } or nil
+            moves[key] = to and { kind = to.kind, to = to.to, quiet = to.quiet, item = it } or nil
             n = n + 1
             ns.Log.Add("moves", "%s: %s%s, this visit", tostring(item.link), to and to.kind or "its own rule",
                 to and to.to and (" " .. to.to) or "")

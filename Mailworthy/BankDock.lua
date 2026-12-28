@@ -451,7 +451,7 @@ local function keepItem(item, keep)
 end
 
 --- Pure: does this row get its Here | Alt? A banked row whose Alt the scan offers (`item.alt`:
---- Routes.AltOffered, so never after a failed price call or for a binding naming this character; Codex
+--- Routes.AltOffered, so never after a failed price call; Codex
 --- review, 2026-11-29), and a bank alt that takes mail (`hold`: Bags.HoldReason, nil when one does).
 function Dock.CanSwitch(item, hold)
     return type(item) == "table" and item.bankRow ~= nil and item.alt == true and hold == nil

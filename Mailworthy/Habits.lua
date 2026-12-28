@@ -62,7 +62,7 @@ function Habits.Sent(mail)
     for _, stack in ipairs(type(mail) == "table" and mail.attached or {}) do
         local item = type(stack.item) == "table" and stack.item or nil
         local r = item and item.result or {}
-        if r.moved and not item.heldOf then Habits.Count(item, { kind = r.moved, to = r.to }) end
+        if r.moved and not r.quiet and not item.heldOf then Habits.Count(item, { kind = r.moved, to = r.to }) end
     end
 end
 
@@ -95,7 +95,7 @@ function Habits.Question(items, may)
     local byID = {}
     for _, item in ipairs(items) do
         local move = ns.Moves.For(item)
-        if move and not move.counted then
+        if move and not move.counted and not move.quiet then
             local q = ask(item, move, true)
             if q then return q end
         end

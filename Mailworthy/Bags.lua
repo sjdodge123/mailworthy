@@ -522,7 +522,7 @@ local function decide(item, ctx)
         if payback then choices[#choices + 1] = payback end
     end
     local bankHere = ns.Routes.BankHere(own)
-    local alt = ns.Routes.AltOffered(item, own, price, settings, routes)
+    local alt = ns.Routes.AltOffered(item, own, price, settings)
     -- A banked row's AH (Routes.SellChoice; operator, 2026-12-10, pick 1A): to the bank alt to be sold,
     -- the last place on its switch. `sell.spike`: a price spike on a material a profession keeps.
     local sell = ns.Routes.SellChoice(item, own, price, settings, routes)

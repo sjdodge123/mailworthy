@@ -67,9 +67,23 @@ describe("Habits", function()
         assert.equal(M.BAGS, question().move.kind)
     end)
 
+    it("the whole Bank shelf sent at once isn't counted, nor asked about: it would be once for every item", function()
+        for _ = 1, H.ASK + 1 do
+            local all = items()
+            M.Set(all, { kind = M.HOLD, quiet = true }, "x")
+            assert.is_nil(question())
+            local attached = {}
+            for i, item in ipairs(items()) do attached[i] = { item = item } end
+            H.Sent({ attached = attached })
+            ns.Fire("MAIL_CLOSED")
+        end
+        assert.is_nil(next(ns.Util.Table(ns.Util.Table(MailworthyCharDB.habits).moves)))
+        assert.is_nil(question())
+    end)
+
     it("a move that something held isn't one: locked before the window closed, or refused by the scan (Codex review)", function()
         local function counted(kind)
-            return ns.Util.Table(ns.Util.Table(MailworthyCharDB, "habits"), "moves")[H.Key(2452, { kind = kind })]
+            return ns.Util.Table(ns.Util.Table(MailworthyCharDB.habits).moves)[H.Key(2452, { kind = kind })]
         end
         for _, kind in ipairs({ M.VENDOR, M.BANK }) do
             M.Set({ find(2452) }, { kind = kind }, "x")

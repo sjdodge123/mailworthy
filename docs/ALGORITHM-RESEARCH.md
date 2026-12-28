@@ -1064,3 +1064,24 @@ What it rests on: the formula is section 7.5's (judgement, from sell-through aga
 `available` for a day is the **highest** count it saw that day (7.6), so after a buyout later the same day
 it overstates the depth and the price counts higher than it should: the cost of that is the postage of a
 lot that comes back valued at the usual price. Nothing measured.
+
+## 18. Banking on the alt what a binding keeps for this character (2026-12-28)
+
+Operator, with Bolt of Woolen Cloth in the bags of a character a First Aid binding names: "i tried to send items
+that marked for my local character to BH and i want to bank them on my bank alt but i see this. it works for items
+that are marked for AH. it should work for any item i want to Bank".
+
+Until then nothing mailed an item past a binding naming this character (section 4's Alt, 2026-11-21; the board's
+moves, 2026-12-24). The reason was a loop, not a price: on the bank alt the same binding mailed the item straight
+back, 30c a stack each way for nothing. Since 2026-12-23 the bank alt holds what a character banked there, before its
+own bindings (`Held.lua`), so the loop is gone and the limit with it:
+
+- to the bank alt **to be banked** (the row's Alt, saved or not; the lower half of its board): allowed;
+- to the bank alt **to be sold** (the row's AH, the upper half), or to another player: refused as before. An item
+  to be sold isn't held there, so the loop would be back.
+
+With `/mw feature held` off nothing is held, and the loop is what the player gets. That is said in AGENTS.md rather
+than guarded: the switch is off only by hand, and both mails are previewed.
+
+Rests on: `Held.Stores` and the bank alt's scan order, read in the code and run end to end in
+`spec/critical_path_spec.lua` (mailed, held, not mailed back, returned by Send back). Not seen in game.

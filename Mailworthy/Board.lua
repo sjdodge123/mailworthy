@@ -615,6 +615,20 @@ local function nameOf(board)
     return board.none and "Bank alt" or S.withMark(board.name, board.name)
 end
 
+-- How many of the Bank shelf's items can go to the bank alt at one press, and can't (Board.AllToAlt): at a mailbox.
+local function bankable()
+    if B.model.dock then return 0, 0 end
+    local go, stay = Board.Bankable()
+    return #go, #stay
+end
+local PAGER = 48 + 4 + 26 + 8 -- a shelf's page buttons and their edge
+-- Where that button starts on its shelf: after the shelf's name.
+local function toAltAt()
+    local f = B.shelves[Model.BANK]
+    f.name:SetText(shelfTitle(Model.BANK))
+    return 40 + ownWidth(f.name) + 8
+end
+
 -- The width a column and the shelves need for every name to stand whole, whatever the font (AGENTS "Windows and
 -- labels": the window gets wider before a name is cut; one the screen has no room for is whole in its tooltip).
 -- Once per scan, over every page, and never less while the window is open: nothing moves under the mouse
@@ -645,6 +659,47 @@ local function measure()
     for _, items in pairs(B.model.shelves) do
         for _, item in ipairs(items) do needs.shelf = math.max(needs.shelf, line(item)) end
     end
+    -- "All 5 to Rok" beside the Bank shelf's name, and that shelf's page buttons after it.
+    local go, stay = bankable()
+    if go > 0 then
+        B.toAlt:SetText(Board.AllToAltText(go, stay, S.called(ns.Config.BankAlt())))
+        for _, place in ipairs(Model.ShelfLayout(B.model.shelves, Board.Shelves())) do
+            if place.key == Model.BANK then
+                needs.shelf = math.max(needs.shelf, toAltAt() + W.WidthOf(B.toAlt, 60) + 8 + (#place.items > place.rows and PAGER or 0))
+            end
+        end
+    end
+end
+
+-- That button for this redraw: on the shelf, after its name; opened large, at its foot; where the shelf's page
+-- buttons leave no room (a small screen), over the shelves in place of their heading. `top`: that line's y.
+local function placeToAlt(shelfX, top, opened)
+    local b = B.toAlt
+    b:Hide()
+    local go, stay = bankable()
+    if go == 0 or B.ctx.busy or B.carry or B.sel or B.selecting then return end
+    local name = S.called(ns.Config.BankAlt())
+    b:SetText(Board.AllToAltText(go, stay, name))
+    if #opened > 0 then
+        for _, f in ipairs(B.big) do
+            if f:IsShown() and f.key == Model.BANK then
+                Board.At(b, -6, 5, "BOTTOMRIGHT", f)
+                b:Show()
+            end
+        end
+        return
+    end
+    local f = B.shelves[Model.BANK]
+    local x = toAltAt()
+    if x + W.WidthOf(b, 60) + 8 + (f.pager.next:IsShown() and PAGER or 0) <= B.shelf then
+        Board.At(b, f.x + x, f.y - 8)
+        f.note:SetText("") -- the button says how many
+    else
+        b:SetText(Board.AllToAltText(go, stay, name, true))
+        B.stays:SetText("")
+        Board.At(b, shelfX, top)
+    end
+    b:Show()
 end
 
 -- What an item's card on an opened board takes, its worth in words included (`board`: nil on a shelf).
@@ -864,6 +919,11 @@ function Board.Create(frame)
     B.calm.head:SetJustifyH("CENTER")
     B.calm.line:SetJustifyH("CENTER")
     B.calm:Hide()
+    B.toAlt = W.AutoGrow(W.Button(f, "", 60, function() Board.AllToAlt() end, "MailworthyBoardShelfToAlt"))
+    B.toAlt:SetHeight(BUTTON)
+    B.toAlt:SetFrameLevel(f:GetFrameLevel() + 8)
+    B.toAlt:Hide()
+    W.Tip(B.toAlt, nil, function() return B.model and Board.AllToAltTip() or "" end)
     B.more:SetHeight(BUTTON)
     B.moreBack:SetHeight(BUTTON)
 
@@ -1168,6 +1228,7 @@ function Board.Draw()
         fillShelf(place, y, shelfX)
     end
     Board.DrawOpen(opened, y, width)
+    placeToAlt(shelfX, y + 29, opened)
     for i = B.next.act, #B.acts do
         B.acts[i].item, B.acts[i].key = nil, nil
         B.acts[i]:Hide()

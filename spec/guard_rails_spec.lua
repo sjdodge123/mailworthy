@@ -241,6 +241,27 @@ describe("guard rails", function()
             end
         end)
 
+        -- 2026-12-28: a new board button took the name of the bank's "Deposit all", so whatever looked that name up
+        -- (a spec, the report, another addon) got the wrong one.
+        it("no two frames share a name", function()
+            local real, named, twice = _G.CreateFrame, {}, {}
+            _G.CreateFrame = function(kind, name, ...)
+                if name then
+                    if named[name] then twice[#twice + 1] = name end
+                    named[name] = true
+                end
+                return real(kind, name, ...)
+            end
+            local ok, err = pcall(function()
+                local ns = require("spec.support.load_addon")({ db = { features = { leatherBoard = true } } })
+                ns.Fire("PLAYER_LOGIN")
+            end)
+            _G.CreateFrame = real
+            assert.is_true(ok, tostring(err))
+            assert.is_true(named.MailworthyBoardShelfToAlt and named.MailworthyBoardBankAll, "the board was built")
+            assert.same({}, twice)
+        end)
+
         it("no frame comes from XML: the one XML file is the key bindings", function()
             local p = io.popen('ls Mailworthy | grep -i "\\.xml$"')
             local files = {}

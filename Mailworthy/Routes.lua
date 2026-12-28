@@ -823,21 +823,16 @@ end
 
 --- Pure: a bank-here row's Alt (Routes.ALT) may mail `item` to the bank alt this visit: a BH verdict
 --- (Routes.BankHere), a bank alt that takes this visit's mail (`settings.hold` nil: one is saved, it is
---- not this character and it isn't skipped), the item's data loaded, and never a hard keep, a failed price
---- call or a binding naming this character (AGENTS Safety: as for a bank pin; `routes`, the bindings in
---- force: one for the item's profession or class that names this character keeps it, tier table aside, as
---- the account's other characters mail it here; Codex review, 2026-11-21: Valuation keeps the material
---- for the profession first, so `forMe` isn't set). A tag's scan (`settings.forTags`) offers it too, so
---- the bag tag follows the pick.
-function Routes.AltOffered(item, verdict, price, settings, routes)
+--- not this character and it isn't skipped), the item's data loaded, and never a hard keep or a failed price
+--- call (AGENTS Safety: as for a bank pin). A binding naming this character doesn't hold it (operator,
+--- 2026-12-28: "it should work for any item i want to Bank"; from 2026-11-21 it did, since the bank alt would
+--- have mailed the item straight back: now it holds it there for this character, before any binding, Held.lua).
+--- A tag's scan (`settings.forTags`) offers it too, so the bag tag follows the pick.
+function Routes.AltOffered(item, verdict, price, settings)
     if not Routes.BankHere(verdict) or (settings and settings.hold) then return false end
-    if ns.Valuation.HardKeep(verdict) or verdict.failed or verdict.forMe then return false end
+    if ns.Valuation.HardKeep(verdict) or verdict.failed then return false end
     if type(price) == "table" and price.failed then return false end
-    if type(item) ~= "table" or item.vendor == nil then return false end
-    for _, r in ipairs(routes or {}) do
-        if Routes.IsMe((Routes.Recipient(r))) and Routes.Matches(r, item, false) then return false end
-    end
-    return true
+    return type(item) == "table" and item.vendor ~= nil
 end
 
 --- Pure: the verdict that mails `item` to the bank alt for a row's Alt (Routes.AltOffered), as a bank pin's
@@ -868,8 +863,9 @@ Routes.AH = "ah"
 
 --- Pure: may a banked row's AH (Routes.AH) mail `item` to the bank alt to be sold: a banked verdict
 --- (Routes.BankBase: BH, or a material its profession's switch mails), a price source and a price call
---- that didn't fail, and a row's Alt's other limits (Routes.AltOffered: a bank alt that takes this visit's
---- mail, the item's data loaded, never a hard keep or a binding naming this character).
+--- that didn't fail, a row's Alt's other limits (Routes.AltOffered: a bank alt that takes this visit's
+--- mail, the item's data loaded, never a hard keep), and no binding naming this character: what it keeps here may
+--- be banked on the bank alt, held for it there, but isn't sold.
 function Routes.SellOffered(item, verdict, price, settings, routes)
     if type(price) ~= "table" or price.failed then return false end
     if not Routes.BankBase(verdict) or (settings and settings.hold) then return false end

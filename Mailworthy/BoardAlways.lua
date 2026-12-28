@@ -6,6 +6,7 @@
 --   "Always"           saves a rule for what was moved (Moves.AlwaysOffer). To a player it asks which on the line at
 --                      the top: just this item, or all its profession uses;
 --   the question       the same move on three visits (Habits.lua), once; No is remembered.
+--   "All 5 to Rok"     on the Bank shelf: everything there to the bank alt, to be banked there, this visit.
 -- Every one of them is a press of the player's, and Undo takes it back.
 local _, ns = ...
 
@@ -95,6 +96,46 @@ function Board.MoveRest()
     Board.Refresh()
     Board.Focus(ns.Routes.PickKey(rest.first))
     return n > 0
+end
+
+-- The whole Bank shelf ------------------------------------------------------------------------
+--
+-- Everything this character would bank itself (BH), sent to the bank alt to be banked there (BA), at one press
+-- (operator, 2026-12-28: "I want a clean way to shift all of the BH items to BA", "one visit"). Moves like any other,
+-- each under its own checks, with one Undo; they don't count for the question after three visits (`quiet`), which
+-- would come once for every item on the shelf.
+
+--- What of the Bank shelf can go, and what stays: items, { { item, why }, ... }.
+function Board.Bankable()
+    local go, stay = {}, {}
+    for _, item in ipairs(B.model.shelves[Model.BANK] or {}) do
+        local why = Board.Refusal(item, { kind = ns.Moves.HOLD })
+        if why then stay[#stay + 1] = { item = item, why = why } else go[#go + 1] = item end
+    end
+    return go, stay
+end
+
+--- The button pressed.
+function Board.AllToAlt()
+    if Board.Busy() or Board.Docked() or not B.model then return false end
+    local go, stay = Board.Bankable()
+    return #go > 0 and Board.MoveMany(go, stay, { kind = ns.Moves.HOLD, quiet = true })
+end
+
+--- Pure: its words: "All 5 to Rok", or "5 of 6 to Rok" when something there can't go. `tag`: away from the shelf.
+function Board.AllToAltText(go, stay, name, tag)
+    local what = stay == 0 and ("All " .. go) or string.format("%d of %d", go, go + stay)
+    return what .. (tag and " BH" or "") .. " to " .. name
+end
+
+--- Its tooltip.
+function Board.AllToAltTip()
+    local go, stay = Board.Bankable()
+    local one = #go == 1
+    local text = string.format("Sends %s to %s to be banked there, this visit. Undo takes %s back, and nothing is mailed before Send.",
+        one and "this item" or string.format("these %d items", #go), tostring(ns.Config.BankAlt()), one and "it" or "them")
+    if #stay > 0 then text = text .. string.format(" %d can't go: %s.", #stay, stay[1].why) end
+    return text
 end
 
 -- Always --------------------------------------------------------------------------------------

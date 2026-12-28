@@ -142,6 +142,16 @@ describe("the lock on locked items", function()
         for _, t in ipairs(combined.Items[2].textures) do assert.are_not.equal(ns.Border.TEXTURE, t.texture) end
     end)
 
+    -- Operator, 2026-12-28: "needs to be a bit smaller and not take up the entire in-game icon".
+    it("the padlock leaves most of the icon free, whatever the button's size, and no smaller than can be seen", function()
+        assert.equal(22, ns.Border.LockSize(37))
+        assert.equal(14, ns.Border.LockSize(19), "a shelf's small icon")
+        assert.is_true(ns.Border.LOCK_SHADE < 0.3)
+        MailworthyCharDB.lockedItems[2770] = { link = "Copper Ore" }
+        combined:UpdateItems()
+        assert.equal(22, combined.Items[2].textures[2].w)
+    end)
+
     it("a bank pin glows in its destination's colour under the lock's rules; a lock wins on an item that is both", function()
         ns.Config.SetBankAlt("Roknua Themicrulah") -- pins go to the bank alt (BA)
         ns.Pins.Set(2770, "Copper Ore", ns.Pins.BANK, "spec")

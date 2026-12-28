@@ -1,6 +1,8 @@
--- A lock on locked items in the bags: the game's own padlock over the icon, which is dimmed under it (operator,
--- 2026-12-26: "replace the blue highlight around the border with the lock symbol from our demo"; before, the
--- quest-item border tinted blue). A bank-pinned item (Pins.lua) glows: that border in its destination's colour
+-- A lock on locked items in the bags: the game's own padlock in the icon's bottom left corner, the icon a little
+-- dimmed (operator, 2026-12-26: "replace the blue highlight around the border with the lock symbol from our demo";
+-- before, the quest-item border tinted blue; 2026-12-28, over the whole icon until then: "needs to be a bit smaller
+-- and not take up the entire in-game icon makes it hard to visually see what im looking at"). A bank-pinned item
+-- (Pins.lua) glows: that border in its destination's colour
 -- (Palette.lua, the same as its tag and its chip: BA green, BH teal; a lock wins on an item that is both, and its
 -- tooltip says so).
 -- Textures are created on the game's bag item buttons (CreateTexture isn't
@@ -28,7 +30,11 @@ ns.Border = Border
 -- a client without that atlas gets the group finder's (Blizzard_GroupFinder/Shared/LFGFrame.lua).
 Border.LOCK_ATLAS = "bankslot-icon-lock"
 Border.LOCK_TEXTURE = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK"
-Border.LOCK_SHADE = 0.45 -- how dark the icon goes under it
+Border.LOCK_SHADE = 0.2 -- how dark the icon goes under it
+-- Its size, as a share of the icon's (never under LOCK_LEAST pixels: a shelf's icons are 19), and how far of that the
+-- art's own empty margin hangs out of the corner. That corner is the free one: a tag has the top left, the item's
+-- count the bottom right.
+Border.LOCK_SIZE, Border.LOCK_LEAST, Border.LOCK_OUT = 0.6, 14, { 7 / 54, 3 / 54 }
 
 -- A pin's glow: the quest-item border Blizzard draws on bag slots (TEXTURE_ITEM_QUEST_BORDER),
 -- desaturated and tinted, plus an additive copy.
@@ -57,22 +63,32 @@ function Border.HoldAlpha(region, alpha)
 end
 
 --- The lock's two textures over `over` (an icon; default the whole button): a shade above the icon and under the
---- item's count, and the padlock. Hidden until Border.ShowMark. The boards' rows use it too (Board.lua).
+--- item's count, and the padlock in its corner. Hidden until Border.ShowMark. The boards' rows use it too (Board.lua).
 function Border.LockMark(button, over)
     local shade = button:CreateTexture(nil, "ARTWORK", nil, 1)
     shade:SetColorTexture(0, 0, 0, Border.LOCK_SHADE)
     local lock = button:CreateTexture(nil, "OVERLAY", nil, 6)
     if not ns.Util.Atlas(lock, Border.LOCK_ATLAS) then lock:SetTexture(Border.LOCK_TEXTURE) end
+    shade:SetAllPoints(over or button)
     for _, tex in ipairs({ shade, lock }) do
-        tex:SetAllPoints(over or button)
         Border.HoldAlpha(tex)
         tex:Hide()
     end
-    return { shade, lock }
+    return { shade, lock, over = over or button }
 end
 
---- Show or hide a mark's textures.
+--- Pure: the padlock's size on an icon `width` wide.
+function Border.LockSize(width) return math.max(Border.LOCK_LEAST, math.floor(Border.LOCK_SIZE * width + 0.5)) end
+
+--- Show or hide a mark's textures. The padlock is sized as it shows: a bag addon may resize its buttons.
 function Border.ShowMark(mark, shown)
+    if shown then
+        local ok, width = pcall(function() return tonumber((mark.over:GetWidth())) end) -- (another addon's button)
+        local size = Border.LockSize(ok and width and width > 0 and width or 37)
+        mark[2]:SetSize(size, size)
+        mark[2]:ClearAllPoints()
+        mark[2]:SetPoint("BOTTOMLEFT", mark.over, "BOTTOMLEFT", -size * Border.LOCK_OUT[1], -size * Border.LOCK_OUT[2])
+    end
     for _, tex in ipairs(mark) do if shown then tex:Show() else tex:Hide() end end
 end
 

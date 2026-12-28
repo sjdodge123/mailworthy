@@ -5411,6 +5411,136 @@ describe("critical path: mailing", function()
             assertSafeAndComplete(ns, preview, allowed)
         end)
 
+        -- Operator, 2026-12-28: "it should work for any item i want to Bank", "I want a clean way to shift all of the BH
+        -- items to BA", "one visit, and i still want to be able to drag and drop in the bottom portion of the bank alt
+        -- column". What a binding naming this character keeps goes there too: held there for it, never mailed back by
+        -- that binding on its own, never to be sold.
+        describe("what this character banks, to the bank alt", function()
+            local LINEN = 2589
+            local main
+            local function deposit(pad)
+                start({ leatherBoard = true, held = true })
+                main = ns.PlayerName()
+                MailworthyDB.characters[ns.Characters.Key(BANK_ALT, "Classic Beta PvP", "Alliance")] = { name = BANK_ALT,
+                    realm = "Classic Beta PvP", faction = "Alliance", class = "MAGE", level = 20 }
+                WowStub.setBag(0, 13, WowStub.item(LINEN, "Linen Cloth", { count = 20, sell = 13, class = 7, subclass = 5 }))
+                WowStub.state.professions = {
+                    { index = 1, name = "Tailoring", rank = 1, maxRank = 75, skillLine = 197 },
+                    { index = 2, name = "Blacksmithing", rank = 1, maxRank = 75, skillLine = 164 },
+                }
+                ns.Fire("SKILL_LINES_CHANGED")
+                ns.Routes.Add(main, 197) -- cloth is this character's, by a binding too
+                for link in pairs(prices) do -- under that binding's cap: not held on the bank alt, it would mail it back
+                    if link:find("item:" .. WOOL .. ":", 1, true) then prices[link] = 40 end
+                end
+                if pad then WowStub.state.gamepadUI = true; WowStub.state.activeFrame = MailFrame end
+                open()
+                for _, id in ipairs({ ORE, WOOL, LINEN }) do
+                    assert.equal("bank", (ns.BoardModel.PlaceOf(itemOf(id))), id .. " stands on the Bank shelf")
+                end
+            end
+            local function sendIt(preview)
+                _G.MailworthyBoardSend:Click()
+                deliver(ns)
+                assertSafeAndComplete(ns, preview, allowed)
+            end
+            --- The bank alt's own visit with what was mailed there: `ids`, taken out of the mail.
+            local function onBankAlt(ids)
+                local subject = WowStub.state.sent[1].subject
+                ns = loadAddon({ db = MailworthyDB, charDB = {} })
+                WowStub.state.name, WowStub.state.professions = BANK_ALT, {}
+                WowStub.state.layout = true
+                ns.Fire("PLAYER_LOGIN")
+                MailworthyDB.ledger = nil
+                useAuctionator(prices)
+                local slot = 0
+                for id, count in pairs(ids) do
+                    WowStub.state.inbox = { { sender = main, subject = subject, daysLeft = 29,
+                        items = { { itemID = id, name = "x", count = count } } } }
+                    TakeInboxItem(1, 1)
+                    ns.Fire("MAIL_SUCCESS", id)
+                    slot = slot + 1
+                    WowStub.setBag(0, slot, WowStub.item(id, id == WOOL and "Wool Cloth" or id == ORE and "Copper Ore" or "Linen Cloth",
+                        { count = count, sell = 5, class = 7, subclass = id == ORE and 7 or 5 }))
+                end
+                WowStub.state.inbox = {}
+                B = ns.Board.shared
+                mailbox()
+                _G.MailworthyMailButton:Click()
+            end
+
+            it("all of it at one press, by mouse: previewed, sent as previewed, held there, and only this visit", function()
+                deposit()
+                ns.Locks.ToggleItem(LINEN, "x", "spec")
+                ns.MailWindow.Refresh()
+                _G.MailworthyBoardShelfToAlt:Click()
+                assert.equal(0, #WowStub.state.sent, "the press mails nothing")
+                local preview = onBoards()
+                assert.equal(BANK_ALT, preview[ORE])
+                assert.equal(BANK_ALT, preview[WOOL], "a binding naming this character doesn't hold it")
+                assert.is_nil(preview[LINEN], "locked: it stays")
+                assert.equal("bank", itemOf(WOOL).result.route)
+                _G.MailworthyBoardUndo:Click()
+                assert.is_nil(onBoards()[WOOL], "Undo takes all of it back")
+                _G.MailworthyBoardShelfToAlt:Click()
+                close()
+                open()
+                assert.is_nil(onBoards()[WOOL], "one visit: closed, it stays here again")
+                _G.MailworthyBoardShelfToAlt:Click()
+                preview = onBoards()
+                local count = { [WOOL] = itemOf(WOOL).count, [ORE] = itemOf(ORE).count }
+                sendIt(preview)
+                onBankAlt(count)
+                assert.same({}, previewed(ns), "held there: the binding doesn't mail it straight back, nor is it listed")
+                _G.MailworthyBoardSendBack:Click()
+                assert.same({ [WOOL] = main, [ORE] = main }, previewed(ns), "and Send back returns it")
+            end)
+
+            it("one item put on the lower half of the bank alt's board, and the button by controller", function()
+                deposit(true)
+                ns.Board.PickUp(itemOf(WOOL), "drag")
+                assert.truthy(B.boards[1].covers[1].reason, "never to be sold: a binding names this character")
+                assert.is_nil(B.boards[1].covers[2].reason)
+                B.boards[1].covers[2]:Click()
+                local preview = onBoards()
+                assert.equal(BANK_ALT, preview[WOOL])
+                assert.is_nil(preview[ORE])
+                local watcher = _G.MailworthyPadWatcher
+                watcher.scripts.OnUpdate(watcher, 0.2)
+                _G.MailworthyPadTriangle:Click()
+                watcher.scripts.OnUpdate(watcher, 0.2)
+                ns.Nav.Select(_G.MailworthyBoardShelfToAlt)
+                WowStub.state.now = WowStub.state.now + 1
+                _G.MailworthyPadCross:Click()
+                preview = onBoards()
+                for _, id in ipairs({ ORE, WOOL, LINEN }) do assert.equal(BANK_ALT, preview[id]) end
+                sendIt(preview)
+            end)
+
+            it("never a failed price call, nor while the bank alt is skipped or this character is it", function()
+                deposit()
+                local lookup = ns.Prices.Lookup
+                ns.Prices.Lookup = function() return { failed = true } end
+                ns.Bags.InputsChanged("spec")
+                ns.MailWindow.Refresh()
+                assert.is_false(_G.MailworthyBoardShelfToAlt:IsVisible())
+                assert.is_false(ns.Board.AllToAlt())
+                ns.Prices.Lookup = lookup
+                ns.Bags.InputsChanged("spec")
+                ns.MailWindow.Refresh()
+                assert.is_true(_G.MailworthyBoardShelfToAlt:IsVisible())
+                _G.MailworthyBoardShelfToAlt:Click()
+                _G.MailworthyBoard1Skip:Click()
+                assert.same({}, previewed(ns), "skipped: it all stays")
+                assert.is_false(_G.MailworthyBoardShelfToAlt:IsVisible())
+                _G.MailworthyBoard1Skip:Click()
+                ns.Config.SetBankAltHere()
+                ns.MailWindow.Refresh()
+                assert.same({}, previewed(ns))
+                assert.is_false(_G.MailworthyBoardShelfToAlt:IsVisible())
+            end)
+        end)
+
         it("Always, sell it: an auction pin mails it to the bank alt, never past a lock; unpinned it follows its rule", function()
             _G.Auctionator = _G.Auctionator or { API = { v1 = { GetAuctionPriceByItemLink = function() return 1000 end,
                 GetAuctionAgeByItemLink = function() return 0 end } } }
