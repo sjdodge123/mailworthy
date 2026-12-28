@@ -81,6 +81,19 @@ describe("Habits", function()
         assert.is_nil(question())
     end)
 
+    it("three visits counted before: sent with the whole shelf, it isn't asked about; moved by hand, it is (Codex review)", function()
+        for _ = 1, H.ASK do
+            M.Set({ find(2452) }, { kind = M.HOLD }, "x")
+            H.Sent({ attached = { { item = find(2452) } } })
+            ns.Fire("MAIL_CLOSED")
+        end
+        assert.truthy(question(), "the case")
+        M.Set(items(), { kind = M.HOLD, quiet = true }, "x")
+        assert.is_nil(question())
+        M.Set({ find(2452) }, { kind = M.HOLD }, "x")
+        assert.equal(M.HOLD, question().move.kind)
+    end)
+
     it("a move that something held isn't one: locked before the window closed, or refused by the scan (Codex review)", function()
         local function counted(kind)
             return ns.Util.Table(ns.Util.Table(MailworthyCharDB.habits).moves)[H.Key(2452, { kind = kind })]

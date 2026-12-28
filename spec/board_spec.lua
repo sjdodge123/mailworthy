@@ -718,31 +718,76 @@ describe("Leather board window", function()
             assert.is_false(B.toAlt:IsVisible(), "nothing left that can go")
         end)
 
+        -- Drawn as wide as its words are, `each` a letter (Codex review, 2026-12-28: the test had measured the button as
+        -- 60 wide whatever it said).
+        local function letters(b, each)
+            local function wide() return #tostring(b:GetText() or "") * each end
+            rawset(b, "GetFontString", function()
+                return { GetStringWidth = wide, GetUnboundedStringWidth = wide, SetWidth = function() end }
+            end)
+            b:SetText(b:GetText() or "")
+        end
+        local function apart(b, f)
+            local l, bottom, r, top = WowStub.rect(b)
+            local fl, fb, fr, ft = WowStub.rect(f)
+            return r <= fl or l >= fr or top <= fb or bottom >= ft
+        end
+        local function small(run) -- a screen with no room to widen
+            local frame, real = ns.MailWindow.Frame(), UIParent.GetWidth
+            frame:Hide() -- (what the shelves need is measured anew)
+            rawset(UIParent, "GetWidth", function() return ns.BoardModel.LEAST * 2 + 330 end)
+            rawset(MailFrame, "GetRight", function() return 0 end)
+            open()
+            run()
+            rawset(UIParent, "GetWidth", real)
+            rawset(MailFrame, "GetRight", nil)
+        end
+
         it("a full shelf has its page buttons after it, and the shelves widen; with no room it stands over them", function()
             smith(16)
-            local wide = function() return 130 end
             open()
-            rawset(B.toAlt, "GetWidth", wide)
-            ns.MailWindow.Frame():Hide() -- (what the shelves need is measured anew)
+            letters(B.toAlt, 8)
+            ns.MailWindow.Frame():Hide()
             open()
             local shelf, pager = B.shelves.bank, B.shelves.bank.pager
+            assert.equal("All 17 to Roknua", B.toAlt:GetText())
+            assert.is_true(B.toAlt:GetWidth() >= 16 * 8, "the case: it grew")
             assert.is_true(pager.next:IsVisible())
             assert.is_true(inside(B.toAlt, shelf))
-            local _, _, right = WowStub.rect(B.toAlt)
-            assert.is_true(right <= (WowStub.rect(pager.back)), "no two share space")
-            ns.MailWindow.Frame():Hide()
-            MailFrame.GetRight = function() return 0 end
-            local real = UIParent.GetWidth
-            rawset(UIParent, "GetWidth", function() return ns.BoardModel.LEAST * 2 + 330 end)
+            assert.is_true(apart(B.toAlt, pager.back) and apart(B.toAlt, pager.next))
+            small(function()
+                assert.is_true(B.toAlt:IsVisible())
+                assert.is_true(apart(B.toAlt, shelf))
+                assert.equal("", B.stays:GetText())
+                assert.is_true(apart(B.toAlt, B.select))
+                letters(B.toAlt, 12)
+                ns.MailWindow.Refresh()
+                assert.equal("All 17 BH to BA", B.toAlt:GetText(), "no room for the name: its tooltip has it")
+                assert.truthy(ns.Widgets.TipText(B.toAlt):find(BANK_ALT, 1, true))
+            end)
+        end)
+
+        it("the shelf opened beside another on a small screen: at its foot or on the line over it, clear of every button", function()
+            smith(16)
             open()
-            rawset(UIParent, "GetWidth", real)
-            MailFrame.GetRight = nil
-            assert.is_true(B.toAlt:IsVisible())
-            assert.equal("All 17 BH to Roknua", B.toAlt:GetText())
-            assert.is_false(inside(B.toAlt, shelf))
-            assert.equal("", B.stays:GetText())
-            _, _, right = WowStub.rect(B.toAlt)
-            assert.is_true(right <= (WowStub.rect(B.select)))
+            for _, each in ipairs({ 6, 8, 10 }) do
+                small(function()
+                    letters(B.toAlt, each)
+                    ns.Board.Open("bank")
+                    ns.Board.Open("vendor")
+                    ns.MailWindow.Refresh()
+                    local big
+                    for _, f in ipairs(B.big) do if f:IsShown() and f.key == "bank" then big = f end end
+                    assert.is_true(big.pager.next:IsVisible(), "the case")
+                    assert.is_true(big:GetWidth() < 300, "and a narrow one")
+                    assert.is_true(inside(B.toAlt, ns.MailWindow.Frame()))
+                    for _, other in ipairs({ big.pager.next, big.pager.back, B.all, B.select, B.railNote, B.tiles[1] }) do
+                        assert.is_true(apart(B.toAlt, other), B.toAlt:GetText() .. " at " .. each)
+                    end
+                    assert.is_true(inside(B.toAlt, big) or apart(B.toAlt, big))
+                    ns.Board.ShowAll()
+                end)
+            end
         end)
     end)
 

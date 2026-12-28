@@ -106,7 +106,8 @@ SavedVariables, feature switches, where each Safety rule is enforced) before rea
   Here/Alt"; `Routes.AltOffered`): past the bank-here pin, the price rules and (operator, 2026-12-28: "it
   should work for any item i want to Bank") a binding naming this character, whose items the bank alt holds
   there for it (the Held bullet below; with `/mw feature held` off nothing holds them, and that binding on the
-  bank alt mails them back); never past a hard keep, item data not loaded yet or a failed price call, and only
+  bank alt mails them back; an item only such a binding keeps, no profession here, is no BH row and has no such
+  switch: the Leather board's move or a bank pin banks it on the alt); never past a hard keep, item data not loaded yet or a failed price call, and only
   while the bank alt takes this visit's mail (none while it is skipped, unset, or this character); the send switches don't
   hold it, and it never sends a bank-here pin to a binding. Here and Alt are **remembered for that item on
   that character** until the player flips them back (`BankWhere.lua`, `Routes.Choose`; operator,

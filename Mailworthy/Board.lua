@@ -671,8 +671,10 @@ local function measure()
     end
 end
 
--- That button for this redraw: on the shelf, after its name; opened large, at its foot; where the shelf's page
--- buttons leave no room (a small screen), over the shelves in place of their heading. `top`: that line's y.
+-- That button for this redraw: on the shelf, after its name; opened large, at its foot; where its page buttons leave
+-- no room (a small screen), on the line over the boards (`top`: its y), in place of the shelves' heading or after
+-- Select. It never reaches the button beside it: with no room for the bank alt's name there either it says BA, the
+-- tag those items get, and its tooltip the name (Codex review, 2026-12-28).
 local function placeToAlt(shelfX, top, opened)
     local b = B.toAlt
     b:Hide()
@@ -680,10 +682,21 @@ local function placeToAlt(shelfX, top, opened)
     if go == 0 or B.ctx.busy or B.carry or B.sel or B.selecting then return end
     local name = S.called(ns.Config.BankAlt())
     b:SetText(Board.AllToAltText(go, stay, name))
+    local function above(x, room)
+        b:SetText(Board.AllToAltText(go, stay, name, true))
+        if W.WidthOf(b, 60) > room then b:SetText(Board.AllToAltText(go, stay, "BA", true)) end
+        Board.At(b, x, top)
+    end
     if #opened > 0 then
         for _, f in ipairs(B.big) do
             if f:IsShown() and f.key == Model.BANK then
-                Board.At(b, -6, 5, "BOTTOMRIGHT", f)
+                local pages = f.pager.next
+                if W.WidthOf(b, 60) + 6 + 8 + (pages:IsShown() and 36 + W.WidthOf(pages, 48) or 0) <= f:GetWidth() then
+                    Board.At(b, -6, 5, "BOTTOMRIGHT", f)
+                else
+                    local from = Model.MARGIN + 96 + W.WidthOf(B.select, 60) + 8
+                    above(from, B.railX - 8 - from)
+                end
                 b:Show()
             end
         end
@@ -695,9 +708,8 @@ local function placeToAlt(shelfX, top, opened)
         Board.At(b, f.x + x, f.y - 8)
         f.note:SetText("") -- the button says how many
     else
-        b:SetText(Board.AllToAltText(go, stay, name, true))
         B.stays:SetText("")
-        Board.At(b, shelfX, top)
+        above(shelfX, B.shelf - W.WidthOf(B.select, 60) - 8)
     end
     b:Show()
 end

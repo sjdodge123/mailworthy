@@ -260,6 +260,7 @@ function Board.DrawOpen(opened, y, width)
     if #opened == 0 then return end
     local rail = railWidth()
     local railX = width - Model.MARGIN - rail
+    B.railX = railX
     local counts, need = openNeeds(opened)
     B.detail = true -- there is room to say what an item is worth
     for i, place in ipairs(Model.OpenLayout(counts, railX - Model.SHELF_SPACE - Model.MARGIN, #B.cards, need)) do

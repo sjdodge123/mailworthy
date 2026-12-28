@@ -95,11 +95,13 @@ function Habits.Question(items, may)
     local byID = {}
     for _, item in ipairs(items) do
         local move = ns.Moves.For(item)
-        if move and not move.counted and not move.quiet then
-            local q = ask(item, move, true)
-            if q then return q end
+        if not (move and move.quiet) then -- (nor by what was counted before: Codex review, 2026-12-28)
+            if move and not move.counted then
+                local q = ask(item, move, true)
+                if q then return q end
+            end
+            byID[item.itemID] = byID[item.itemID] or item
         end
-        byID[item.itemID] = byID[item.itemID] or item
     end
     local keys = {}
     for key, e in pairs(list) do
@@ -119,7 +121,7 @@ function Habits.Question(items, may)
             for _, item in ipairs(items) do
                 local on = ns.Moves.For(item)
                 local here = on ~= nil and on.kind == e.kind and on.to ~= nil and Util.NameKey(on.to) == Util.NameKey(e.to)
-                if (here or may(item, move)) and not item.heldOf and not never[Habits.Key(item.itemID, move)] then
+                if (here or may(item, move)) and not (on and on.quiet) and not item.heldOf and not never[Habits.Key(item.itemID, move)] then
                     local offer = ns.Moves.AllOffer(item, e.to)
                     if offer and offer.profession.id == e.profession then
                         found, now = found or { item = item, offer = offer }, now or here
