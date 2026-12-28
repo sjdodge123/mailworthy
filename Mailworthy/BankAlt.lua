@@ -336,6 +336,8 @@ local function tagText(verdict, item, settings)
     elseif verdict == "ah" and r.sellPin then
         return (BankAlt.BanksHere() and "List it at the auction house" or "It goes to your bank alt to be sold")
             .. ": you pinned it for that (Settings > Pinned items lists them)." .. sells .. unpin
+    elseif verdict == "ah" and r.forSale then
+        return "You sent it here to be sold: list it at the auction house. No binding mails it on by itself." .. sells
     elseif verdict == "ah" and r.sell then
         -- A kept material on its way to the auction house (Routes.ToAuction; 2026-12-10): a price spike
         -- moved it, or its mailbox row's AH was pressed.

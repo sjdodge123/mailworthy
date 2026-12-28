@@ -164,7 +164,8 @@ Vendor.UNLISTED_WORDS = { soulbound = "soulbound", owed = "another player mailed
 --- heading}, kept = {items kept from the dock this visit, locked}, unlisted = { { item, why } }
 --- (tagged V, not on the list: Vendor.OWED, NO_PRICE, OTHER), notLoaded = how many items have no
 --- verdict yet (their data isn't loaded), result = the scan }, each list by name.
---- Never an item another player mailed this character (owedBack): those may go back to them.
+--- Never an item another player mailed this character (owedBack): those may go back to them. Unless the player put it
+--- there on the Leather board (Moves.lua; operator, 2026-12-28: "If im dragging it to a column please dont block me").
 function Vendor.Items()
     local out = { sell = {}, soulbound = {}, kept = {}, unlisted = {}, notLoaded = 0 }
     local result = ns.Bags.Evaluate(ns.BankAlt.Settings())
@@ -178,7 +179,7 @@ function Vendor.Items()
             local why
             -- An item whose data the client hasn't loaded has no verdict yet: it may be a V once it has.
             if ns.Valuation.Is(item.result, ns.Valuation.K.notLoaded) then out.notLoaded = out.notLoaded + 1 end
-            if isV and owed[item.itemID] and #owed[item.itemID] > 0 then
+            if isV and owed[item.itemID] and #owed[item.itemID] > 0 and item.result.moved ~= ns.Moves.VENDOR then
                 heldForReturn = heldForReturn + #item.slots
                 isV, why = false, Vendor.OWED
             end
@@ -244,13 +245,13 @@ function Vendor.UnlistedText(unlisted)
 end
 
 --- Pure: the bag stacks of `items`, in bag order: { bag, slot, itemID, link, count, price } (price = what
---- the vendor pays for the stack).
+--- the vendor pays for the stack), and `key`, what a move of it is kept by.
 function Vendor.StacksOf(items)
     local stacks = {}
     for _, item in ipairs(items or {}) do
         for _, s in ipairs(item.slots or {}) do
             stacks[#stacks + 1] = { bag = s.bag, slot = s.slot, itemID = item.itemID, link = item.link,
-                count = s.count, price = (item.vendor or 0) * s.count }
+                count = s.count, price = (item.vendor or 0) * s.count, key = ns.Routes.PickKey(item) }
         end
     end
     table.sort(stacks, function(a, b)
@@ -291,10 +292,13 @@ end
 local RECHECK = {
     looseLink = true,
     noValue = true,
-    -- Another player mailed it here since the list was made: never sold (Vendor.Items leaves those off).
-    owed = function(itemID)
+    -- Another player mailed it here since the list was made: never sold (Vendor.Items leaves those off), but for what the
+    -- player put on the vendor's board.
+    owed = function(itemID, stack)
         local list = owedBack()[itemID]
-        return type(list) == "table" and #list > 0
+        if type(list) ~= "table" or #list == 0 then return false end
+        local move = stack.key and ns.Moves.On() and ns.Moves.For({ link = stack.key }) or nil
+        return not (move and move.kind == ns.Moves.VENDOR)
     end,
     words = { noValue = "no vendor buys it", owed = "another player mailed it to you" },
 }

@@ -60,7 +60,7 @@ end
 function Board.MoveText(move, item, them)
     local M, it = ns.Moves, them and "them" or "it"
     if move.kind == M.PERSON then
-        return "Send " .. it .. (item and item.heldOf and " back to " or " to ") .. tostring(move.to)
+        return "Send " .. it .. (item and M.GoesBack(item, move.to) and " back to " or " to ") .. tostring(move.to)
     end
     if move.kind == M.KEEP then return "Hold " .. it .. " here for " .. tostring(move.to) end
     if move.kind == M.LIST then return "For the auction house" end
@@ -102,11 +102,6 @@ end
 --- Why this item can't be moved there, in the scan on screen, or nil when it can. `people`: Moves.People.
 function Board.Refusal(item, move, people)
     local settings = B.result.settings
-    if move.kind == ns.Moves.VENDOR then -- never sold: it may go back to them (Vendor.lua)
-        if B.owedIn ~= B.result then B.owed, B.owedIn = ns.Vendor.OwedNames(), B.result end -- once a scan
-        local from = B.owed[item.itemID]
-        if from then return tostring(from) .. " mailed it to you" end
-    end
     return ns.Moves.Refused(item, move, { own = item.own or item.result, price = item.price, settings = settings,
         routes = B.result.routes, people = people, hold = settings.hold or (settings.forTags and ns.Bags.HoldReason()) or nil })
 end

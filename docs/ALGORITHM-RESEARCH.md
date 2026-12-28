@@ -1080,8 +1080,16 @@ own bindings (`Held.lua`), so the loop is gone and the limit with it:
 - to the bank alt **to be sold** (the row's AH, the upper half), or to another player: refused as before. An item
   to be sold isn't held there, so the loop would be back.
 
+The same day, with Rough Stone in hand and the upper half red ("Not here: Blacksmithing materials are for this
+character"): "why am i still getting blocked from recategorizing an item? If im dragging it to a column please dont
+block me". So on the Leather board the second line is gone too: where the player puts an item, it goes. For the same loop
+the bank alt now remembers what was sent **to be sold** (`Held.lua`, `sale`) and keeps it for the auction house before
+its bindings. It is a count, for 30 days (judgement: as long as an auction's outcome counts, section 7.5), less what an
+auction sold or was mailed on. The list's own switch (the row's AH) keeps its limit.
+
 With `/mw feature held` off nothing is held, and the loop is what the player gets. That is said in AGENTS.md rather
 than guarded: the switch is off only by hand, and both mails are previewed.
 
 Rests on: `Held.Stores` and the bank alt's scan order, read in the code and run end to end in
-`spec/critical_path_spec.lua` (mailed, held, not mailed back, returned by Send back). Not seen in game.
+`spec/critical_path_spec.lua` (mailed, held, not mailed back, returned by Send back; to be sold: kept for the auction
+house, not mailed back). Not seen in game.

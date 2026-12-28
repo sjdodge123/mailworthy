@@ -67,7 +67,7 @@ Bags.RECHECK_WORDS = { gone = "the slot is empty", different = "a different item
 ---   looseLink: the link is compared only when both are known (the item ID always is);
 ---   bound: refuse a soulbound item (mail: never; a vendor buys one, so the vendor window doesn't ask);
 ---   noValue: refuse what no vendor buys;
----   owed(itemID): true when another player mailed it here and it may go back to them.
+---   owed(itemID, stack): true when another player mailed it here and it may go back to them.
 --- Always: gone, a different item, a changed count, in use, conjured, the equipped ranged weapon's
 --- ammo, locked, an active quest's need.
 function Bags.StillThere(stack, how)
@@ -92,7 +92,7 @@ function Bags.StillThere(stack, how)
     if ns.Locks.IsItemLocked(info.itemID) then return no("locked") end
     -- A quest accepted since the list was made (Codex review, 2026-11-08): what it asks for stays.
     if ns.Quests.For(link) then return no("quest") end
-    if how.owed and how.owed(info.itemID) then return no("owed") end
+    if how.owed and how.owed(info.itemID, stack) then return no("owed") end
     return true
 end
 
@@ -462,13 +462,19 @@ end
 local function decide(item, ctx)
     local settings, routes, price = ctx.settings, ctx.routes, item.price
     local own = ns.Valuation.Evaluate(item, price, settings)
+    -- Put on the "to be sold" half of this character's board where it came from (Held.lua; takeHeld): it stays for the
+    -- auction house here, before this character's own professions, pins to bank here and bindings. The row's switch
+    -- still sends it to one. Never past a hard keep, nor a vendor pin.
+    local sale = item.forSale and not own.vendorPin and not ns.Valuation.HardKeep(own) and not ns.Valuation.Unmailable(own)
+    if sale then own = ns.Held.Sale(item, settings, price) end
     -- A banked row (Routes.BankBase): where its own rule banks it, here or on the alt. The side the
     -- player saved for this character (BankWhere.lua, `item.where`) is applied below, through the checks
     -- the visit's pick goes through. A saved Here on a material its profession sends to the bank alt is
     -- the item's own rule now (BH): bindings leave it (me first) and its Alt goes back to the profession's.
     local base = ns.Routes.BankBase(own)
     if base == ns.Routes.ALT and item.where == ns.Routes.HERE then own = ns.Routes.ToBankHere(item, settings, price) end
-    local diverted, capped, past, beaten, levelOff = ns.Routes.Divert(item, own, price, settings, routes)
+    local diverted, capped, past, beaten, levelOff
+    if not sale then diverted, capped, past, beaten, levelOff = ns.Routes.Divert(item, own, price, settings, routes) end
     -- A spare bag an alt could use (HandDown.lua; operator, 2026-12-06): handed down to it when no binding
     -- took it, whatever its price (pick "To the alt, any price"). `item.handDown` is the plan's place for
     -- these stacks (planBags): { to, ... } goes to that alt; a kept one's `alt` is who the row's switch
@@ -487,11 +493,11 @@ local function decide(item, ctx)
     local food = type(item.food) == "table" and item.food or nil
     local foodTo = food and food.to and ns.Routes.Divertible(own, price) and not own.neededBy
         and ns.Food.Choice(food) or nil
-    if foodTo and not (diverted and (diverted.forMe or diverted.one)) and (not diverted or food.why ~= "anyone") then
+    if foodTo and not sale and not (diverted and (diverted.forMe or diverted.one)) and (not diverted or food.why ~= "anyone") then
         diverted = ns.Food.Result(item, foodTo, settings)
     end
     -- The same food with this character as the anyone (`keepLast`): it stays when no binding took it.
-    if not diverted and food and food.keepLast then
+    if not diverted and not sale and food and food.keepLast then
         local mine = copy(item)
         mine.food = copy(food)
         mine.food.keep = true
@@ -662,7 +668,8 @@ local function planBags(ctx)
     if not ns.HandDown.On(settings) then return nil end
     local spares, shares = {}, {}
     for _, item in ipairs(ctx.free) do
-        local size = ns.HandDown.Slots(item)
+        local size -- nil: no plain bag; false: its size isn't loaded yet
+        if not item.forSale then size = ns.HandDown.Slots(item) end
         if size ~= nil then
             gatherFacts(item, ctx)
             local own = ns.Valuation.Evaluate(item, item.price, settings)
@@ -779,7 +786,8 @@ end
 --- Files them; returns the groups left for the normal rule. `owedFor`: Return to sender's list (owedReader): what
 --- goes back here is not owed there too.
 --- A held part moved on the Leather board (Moves.lua) goes there for this visit: past Send back, never past Return to
---- sender. Each owner's stacks are a row of their own, with a key of their own.
+--- sender. Each owner's stacks are a row of their own, with a key of their own. So is what is here to be sold
+--- (`forSale`, on the bank alt), which `decide` puts on its rule.
 local function takeHeld(ctx, result, stacksTo, owedFor)
     local settings, free = ctx.settings, {}
     local function move(part, names, own)
@@ -792,6 +800,20 @@ local function takeHeld(ctx, result, stacksTo, owedFor)
             people = ctx.people, choices = {}, hold = settings.hold or ctx.tagHold })
         if r then part.ruled, part.result = part.result, r end
     end
+    local forSale, sales = ns.Config.IsBankAltHere(), {} -- itemID -> the units to be sold not given to a stack yet
+    local function rest(item, slots)
+        local h = forSale and settings.held and settings.held[item.itemID] or nil
+        if h and (sales[item.itemID] or h.sale or 0) > 0 and not item.bound then
+            local on
+            on, slots, sales[item.itemID] = ns.Held.SplitSale(slots, sales[item.itemID] or h.sale)
+            if on then
+                local part = Bags.Part(item, on)
+                part.forSale, part.pickKey = true, item.link .. "#sale"
+                free[#free + 1] = part
+            end
+        end
+        if #slots == #item.slots then free[#free + 1] = item elseif #slots > 0 then free[#free + 1] = Bags.Part(item, slots) end
+    end
     local lists = {} -- itemID -> its owners' counts, a copy used up over the item's groups
     for _, item in ipairs(ctx.groups) do
         local h = settings.held and settings.held[item.itemID] or nil
@@ -801,7 +823,7 @@ local function takeHeld(ctx, result, stacksTo, owedFor)
             own = item.vendor ~= nil and ns.Valuation.Evaluate(item, item.price, settings) or nil
         end
         if not own or ns.Valuation.HardKeep(own) or ns.Valuation.Unmailable(own) or own.vendorPin then
-            free[#free + 1] = item
+            rest(item, item.slots)
         else
             if not lists[item.itemID] then
                 lists[item.itemID] = {}
@@ -835,11 +857,7 @@ local function takeHeld(ctx, result, stacksTo, owedFor)
                 move(part, mixed.names, own)
                 tally(result, part, stacksTo)
             end
-            if #left == #item.slots then
-                free[#free + 1] = item
-            elseif #left > 0 then
-                free[#free + 1] = Bags.Part(item, left)
-            end
+            rest(item, left)
         end
     end
     return free

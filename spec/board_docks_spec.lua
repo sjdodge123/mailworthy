@@ -234,7 +234,8 @@ describe("Leather board at the vendor and the bank", function()
             _G.MailworthyBoardCancel:Click()
         end)
 
-        it("what another player mailed here stays on Your bags, with their name, and can't be put on the vendor's", function()
+        -- (operator, 2026-12-28: "If im dragging it to a column please dont block me")
+        it("what another player mailed here stays on Your bags, with their name, until the player puts it on the vendor's", function()
             ns.Fire("MAIL_SHOW")
             WowStub.state.inbox = { { sender = BOB, subject = "for you", daysLeft = 29.9,
                 items = { { itemID = PELT, name = "Ruined Pelt", count = 1 } } } }
@@ -246,8 +247,20 @@ describe("Leather board at the vendor and the bank", function()
             merchant()
             assert.same({ PELT }, on("bags"))
             assert.equal("from Bob", rowOf(PELT).why:GetText())
-            assert.equal(BOB .. " mailed it to you", move(PELT, ns.Moves.VENDOR))
+            local stack = { bag = 0, itemID = PELT, count = 1 }
+            for slot, it in pairs(WowStub.state.bags[0]) do if it.itemID == PELT then stack.slot, stack.link = slot, it.hyperlink end end
+            stack.key = stack.link
+            assert.same({ false, "another player mailed it to you" }, { ns.Vendor.StillThere(stack) })
+            assert.is_nil(move(PELT, ns.Moves.VENDOR))
+            assert.same({}, on("bags"))
+            assert.same({ HERB, FANG, PELT }, on("vendor"))
+            assert.is_true((ns.Vendor.StillThere(stack)))
+            _G.MailworthyBoardUndo:Click()
             assert.same({ PELT }, on("bags"))
+            move(PELT, ns.Moves.VENDOR)
+            _G.MailworthyBoardVendorAll:Click()
+            run(ns.Vendor)
+            assert.same({ HERB, FANG, PELT }, sold())
         end)
 
         it("several at once: what is picked goes to the bags together, and Undo brings it back", function()

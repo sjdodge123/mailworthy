@@ -84,29 +84,56 @@ describe("Moves", function()
         assert.is_nil(find(2452).result.to, "no board any more")
     end)
 
-    it("a lock, a quest and a failed price call win", function()
+    it("a lock and a quest win; a failed price call doesn't hold what the player put there", function()
         move(M.PERSON, BOB)
         ns.Locks.ToggleItem(2452, HERB, "spec")
         assert.equal("keep", find(2452).result.action)
         ns.Locks.ToggleItem(2452, HERB, "spec")
         assert.equal(BOB, find(2452).result.to, "unlocked: where it was put")
         prices[HERB] = "fail"
-        assert.equal("keep", find(2452).result.action)
+        assert.is_true(find(2452).own.failed)
+        for _, to in ipairs({ { M.PERSON, BOB }, { M.SELL }, { M.HOLD } }) do
+            move(to[1], to[2])
+            local r = find(2452).result
+            assert.equal("mail", r.action)
+            assert.equal(to[2], r.to)
+        end
+        M.Set({ (find(2452)) }, nil, "back")
+        assert.equal("keep", find(2452).result.action, "by its own rule it stays, as before")
+        move(M.PERSON, BOB)
         prices[HERB] = 500
         WowStub.state.quests = { { title = "Herbs", objectives = { { text = "Swiftthistle: 10/10", type = "item" } } } }
         ns.Fire("QUEST_LOG_UPDATE")
         assert.equal("keep", find(2452).result.action)
     end)
 
-    it("a binding naming this character keeps its kind here", function()
+    -- Operator, 2026-12-28: "why am i still getting blocked from recategorizing an item? If im dragging it to a column
+    -- please dont block me".
+    it("a binding naming this character keeps its kind here, and a move goes past it, this visit", function()
         ns.Routes.Add((ns.PlayerName()), ALCHEMY)
-        move(M.PERSON, BOB)
-        assert.is_nil(find(2452).result.to)
         assert.equal("keep", find(2452).result.action)
+        move(M.PERSON, BOB)
+        local item = find(2452)
+        assert.equal(BOB, item.result.to)
+        assert.is_nil(M.AlwaysOffer(item, { kind = M.PERSON, to = BOB }), "no rule beside that binding would do it")
+        assert.is_nil(M.AllOffer(item, BOB))
+        ns.Fire("MAIL_CLOSED")
+        assert.equal("keep", find(2452).result.action)
+        assert.is_true(M.Always(M.AlwaysOffer((find(2452)), { kind = M.SELL })), "to be sold: a pin does")
+        assert.equal("mail|ah", find(2452).result.action .. "|" .. find(2452).result.route)
+    end)
+
+    it("with no price source a move to be sold goes all the same", function()
+        _G.Auctionator = nil
+        move(M.SELL)
+        local r = find(2452).result
+        assert.equal("mail|ah", r.action .. "|" .. r.route)
+        assert.is_nil(r.gain)
+        assert.is_nil(M.AlwaysOffer(find(2452), { kind = M.SELL }), "an auction pin does nothing without prices")
     end)
 
     -- Operator, 2026-12-28: "it should work for any item i want to Bank".
-    it("but the player can send it to the bank alt to be banked there, whether or not a profession keeps it", function()
+    it("to the bank alt, to be sold or banked there, whether or not a profession keeps it", function()
         ns.Routes.Add((ns.PlayerName()), ALCHEMY)
         for _, professions in ipairs({ {}, { { index = 1, name = "Alchemy", rank = 1, maxRank = 75, skillLine = ALCHEMY } } }) do
             WowStub.state.professions = professions
@@ -115,7 +142,9 @@ describe("Moves", function()
             assert.equal(#professions == 0, own.forMe ~= nil)
             assert.equal(#professions == 1, own.neededBy ~= nil)
             move(M.SELL)
-            assert.equal("keep", find(2452).result.action, "not to be sold")
+            assert.equal("ah", find(2452).result.route)
+            assert.is_true(ns.Held.Sells(find(2452).result), "for sale there")
+            assert.is_false(ns.Held.Stores(find(2452).result))
             move(M.HOLD)
             local r = find(2452).result
             assert.equal("mail", r.action)

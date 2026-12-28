@@ -40,11 +40,12 @@ The board is a second face of the mail window (`MailWindow.lua`), not a second w
 | Bank items go to the bank alt one by one, or a profession's switch | **All 5 to <bank alt>** on the Bank shelf: this visit, one Undo, no rule and no question after it | 2026-12-28: "I want a clean way to shift all of the BH items to BA", "one visit, and i still want to be able to drag and drop in the bottom portion of the bank alt column" |
 | Nothing is learned | After the same move on 3 visits, one question. Never a rule by itself (**stage 3**) | "can it learn over time with patterns?", "Yes, three" |
 
-What a move never does, as today: go past a hard keep (locked, soulbound, quest, conjured, in use, tool, ammo),
-item data not loaded or Return to sender; mail past a failed price call; mail past a binding naming this character,
-except to the bank alt to be banked (operator, 2026-12-28: "it should work for any item i want to Bank"; it is held
-there for this character). To the vendor or the bank a move is a pin for one time, and neither of the two holds a pin
-made by hand. Nor does a move go to a name
+**No rule of Mailworthy's own holds a move** (operator, 2026-12-28: "why am i still getting blocked from recategorizing an
+item? If im dragging it to a column please dont block me"): it goes past a binding naming this character, a failed price
+call, no price source, who mailed the item here and who it is held for. What a move never does, as today: go past a hard
+keep (locked, soulbound, quest, conjured, in use, tool, ammo), item data not loaded or Return to sender; to the vendor,
+when no vendor buys it. On the bank alt a moved item stays what it was put down as: banked, held for its character; to be
+sold, for the auction house (`Held.lua`). Nor does a move go to a name
 that isn't on the list above (it is checked again at every scan, the one Send makes included); go to the bank
 alt while there is none, it is skipped, or it is this character. A move is made only by the player, shown in the
 preview like any recipient, and sent only by Send.

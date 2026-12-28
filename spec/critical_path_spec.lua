@@ -5176,20 +5176,31 @@ describe("critical path: mailing", function()
             assertSafeAndComplete(ns, preview, { [BANK_ALT] = true, [BOB] = true, [MAIN] = true })
         end)
 
-        it("a failed price call, and a binding naming this character: not moved by mail", function()
+        -- Operator, 2026-12-28: "why am i still getting blocked from recategorizing an item? If im dragging it to a column
+        -- please dont block me". Mailworthy's own rules hold what it does by itself, not where the player puts an item.
+        it("a failed price call, and a binding naming this character: they stay, until the player puts them on a board", function()
             ns.Routes.Add((ns.PlayerName()), 164) -- Blacksmithing: metal stays here
             _G.Auctionator.API.v1.GetAuctionPriceByItemLink = function(_, l)
                 if l == WowStub.link(WOOL, "Wool Cloth") then error("broken") end
                 return prices[l]
             end
             open()
-            for _, id in ipairs({ ORE, WOOL }) do
-                ns.Moves.Set({ itemOf(id) }, { kind = ns.Moves.PERSON, to = BOB }, "forced")
-            end
-            ns.MailWindow.Refresh()
             local preview = onBoards()
             assert.is_nil(preview[ORE])
             assert.is_nil(preview[WOOL])
+            sendOnce(ORE, BOB)
+            assert.is_false(_G.MailworthyBoardAlways:IsVisible(), "no rule beside that binding would do it")
+            ns.Board.PickUp(itemOf(WOOL), "arrows")
+            assert.is_nil(B.boards[1].covers[1].reason)
+            B.boards[1].covers[1]:Click() -- to be sold
+            preview = onBoards()
+            assert.equal(BOB, preview[ORE])
+            assert.equal(BANK_ALT, preview[WOOL])
+            _G.MailworthyBoardSend:Click()
+            deliver(ns)
+            assertSafeAndComplete(ns, preview, allowed)
+            close()
+            assert.equal(2, #ns.Routes.List(), "no rule was made")
         end)
 
         it("moved to the vendor, the bank or the bags: not mailed; to the bank alt: only while it takes mail", function()
@@ -5499,7 +5510,6 @@ describe("critical path: mailing", function()
             it("one item put on the lower half of the bank alt's board, and the button by controller", function()
                 deposit(true)
                 ns.Board.PickUp(itemOf(WOOL), "drag")
-                assert.truthy(B.boards[1].covers[1].reason, "never to be sold: a binding names this character")
                 assert.is_nil(B.boards[1].covers[2].reason)
                 B.boards[1].covers[2]:Click()
                 local preview = onBoards()
@@ -5517,14 +5527,58 @@ describe("critical path: mailing", function()
                 sendIt(preview)
             end)
 
-            it("never a failed price call, nor while the bank alt is skipped or this character is it", function()
+            -- Operator, 2026-12-28: "If im dragging it to a column please dont block me": to be sold too, past a binding
+            -- naming this character, which on the bank alt would mail it straight back.
+            for _, how in ipairs({ "mouse", "controller" }) do
+                it("put on the upper half, to be sold, by " .. how .. ": sent as previewed, and for sale there, not mailed back", function()
+                    deposit(how == "controller")
+                    if how == "mouse" then
+                        ns.Board.PickUp(itemOf(WOOL), "drag")
+                        assert.is_nil(B.boards[1].covers[1].reason)
+                        B.boards[1].covers[1]:Click()
+                    else
+                        local function press(name)
+                            WowStub.state.now = WowStub.state.now + 1
+                            _G["MailworthyPad" .. name]:Click()
+                            _G.MailworthyPadWatcher.scripts.OnUpdate(_G.MailworthyPadWatcher, 0.2)
+                        end
+                        _G.MailworthyPadWatcher.scripts.OnUpdate(_G.MailworthyPadWatcher, 0.2)
+                        for _, row in ipairs(B.rows) do
+                            if row.button:IsVisible() and row.item.itemID == WOOL then ns.Nav.Select(row.button) end
+                        end
+                        press("Square")
+                        for _ = 1, 12 do
+                            if ns.Nav.Current().move.kind == ns.Moves.SELL then break end
+                            press("Square")
+                        end
+                        press("Cross")
+                    end
+                    local preview = onBoards()
+                    assert.equal(BANK_ALT, preview[WOOL])
+                    assert.equal("ah", itemOf(WOOL).result.route)
+                    assert.is_nil(preview[ORE], "only what was put there")
+                    local count = itemOf(WOOL).count
+                    sendIt(preview)
+                    assert.equal(2, #ns.Routes.List(), "Bob's and this character's, as before")
+                    onBankAlt({ [WOOL] = count })
+                    assert.same({}, previewed(ns), "not mailed back by the binding")
+                    assert.equal("ah", (ns.BoardModel.PlaceOf(itemOf(WOOL))), "on its list for the auction house")
+                    _G.MailworthyBoardSendBack:Click()
+                    assert.same({}, previewed(ns), "nor by Send back: it isn't held for anybody")
+                end)
+            end
+
+            it("never while the bank alt is skipped or this character is it; a failed price call holds nothing", function()
                 deposit()
                 local lookup = ns.Prices.Lookup
                 ns.Prices.Lookup = function() return { failed = true } end
                 ns.Bags.InputsChanged("spec")
                 ns.MailWindow.Refresh()
-                assert.is_false(_G.MailworthyBoardShelfToAlt:IsVisible())
-                assert.is_false(ns.Board.AllToAlt())
+                assert.is_true(_G.MailworthyBoardShelfToAlt:IsVisible())
+                _G.MailworthyBoardShelfToAlt:Click()
+                assert.equal(BANK_ALT, onBoards()[WOOL])
+                _G.MailworthyBoardUndo:Click()
+                assert.is_nil(onBoards()[WOOL])
                 ns.Prices.Lookup = lookup
                 ns.Bags.InputsChanged("spec")
                 ns.MailWindow.Refresh()

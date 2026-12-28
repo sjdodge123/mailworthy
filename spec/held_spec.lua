@@ -424,6 +424,129 @@ describe("held for another character", function()
         end)
     end)
 
+    -- Operator, 2026-12-28: "If im dragging it to a column please dont block me": what is put on the "to be sold" half
+    -- of the bank alt's board past a binding naming this character isn't mailed straight back by it.
+    describe("sent here to be sold", function()
+        local function forSale(id, count)
+            login(MAIN)
+            ns.Held.Sent({ to = ALT, attached = { { itemID = id, count = count,
+                item = { result = { action = "mail", route = "ah", moved = ns.Moves.SELL } } } } })
+            login(ALT)
+            ns.Routes.Add(MAIN, 164)
+            take(MAIN, id, count)
+        end
+        local function sale(id)
+            local h = ns.Held.Current()
+            return h and h[id] and h[id].sale or 0
+        end
+
+        it("only what the player put there is", function()
+            local sells = ns.Held.Sells
+            assert.is_true(sells({ action = "mail", route = "ah", moved = "sell" }))
+            assert.is_false(sells({ action = "mail", route = "ah" }), "its own rule")
+            assert.is_false(sells({ action = "mail", route = "ah", sell = true, picked = true }), "the list's AH")
+            assert.is_false(sells({ action = "mail", route = "bank", moved = "hold" }))
+            assert.is_false(sells({ action = "mail", route = "friend", moved = "person", to = MAIN }))
+            assert.is_false(sells(nil))
+        end)
+
+        it("stays for the auction house, whole stacks and no more than was sent; the rest follows its binding", function()
+            forSale(ORE, 20)
+            assert.equal(20, sale(ORE))
+            assert.same({}, ns.Held.Current()[ORE].list, "not held for anybody")
+            put(1, ORE, "Copper Ore", 20, 40)
+            put(2, ORE, "Copper Ore", 15, 40)
+            local mail, keep = rows("mail", ORE), rows("keep", ORE)
+            assert.equal(1, #mail)
+            assert.equal(15, mail[1].count)
+            assert.equal(MAIN, mail[1].result.to)
+            assert.equal(1, #keep)
+            assert.equal(20, keep[1].count)
+            assert.equal("ah", keep[1].result.route)
+            assert.truthy(ns.Held.Describe():find("1 to be sold here", 1, true))
+        end)
+
+        it("its tag and tooltip say so; its row's switch sends it on, which counts it off", function()
+            forSale(ORE, 20)
+            put(1, ORE, "Copper Ore", 20, 40)
+            local tagged = ns.Bags.Evaluate(ns.BankAlt.Settings())
+            local item
+            for _, it in ipairs(tagged.mail) do if it.itemID == ORE then item = it end end
+            assert.equal("ah", ns.BankAlt.Verdict(item))
+            item.advice = "ah"
+            local text = {}
+            for i, line in ipairs(ns.BankAlt.TooltipLines(item, nil, tagged.settings)) do text[i] = tostring(line[1]) end
+            assert.truthy(table.concat(text, "|"):find("You sent it here to be sold", 1, true), table.concat(text, "|"))
+            local row = rows("keep", ORE)[1]
+            assert.equal(ns.Routes.MINE, row.pickState)
+            ns.Routes.Choose(row, ns.Routes.Key(164, MAIN), "spec")
+            row = rows("mail", ORE)[1]
+            assert.equal(MAIN, row.result.to)
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20, item = row } } })
+            assert.equal(0, sale(ORE))
+        end)
+
+        it("held and for sale at once: each its own stacks, and a mail of one doesn't count off the other", function()
+            forSale(ORE, 20)
+            login(MAIN)
+            ns.Held.Sent({ to = ALT, attached = { stored(ORE, 15) } })
+            login(ALT)
+            take(MAIN, ORE, 15)
+            assert.equal(20, sale(ORE))
+            assert.equal(15, ns.Held.Current()[ORE].list[1].count)
+            put(1, ORE, "Copper Ore", 20, 40)
+            put(2, ORE, "Copper Ore", 15, 40)
+            local held, sell
+            for _, r in ipairs(rows("keep", ORE)) do if r.forSale then sell = r else held = r end end
+            assert.equal(15, held.count)
+            assert.same({ MAIN }, held.result.heldFor)
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20, item = sell } } })
+            assert.equal(0, sale(ORE))
+            assert.equal(15, ns.Held.Current()[ORE].list[1].count)
+        end)
+
+        it("a lock and a vendor pin win; so does Return to sender", function()
+            forSale(ORE, 20)
+            put(1, ORE, "Copper Ore", 20, 40)
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            assert.equal("locked", rows("keep", ORE)[1].result.kind)
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            ns.Pins.Set(ORE, "x", ns.Pins.VENDOR, "spec")
+            assert.is_true(rows("keep", ORE)[1].result.vendorPin)
+            ns.Pins.Set(ORE, "x", ns.Pins.BANK, "spec")
+            assert.equal("ah", rows("keep", ORE)[1].result.route, "the later word than a pin to bank")
+            ns.Returns.Set(true)
+            local row = rows("mail", ORE)[1]
+            assert.equal(MAIN, row.result.to)
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20, item = row } } })
+            assert.equal(0, sale(ORE), "and what went back is for sale here no more")
+        end)
+
+        it("an auction of it sold counts it off; after 30 days what is left follows its own rule", function()
+            forSale(ORE, 20)
+            _G.AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
+            put(1, ORE, "Copper Ore", 20, 40)
+            local info = _G.GetItemInfo
+            _G.GetItemInfo = function(l) if l == ORE then return "Copper Ore" end return info(l) end
+            finally(function() _G.GetItemInfo, _G.AUCTION_EXPIRED_MAIL_SUBJECT = info, nil end)
+            ns.Auctions.Record(ns.Auctions.EXPIRED, "Copper Ore", 5)
+            ns.Auctions.Record(ns.Auctions.SOLD, "Tin Ore", 5)
+            assert.equal(20, sale(ORE))
+            ns.Auctions.Record(ns.Auctions.SOLD, "Copper Ore", 5)
+            assert.equal(15, sale(ORE))
+            S.serverTime = S.serverTime + 31 * 86400
+            assert.equal(0, sale(ORE))
+            assert.equal(MAIN, rows("mail", ORE)[1].result.to)
+        end)
+
+        it("with the feature off nothing is kept for sale", function()
+            forSale(ORE, 20)
+            put(1, ORE, "Copper Ore", 20, 40)
+            ns.HandleSlash("feature held off")
+            assert.equal(MAIN, rows("mail", ORE)[1].result.to)
+        end)
+    end)
+
     it("Return to sender takes held stacks back too, and nothing is owed twice", function()
         hold(ORE, 20)
         put(1, ORE, "Copper Ore", 20)

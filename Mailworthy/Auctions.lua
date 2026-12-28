@@ -90,7 +90,7 @@ function Auctions.Store()
 end
 
 local changed = Util.Signal("auction history")
---- Listen: fn(kind, name) after an outcome was counted.
+--- Listen: fn(kind, name, units) after an outcome was counted.
 Auctions.OnChanged = changed.Add
 
 --- Count one finished auction of `name`: `kind` SOLD or EXPIRED, `count` units, `itemID` when known.
@@ -111,7 +111,7 @@ function Auctions.Record(kind, name, count, itemID, at, more)
         day.e, day.eu = (tonumber(day.e) or 0) + mails, (tonumber(day.eu) or 0) + units
     end
     ns.Log.Add("auctions", "%s%s: %s x%d", kind, more and " (same mail)" or "", tostring(name), units)
-    changed.Fire(kind, name)
+    changed.Fire(kind, name, units)
     -- A scan reads it (Bags `value`): the bag tags are read again at their next use.
     if ns.Bags and ns.Bags.InputsChanged then ns.Bags.InputsChanged("auctions", true) end
     return entry

@@ -8,12 +8,17 @@
 --
 -- AGENTS Safety. A move is made only by the player and applied by the bag scan (Bags' `decide`) after a row's
 -- pick, so it is previewed like anything mailed and the scan Send makes checks it all over again
--- (Moves.Apply). It never goes past a hard keep, item data not loaded, a failed price call or (to be sold, or to a
--- person) a binding naming this character, and Return to sender still wins (Bags splits its share off first). To be
--- banked on the bank alt it does go past such a binding (operator, 2026-12-28: "it should work for any item i want to
--- Bank"): the item stays this character's, held for it there (Held.lua). A person is one
--- of Moves.People and nobody else, asked again at every scan: a name that has left that list gets nothing. To
--- the bank alt only while it takes this visit's mail. It does go past a pin, for the visit; the pin stays.
+-- (Moves.Apply). Where Mailworthy's own rules would have the item doesn't hold it (operator, 2026-12-28: "why am i still
+-- getting blocked from recategorizing an item? If im dragging it to a column please dont block me"): not a binding
+-- naming this character, a failed price call, no price source, another player having mailed it here, nor that it is
+-- held here for somebody else. It does go past a pin, for the visit; the pin stays. What is left (Moves.Refused):
+--   never a hard keep, a soulbound item or item data not loaded, and Return to sender still wins while it is on (Bags
+--   splits its share off first); these can't be picked up at all (Board.WhyFixed);
+--   a person is one of Moves.People and nobody else, asked again at every scan: a name that has left that list, or
+--   whose board the player skipped this visit, gets nothing. To the bank alt only while it takes this visit's mail;
+--   to the vendor only what a vendor buys.
+-- What goes to the bank alt stays there for what it was put down as (Held.lua): banked, held for this character; to be
+-- sold, for sale. Without that a binding naming this character would have mailed it straight back.
 --
 -- Kept in memory only. To a person, the bank alt or the bags: until the mailbox closes. To the vendor or the
 -- bank: until the item has left the bags (Moves.Prune), since those places come after the mailbox.
@@ -91,53 +96,41 @@ end
 
 --- Pure but for the bindings' recipients: why this item can't be moved to `move` ({ kind, to }), in the
 --- player's words, or nil when it can. `c`: own (the item's own verdict), price, settings, routes,
---- people (Moves.People), hold (why the bank alt takes nothing: Bags.HoldReason).
+--- people (Moves.People), hold (why the bank alt takes nothing: Bags.HoldReason). Only what the game doesn't do, what
+--- the player set themselves (a lock, Skip once), and nobody to mail it to.
 function Moves.Refused(item, move, c)
     local V = ns.Valuation
     if V.HardKeep(c.own) or V.Unmailable(c.own) or item.bound then
         return tostring(c.own and c.own.reason or "it stays")
     end
     if move.kind == Moves.BAGS then return nil end
-    -- What this character holds for another one (Bags' takeHeld: item.heldOf): back to who stored it, and to nobody
-    -- else until it is released; on a shelf or the auction house's list it is released for this visit.
+    -- What this character holds for another one (Bags' takeHeld: item.heldOf): put anywhere but with who stored it, it
+    -- is released for this visit.
     if move.kind == Moves.KEEP then
         for _, name in ipairs(item.heldOf or item.releasedOf or {}) do
             if Util.NameKey(name) == Util.NameKey(move.to) then return nil end
         end
         return "they didn't store it here"
     end
-    if move.kind == Moves.PERSON and item.heldOf then
-        if item.heldMixed then return "several characters' items in one stack: split it first" end
-        if Util.NameKey(item.heldOf[1]) ~= Util.NameKey(move.to) then
-            return "held for " .. Util.ListText(item.heldOf, "nobody") .. ": release it first"
-        end
+    if move.kind == Moves.PERSON and Moves.GoesBack(item, move.to) then
         return not item.heldKnown and "no character of yours here any more" or nil
     end
     if move.kind == Moves.LIST and not ns.Config.IsBankAltHere() then return "only your bank alt lists here" end
-    -- To the vendor or the bank: what a pin made by hand does today, for this once. So, as over a pin, a failed
-    -- price call or a binding naming this character doesn't hold it: those two say what may be mailed.
     if item.vendor == nil then return "its details aren't loaded yet" end
     if move.kind == Moves.VENDOR then
         return item.vendor <= 0 and "no vendor buys it" or nil
     elseif move.kind == Moves.BANK or move.kind == Moves.LIST then
         return nil
     end
-    -- By mail from here on.
-    if c.own.failed or (type(c.price) == "table" and c.price.failed) then return "the price lookup failed" end
-    if move.kind ~= Moves.HOLD then -- banked on the bank alt it stays this character's: held for it (Held.lua)
-        if c.own.forMe then return tostring(c.own.reason) end
-        for _, r in ipairs(c.routes or {}) do
-            if ns.Routes.IsMe((ns.Routes.Recipient(r))) and ns.Routes.Matches(r, item, false) then
-                return ns.Routes.What(r) .. " are for this character"
-            end
-        end
-    end
     if move.kind == Moves.PERSON then
         return not Moves.Person(c.people, move.to) and "they have no board any more" or nil
     end
-    if c.hold then return tostring(c.hold) end
-    if move.kind == Moves.SELL and type(c.price) ~= "table" then return "no auction prices to sell it by" end
-    return nil
+    return c.hold and tostring(c.hold) or nil -- to the bank alt
+end
+
+--- Pure: is a move of this item to `to` what Send back does: held here for them, and for nobody else in one stack?
+function Moves.GoesBack(item, to)
+    return item.heldOf ~= nil and not item.heldMixed and Util.NameKey(item.heldOf[1]) == Util.NameKey(to)
 end
 
 --- The verdict that mails an item once to a person no binding of theirs takes it for: as a picked binding's
@@ -164,7 +157,7 @@ function Moves.Apply(item, move, c)
     move.held = Moves.Refused(item, move, c) -- (Moves.CountStays)
     if move.held then return nil end
     local r
-    if move.kind == Moves.PERSON and item.heldOf then -- as Send back mails it (Held.Result), this item only
+    if move.kind == Moves.PERSON and Moves.GoesBack(item, move.to) then -- as Send back mails it (Held.Result), this item only
         r = ns.Held.Result(item.heldOf[1], item.stacks or 1, c.settings)
     elseif move.kind == Moves.KEEP then
         r = ns.Held.Keep(item, item.heldOf or item.releasedOf, item.heldMixed)
@@ -312,6 +305,15 @@ local function instead(item, save)
     end
 end
 
+--- Does a binding naming this character take this item? It keeps its kind here before any binding to somebody else
+--- (Routes.Takers), so one saved beside it would do nothing: Always isn't offered for a player then. The move itself goes.
+function Moves.BoundHere(item)
+    for _, r in ipairs(ns.Routes.List()) do
+        if ns.Routes.IsMe((ns.Routes.Recipient(r))) and ns.Routes.Matches(r, item, false) then return true end
+    end
+    return false
+end
+
 --- "All Alchemy materials to Bob", as an offer (Moves.AlwaysOffer), or nil: for no profession's material, a binding
 --- that is there already, or an item that binding wouldn't take from here (this character's own use, a pin, a binding
 --- to somebody else).
@@ -319,7 +321,7 @@ function Moves.AllOffer(item, to)
     local p = Moves.ProfessionOf(item)
     if not p or ns.Routes.Get(ns.Routes.Key(p.id, to)) then return nil end
     local own, rule = item.own or item.result or {}, item.ruled or item.result or {}
-    if own.neededBy or own.best or own.food or own.spareBag or own.pinned or own.sellPin then return nil end
+    if own.neededBy or own.best or own.food or own.spareBag or own.pinned or own.sellPin or Moves.BoundHere(item) then return nil end
     if rule.to and not rule.once then return nil end
     local what = ns.Routes.What({ profession = p.id })
     return { text = "all " .. what, short = what, profession = p, habit = ns.Habits.Key("p" .. p.id, { kind = Moves.PERSON, to = to }),
@@ -395,6 +397,7 @@ function Moves.OfferFor(item, move)
             tip = "A vendor pin: it stays for the vendor (V), on every character." }
     end
     if move.kind == Moves.SELL or move.kind == Moves.LIST then
+        if type(item.price) ~= "table" then return nil end -- no price source: that pin would do nothing (Valuation)
         return { text = "sell it", saved = name .. " is for the auction house from now on.", save = pin(ns.Pins.SELL),
             tip = "An auction pin: it goes to your bank alt to be sold (AH), from every character." }
     end
@@ -419,7 +422,7 @@ function Moves.OfferFor(item, move)
                 or pin(ns.Pins.BANK, ns.Pins.HereBecause() == "setting" and ns.BankWhere.ALT or nil),
             tip = crafted and "Remembered for this item, on this character." or "A bank pin: your bank alt keeps it (BA)." }
     end
-    if move.kind ~= Moves.PERSON then return nil end
+    if move.kind ~= Moves.PERSON or Moves.BoundHere(item) then return nil end
     local just, all = itemOffer(item, move.to), Moves.AllOffer(item, move.to)
     if just and all then return { text = "...", ask = { to = move.to, just = just, all = all } } end
     return just or all

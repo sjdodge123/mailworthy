@@ -57,7 +57,7 @@ end
 --- Where a move (Moves: { kind, to }) puts `item`, as Model.PlaceOf says it.
 function Model.PlaceOfMove(move, item)
     local M = ns.Moves
-    if move.kind == M.PERSON then return Model.PersonKey(move.to), item and item.heldOf and "back" or nil end
+    if move.kind == M.PERSON then return Model.PersonKey(move.to), item and M.GoesBack(item, move.to) and "back" or nil end
     if move.kind == M.KEEP then return Model.PersonKey(move.to), "held" end
     if move.kind == M.LIST then return Model.AUCTION end
     if move.kind == M.SELL then return Model.ALT, "sell" end
