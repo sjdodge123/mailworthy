@@ -3,7 +3,8 @@
 -- betterbags too"): Baganator, Bagnon, ArkInventory, BetterBags. Each addon is stubbed the way its
 -- source calls us (BagAddons.lua's header): Baganator's corner widget + "ViewComplete", Bagnon's
 -- ContainerItem.Update (its methods copied into each button when it is built), ArkInventory's
--- API.ItemFrameUpdated, BetterBags' item/Updated and item/Clearing messages. Every stub button
+-- API.ItemFrameUpdated, BetterBags' item/Updated and item/Clearing messages; ControllerForever's window kit
+-- (a player's request, 2026-12-28), which has no interface for us. Every stub button
 -- errors on a Lua field written by Mailworthy, and no frame may be created while drawing.
 local loadAddon = require("spec.support.load_addon")
 
@@ -86,7 +87,7 @@ end
 
 local function cleanup()
     _G.Baganator, _G.Bagnon, _G.ArkInventory, _G.ARKINV_Frame1, _G.LibStub = nil, nil, nil, nil, nil
-    _G.Auctionator, _G.DisenchantryDB = nil, nil
+    _G.Auctionator, _G.DisenchantryDB, _G.ControllerForever = nil, nil, nil
 end
 
 -- Baganator ------------------------------------------------------------------------------------------
@@ -641,5 +642,203 @@ describe("bag addons: all four installed", function()
         assert.truthy(report:find("bag addon: ArkInventory loaded, switch arkInventoryTags=on, hooked", 1, true))
         assert.truthy(report:find("bag addon: BetterBags loaded, switch betterBagsTags=on, hooked", 1, true))
         noErrors(ns)
+    end)
+end)
+
+-- ControllerForever ----------------------------------------------------------------------------------
+
+--- ControllerForever's bags window as Mailworthy sees it: a window kit with its live windows by ID, whose
+--- grids share one class, keep a button per place (reused) and note on it the tile it shows. Every draw goes
+--- over all the tiles. `stub.show(grid, tiles)` is one draw with those tiles.
+local function stubControllerForever()
+    local class = {}
+    class.__index = class
+    function class:draw()
+        for i = 1, math.max(#self.want, #self.buttons) do
+            self.buttons[i] = self.buttons[i] or addonButton()
+            rawset(self.buttons[i], "tile", self.want[i])
+        end
+    end
+    local stub = { frame = WowStub.newWidget("Frame", "ControllerForeverWin_bags") }
+    function stub.grid() return setmetatable({ buttons = {}, want = {} }, class) end
+    local kit = { live = {} }
+    function kit.refresh(inst) if inst.open then inst.grid:draw() end end
+    stub.inst = { open = true, frame = stub.frame, grid = stub.grid() }
+    kit.live.bags = stub.inst
+    stub.kit = kit
+    _G.ControllerForever = { Kit = kit, Inv = { ID = "bags" } }
+    function stub.show(grid, tiles) grid.want = tiles grid:draw() end
+    return stub
+end
+
+local function cfTile(bag, slot, itemID)
+    return { item = { bag = bag, slot = slot, itemID = itemID, key = bag .. ":" .. slot } }
+end
+
+describe("bag addons: ControllerForever", function()
+    local ns, cf, grid
+    before_each(function()
+        ns = setup()
+        cf = stubControllerForever()
+        grid = cf.inst.grid
+        login(ns)
+    end)
+    after_each(function() noErrors(ns) cleanup() end)
+
+    --- The window's first refresh, with these tiles.
+    local function open(tiles)
+        grid.want = tiles
+        cf.kit.refresh(cf.inst)
+    end
+    local function tags(g)
+        local out = {}
+        for i, b in ipairs((g or grid).buttons) do out[i] = tagOf(b) or "-" end
+        return table.concat(out, " ")
+    end
+
+    it("tags its tiles from the first refresh on, the empty slots' tile never, and creates no frame", function()
+        assert.is_true(ns.BagAddons.Installed("controllerForever"))
+        local frames, restore = countFrames()
+        open({ cfTile(0, 1, COPPER), cfTile(0, 2, LINEN), cfTile(0, 3, RING), { wide = true, text = "12 empty slots" } })
+        assert.equal("AH V DE -", tags())
+        cf.show(grid, { cfTile(0, 2, LINEN), { wide = true }, cfTile(0, 1, COPPER) })
+        assert.equal("V - AH -", tags(), "buttons reused for other tiles, one hidden")
+        cf.show(grid, { cfTile(0, 2, COPPER) })
+        assert.equal("- - - -", tags(), "it shows Copper Ore where Linen Cloth is: drawn once it catches up")
+        restore()
+        assert.equal(0, frames[1])
+    end)
+
+    it("a D-pad step redraws every tile: only what changed is tagged again", function()
+        local tiles = { cfTile(0, 1, COPPER), cfTile(0, 2, LINEN), cfTile(0, 3, RING) }
+        open(tiles)
+        local n, real = 0, ns.Border.DrawBagSlot
+        ns.Border.DrawBagSlot = function(...) n = n + 1 return real(...) end
+        cf.show(grid, tiles)
+        assert.equal(0, n)
+        cf.show(grid, { tiles[1], cfTile(0, 2, LINEN), tiles[3] })
+        assert.equal(1, n)
+        -- A scan's input changed with nothing redrawn (an ammo stack): the next step tags all of them anew.
+        ns.BankAlt.Invalidate()
+        cf.show(grid, tiles)
+        assert.equal(4, n)
+        ns.Border.DrawBagSlot = real
+        assert.equal("AH V DE", tags())
+    end)
+
+    it("a lock and the Mailworthy window opening show the glow at once; closed, it is right when opened again", function()
+        local tiles = { cfTile(0, 1, COPPER), cfTile(0, 2, LINEN) }
+        open(tiles)
+        MailworthyCharDB.lockedItems[COPPER] = { link = "Copper Ore" }
+        openWindow(ns)
+        assert.is_true(glowing(ns, grid.buttons[1]))
+        assert.is_false(glowing(ns, grid.buttons[2]))
+        cf.inst.open = false
+        ns.MailWindow.Frame():Hide()
+        cf.inst.open = true
+        cf.show(grid, tiles) -- the very same tiles
+        assert.is_false(glowing(ns, grid.buttons[1]))
+    end)
+
+    it("the simple layout and the bank's bags side are tagged too; the bank itself isn't valued", function()
+        open({ cfTile(0, 1, COPPER) })
+        cf.inst.simpleGrid = cf.grid()
+        cf.show(cf.inst.simpleGrid, { cfTile(0, 2, LINEN) })
+        assert.equal("V", tags(cf.inst.simpleGrid))
+        cf.inst.bankGrids = { bank = cf.grid(), bags = cf.grid() }
+        WowStub.setBag(6, 1, WowStub.item(COPPER, "Copper Ore", { count = 5, sell = 5 }))
+        cf.show(cf.inst.bankGrids.bank, { cfTile(6, 1, COPPER) })
+        cf.show(cf.inst.bankGrids.bags, { cfTile(0, 1, COPPER) })
+        assert.equal("-", tags(cf.inst.bankGrids.bank))
+        assert.equal("AH", tags(cf.inst.bankGrids.bags))
+    end)
+
+    it("leaves its other windows and the saved bank alone", function()
+        local other = cf.grid()
+        cf.kit.live.minibag = { open = true, grid = other, frame = cf.frame }
+        other.want = { cfTile(0, 1, COPPER) }
+        cf.kit.refresh(cf.kit.live.minibag)
+        assert.equal("-", tags(other), "refreshed before the bags ever opened")
+        open({ cfTile(0, 1, COPPER) })
+        cf.show(other, { cfTile(0, 2, LINEN) })
+        cf.inst.awayGrid = cf.grid()
+        cf.show(cf.inst.awayGrid, { cfTile(0, 1, COPPER) })
+        assert.equal("-", tags(other))
+        assert.equal("-", tags(cf.inst.awayGrid))
+    end)
+
+    it("the legend is under its window, and the report says so", function()
+        local made = {}
+        rawset(cf.frame, "CreateFontString", function()
+            made[#made + 1] = WowStub.newWidget("FontString")
+            return made[#made]
+        end)
+        open({ cfTile(0, 1, COPPER) })
+        cf.show(grid, { cfTile(0, 2, LINEN) })
+        assert.equal(1, #made)
+        assert.truthy(made[1].text:find("AH", 1, true))
+        assert.truthy(ns.Report.Build():find("bag addon: ControllerForever loaded, switch controllerForeverTags=on, hooked, "
+            .. "1 button(s) seen, 0 error(s), legend shown under its bags", 1, true))
+        MailworthyDB.features.controllerForeverTags = false
+        ns.Border.RefreshAll()
+        assert.equal("-", tags(), "switched off")
+        assert.equal("", made[1].text)
+        cf.show(grid, { cfTile(0, 1, COPPER) })
+        assert.equal("-", tags())
+        MailworthyDB.features.controllerForeverTags = true
+        ns.Border.RefreshAll()
+        assert.equal("AH", tags())
+    end)
+
+    it("in a fight a tile whose slot got another item is tagged as that item, whoever hears of it first", function()
+        for _, bagsFirst in ipairs({ true, false }) do
+            WowStub.setBag(0, 1, WowStub.item(COPPER, "Copper Ore", { count = 5, sell = 5 }))
+            local tile = cfTile(0, 1, COPPER)
+            open({ tile })
+            cf.show(grid, { tile })
+            ns.BankAlt.Redraw()
+            assert.equal("AH", tags())
+            WowStub.setBag(0, 1, WowStub.item(RING, "Green Ring", { quality = 2, class = 4, sell = 50 }))
+            local function catchUp() tile.item.crNow = { name = "Green Ring" } cf.show(grid, { tile }) end
+            if bagsFirst then ns.BankAlt.Redraw() catchUp() else catchUp() ns.BankAlt.Redraw() end
+            assert.equal("DE", tags())
+            assert.equal(COPPER, tile.item.itemID, "still under its old ID there")
+        end
+    end)
+
+    it("closed, it draws ahead for the next fight: nothing is scanned or tagged until it opens", function()
+        local tiles = { cfTile(0, 1, COPPER) }
+        open(tiles)
+        cf.inst.open = false
+        ns.BankAlt.Invalidate()
+        local n, real = 0, ns.Bags.Evaluate
+        ns.Bags.Evaluate = function(...) n = n + 1 return real(...) end
+        cf.show(grid, { cfTile(0, 2, LINEN) })
+        assert.equal(0, n)
+        cf.inst.open = true
+        cf.show(grid, grid.want)
+        ns.Bags.Evaluate = real
+        assert.equal("V", tags())
+    end)
+
+    it("its Bags part loaded after login is hooked too", function()
+        _G.ControllerForever = nil
+        ns = setup()
+        login(ns)
+        assert.is_false(ns.BagAddons.Installed("controllerForever"))
+        cf = stubControllerForever()
+        grid = cf.inst.grid
+        ns.Fire("ADDON_LOADED", "ControllerForever_Bags")
+        open({ cfTile(0, 1, COPPER) })
+        assert.equal("AH", tags())
+    end)
+
+    it("without its Bags part, or with a kit it doesn't know, nothing is hooked", function()
+        for _, odd in ipairs({ { Kit = cf.kit }, { Inv = { ID = "bags" } }, { Inv = {}, Kit = { live = {} } }, "text" }) do
+            _G.ControllerForever = odd
+            ns = setup()
+            login(ns)
+            assert.is_false(ns.BagAddons.Installed("controllerForever"))
+        end
     end)
 end)

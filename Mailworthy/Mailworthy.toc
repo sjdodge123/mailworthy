@@ -5,7 +5,7 @@
 ## Version: @project-version@
 ## X-Curse-Project-ID: 1743661
 ## IconTexture: Interface\AddOns\Mailworthy\Textures\Icon
-## OptionalDeps: Auctionator, TradeSkillMaster, DisenchantValue, Disenchantry, Baganator, Bagnon, ArkInventory, BetterBags
+## OptionalDeps: Auctionator, TradeSkillMaster, DisenchantValue, Disenchantry, Baganator, Bagnon, ArkInventory, BetterBags, ControllerForever, ControllerForever_Bags
 ## SavedVariables: MailworthyDB
 ## SavedVariablesPerCharacter: MailworthyCharDB
 

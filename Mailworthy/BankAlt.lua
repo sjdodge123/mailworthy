@@ -122,6 +122,7 @@ end
 
 function BankAlt.Refresh()
     cache.dirty = false
+    cache.stamp = (cache.stamp or 0) + 1
     cache.bySlot, cache.byLink, cache.byItemID = {}, {}, {}
     local keys = {}
     cache.result = ns.Bags.Evaluate(BankAlt.Settings())
@@ -206,6 +207,13 @@ end
 function BankAlt.ItemFor(itemID)
     if itemID == nil or not BankAlt.Wanted() then return nil end
     return current().byItemID[itemID]
+end
+
+--- A number that changes with every new scan of the tags (scanned now if something it reads changed); 0 while
+--- nothing is tagged. For a bag addon that redraws every tile on each step (ControllerForever): the same
+--- number and the same tile need no new tag.
+function BankAlt.Stamp()
+    return BankAlt.Wanted() and current().stamp or 0
 end
 
 --- Does this button show one of our tags right now? (Baganator: our corner widget holds its corner

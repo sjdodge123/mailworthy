@@ -372,6 +372,15 @@ call `SendMail` anyway. Every Mailer timer checks the run id and `busy`.
   valued); in Baganator the tag sits on our corner widget (top left by default, the player's corner
   otherwise; it holds the corner while a tag shows); the legend under each bag window, since nothing
   may be hover-only. The Baganator widget kept its v0.2x ID so its corner setting carries over.
+- ControllerForever's bags (2026-12-28, a player's comment passed on by the operator: "Also can you make your
+  labels work on Controller Forever bags?"): its 4.2.8 has its own window, "CF Bags and Bank" (its page of
+  October named none). All Rights Reserved: read, nothing copied. No interface for other addons, so its global
+  window kit is post-hooked (BagAddons.lua's header). Its `draw` runs over every tile on each D-pad step, so a
+  tile is tagged again only when it changed or the tags were scanned anew (`BankAlt.Stamp`). Codex review: a slot
+  refilled in a fight keeps the old item's ID on its tile (`item.crNow` marks it), its Bags part may load after
+  login, and it draws the closed window ahead of a fight (skipped); a spec for each. Labels only: the
+  bank dock beside its bank window and L3 / Alt+click locking on its tiles aren't built (`BagAddons.BankView`
+  doesn't know it).
 - Mailworthy mark (operator, 2026-11-08: "i want an a mailworthy icon or some sort of indicator on
   the mailworth ui when a player's name is mentioned showing if they have mailworthy as well"): the
   addon icon after the name (`Comms.Mark`), from the peers Comms already keeps, no new message.

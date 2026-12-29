@@ -48,7 +48,8 @@ ns.Features = { DEFAULTS = {
     minimapButton = true, bankAltTags = true, tooltipLines = true, comms = true, staleNudge = true, crafterOffer = true,
     tiers = true, tierCheck = true, guildTemplate = true, ledger = true, questNeeds = true, autoOpen = true,
     returnToSender = true, bankAltMail = true, peerMark = true, versionNotice = true, tripNudge = true,
-    baganatorTags = true, bagnonTags = true, arkInventoryTags = true, betterBagsTags = true, auctionatorTags = true,
+    baganatorTags = true, bagnonTags = true, arkInventoryTags = true, betterBagsTags = true,
+    controllerForeverTags = true, auctionatorTags = true,
     priceWatch = true, -- Prices.WatchWrites: a post-hook on Auctionator's price writes (tags follow the Selling tab)
     tsmAge = true, -- Prices.TSMDataTime: TSM's realm data age, read from its AppHelper (fresher source per item)
     tsmSignals = true, -- Prices.TSMSignals: TSM's market value and sale rate in every auction verdict
