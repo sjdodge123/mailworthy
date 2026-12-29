@@ -34,32 +34,43 @@
 --     `bags/Draw/Bank/Done` (sent after each bag draw) and `bags/DesignChanged`. The legend goes
 --     under `addon.Bags.Backpack.frame`. BetterBags initialises its events
 --     at its own ADDON_LOADED, before ours (an OptionalDep).
+--   * ControllerForever (4.2.8, its "CF Bags and Bank"; a player's request, passed on by the operator,
+--     2026-12-28: "Also can you make your labels work on Controller Forever bags?"): it has no interface for
+--     other addons, so its global window kit is post-hooked. `ControllerForever.Kit.live[<Inv.ID>]` is its one
+--     bags window; its grids (`grid`, `fullGrid`, `simpleGrid`, `bankGrids`) keep their tiles in `buttons`,
+--     each with the `tile` it shows (`tile.item`: bag, slot, itemID), all read only. A grid's class is local
+--     there, so the first `Kit.refresh` of the window finds it from a grid, and its `draw` is hooked. The
+--     saved bank away from a banker (`awayGrid`) and the menu's sample window get no tags. `draw` runs for all
+--     tiles on every D-pad step: only a tile that changed, or a new scan (BankAlt.Stamp), is drawn again.
+--     Its tiles are plain buttons with the top left corner free; the legend goes under its window.
 --
 -- Every button is drawn by Border.DrawBagSlot / Border.RefreshButton, the one helper the game's
 -- bags and Auctionator's views use too: what is in the bag slot right now, cleared when the slot is
 -- empty, when the addon shows something else there, or when it shows another character's bags.
 -- Textures and font strings live in Border's and BankAlt's weak tables keyed by button; nothing is
 -- written on the addons' frames, and no frame is created (the legend font strings are regions).
--- Switches: /mw feature baganatorTags / bagnonTags / arkInventoryTags off; each does nothing while
+-- Switches: /mw feature baganatorTags / bagnonTags / arkInventoryTags / betterBagsTags / controllerForeverTags off; each does nothing while
 -- its addon isn't loaded. Every call into an addon is pcall'd (README "Beta unknowns").
 local _, ns = ...
 
 local BagAddons = {}
 ns.BagAddons = BagAddons
 
-BagAddons.LIST = { "baganator", "bagnon", "arkInventory", "betterBags" }
+BagAddons.LIST = { "baganator", "bagnon", "arkInventory", "betterBags", "controllerForever" }
 BagAddons.FEATURE = { baganator = "baganatorTags", bagnon = "bagnonTags", arkInventory = "arkInventoryTags",
-    betterBags = "betterBagsTags" }
-BagAddons.NAME = { baganator = "Baganator", bagnon = "Bagnon", arkInventory = "ArkInventory", betterBags = "BetterBags" }
+    betterBags = "betterBagsTags", controllerForever = "controllerForeverTags" }
+BagAddons.NAME = { baganator = "Baganator", bagnon = "Bagnon", arkInventory = "ArkInventory", betterBags = "BetterBags",
+    controllerForever = "ControllerForever" }
 -- Kept from v0.2x's lock-glow-only widget: Baganator remembers the corner it auto-added under this ID.
 BagAddons.BAGANATOR_ID = "mailworthy_lock"
 BagAddons.BAGANATOR_LABEL = "Mailworthy tags and lock glow"
 
 local weak = { __mode = "k" }
 local seen = { baganator = setmetatable({}, weak), bagnon = setmetatable({}, weak),
-    arkInventory = setmetatable({}, weak), betterBags = setmetatable({}, weak) }
+    arkInventory = setmetatable({}, weak), betterBags = setmetatable({}, weak), controllerForever = setmetatable({}, weak) }
     -- button -> true (ArkInventory: { loc, bag, slot }; BetterBags: decoration -> its item)
-local installed, errors, legends = {}, { baganator = 0, bagnon = 0, arkInventory = 0, betterBags = 0 }, {}
+local installed, legends = {}, {}
+local errors = { baganator = 0, bagnon = 0, arkInventory = 0, betterBags = 0, controllerForever = 0 }
 local baganatorOwners = setmetatable({}, weak) -- widget -> its item button
 local baganatorWidgets = setmetatable({}, weak) -- item button -> our widget
 local baganatorLegends = setmetatable({}, weak) -- Baganator's backpack frame -> our legend
@@ -498,10 +509,137 @@ function BagAddons.InstallBetterBags()
     return true
 end
 
--- All four -------------------------------------------------------------------------------------------
+-- ControllerForever ----------------------------------------------------------------------------------
+
+--- Its window kit and the ID of its bags window, or nil (not loaded, or its Bags part is off).
+local function cfKit()
+    local cf = rawget(_G, "ControllerForever")
+    if type(cf) ~= "table" or type(cf.Inv) ~= "table" then return nil end
+    local kit = cf.Kit
+    if type(kit) ~= "table" or type(kit.refresh) ~= "function" or type(kit.live) ~= "table" then return nil end
+    return kit, cf.Inv.ID
+end
+
+local function cfWindow()
+    local kit, id = cfKit()
+    local inst = kit and id ~= nil and kit.live[id]
+    return type(inst) == "table" and inst or nil
+end
+
+--- fn(grid) for each of the window's grids that show live slots (the full or the simple one, the bank's two).
+local function eachCFGrid(inst, fn)
+    local bank = type(inst.bankGrids) == "table" and inst.bankGrids or {}
+    local done = {}
+    for _, grid in pairs({ a = inst.grid, b = inst.fullGrid, c = inst.simpleGrid, d = bank.bank, e = bank.bags }) do
+        if type(grid) == "table" and type(grid.buttons) == "table" and not done[grid] then
+            done[grid] = true
+            fn(grid)
+        end
+    end
+end
+
+local cfDrawn = setmetatable({}, weak) -- tile button -> the tile it was last tagged for
+local cfSwapped = setmetatable({}, weak) -- tile button -> its item's `crNow` then (see drawCF)
+local cfStamp -- the tags' scan those tags came from
+local cfHooked = setmetatable({}, weak) -- its grid class, once its draw is hooked
+
+local function clearCF()
+    for button in pairs(seen.controllerForever) do pcall(ns.Border.Clear, button) end
+    for _, t in ipairs({ seen.controllerForever, cfDrawn }) do for k in pairs(t) do t[k] = nil end end
+    setLegend("controllerForever", legends.controllerForever)
+end
+
+--- Tag a grid's tiles that changed since they were last tagged. In a fight its tiles keep their places: one
+--- whose slot got another item shows that item, still under the old one's ID, with a new `item.crNow` at each
+--- change (its fight.refreshTiles; Codex review, 2026-12-28). What it shows then is what is in the slot.
+local function drawCF(inst, grid, wanted)
+    if not BagAddons.On("controllerForever") then
+        if next(seen.controllerForever) then clearCF() end
+        return
+    end
+    local stamp, fresh = ns.BankAlt.Stamp(), false
+    if stamp ~= cfStamp then
+        cfStamp = stamp
+        for button in pairs(cfDrawn) do cfDrawn[button] = nil end
+    end
+    for _, button in ipairs(grid.buttons) do
+        local tile = button.tile
+        local item = type(tile) == "table" and type(tile.item) == "table" and tile.item or nil
+        local swapped = item and item.crNow or nil
+        if tile == nil then
+            if cfDrawn[button] then
+                ns.Border.Clear(button)
+                cfDrawn[button] = nil
+            end
+        elseif cfDrawn[button] ~= tile or cfSwapped[button] ~= swapped then
+            seen.controllerForever[button] = true
+            -- Without an item: the empty slots' count, a bank bag slot.
+            if item and type(item.bag) == "number" and type(item.slot) == "number" then
+                ns.Border.DrawBagSlot(button, item.bag, item.slot, not swapped and tonumber(item.itemID) or nil, wanted)
+            else
+                ns.Border.Clear(button)
+            end
+            cfDrawn[button], cfSwapped[button], fresh = tile, swapped, true
+        end
+    end
+    if fresh then setLegend("controllerForever", legendUnder("controllerForever", inst.frame)) end
+end
+
+--- The post-hook on its grids' draw: other windows of its (Auction House, item picker) draw with it too, and
+--- it readies the closed bags window for the next fight; opening that one draws it again.
+function BagAddons.ControllerForeverDrawn(drawn)
+    local inst = cfWindow()
+    if not inst or not inst.open then return end
+    local ok, err = pcall(eachCFGrid, inst, function(grid)
+        if grid == drawn then drawCF(inst, grid) end
+    end)
+    if not ok then logError("controllerForever", err) end
+end
+
+--- The post-hook on Kit.refresh, until the bags window has drawn once: its grids' class is known then.
+function BagAddons.ControllerForeverRefreshed(shown)
+    if next(cfHooked) or type(shown) ~= "table" or shown ~= cfWindow() then return end
+    local ok, err = pcall(eachCFGrid, shown, function(grid)
+        local meta = getmetatable(grid)
+        local class = type(meta) == "table" and meta.__index
+        if type(class) == "table" and type(rawget(class, "draw")) == "function" and not cfHooked[class] then
+            hooksecurefunc(class, "draw", BagAddons.ControllerForeverDrawn)
+            cfHooked[class] = true
+        end
+        drawCF(shown, grid)
+    end)
+    if not ok then logError("controllerForever", err) end
+end
+
+--- Everything on screen again. A closed window's tiles are only forgotten: opening it draws every one.
+local function redrawCF(wanted)
+    for button in pairs(cfDrawn) do cfDrawn[button] = nil end
+    local inst = cfWindow()
+    if not BagAddons.On("controllerForever") then return clearCF() end
+    if not inst or not inst.open then return end
+    local ok, err = pcall(eachCFGrid, inst, function(grid) drawCF(inst, grid, wanted) end)
+    if not ok then logError("controllerForever", err) end
+end
+
+function BagAddons.InstallControllerForever()
+    if installed.controllerForever then return true end
+    local kit = cfKit()
+    if not kit then return false end
+    local ok, err = pcall(hooksecurefunc, kit, "refresh", BagAddons.ControllerForeverRefreshed)
+    if not ok then
+        ns.Log.Add("bagaddons", "ControllerForever hook failed: %s", tostring(err))
+        return false
+    end
+    installed.controllerForever = true
+    ns.Log.Add("bagaddons", "ControllerForever: tags and lock glow hooked (its bags window)")
+    return true
+end
+
+-- All of them -------------------------------------------------------------------------------------------
 
 local INSTALL = { baganator = BagAddons.InstallBaganator, bagnon = BagAddons.InstallBagnon,
-    arkInventory = BagAddons.InstallArkInventory, betterBags = BagAddons.InstallBetterBags }
+    arkInventory = BagAddons.InstallArkInventory, betterBags = BagAddons.InstallBetterBags,
+    controllerForever = BagAddons.InstallControllerForever }
 
 function BagAddons.Install()
     for _, key in ipairs(BagAddons.LIST) do
@@ -522,6 +660,7 @@ function BagAddons.RefreshAll(wanted)
     if installed.bagnon then redrawBagnon(wanted) end
     if installed.arkInventory then redrawArk(wanted) end
     if installed.betterBags then redrawBetterBags(wanted) end
+    if installed.controllerForever then redrawCF(wanted) end
 end
 
 local function loaded(name)
@@ -540,7 +679,8 @@ local function version(name)
     return ok and v or nil
 end
 
-local PRESENT = { baganator = baganatorAPI, bagnon = bagnonClass, arkInventory = arkAPI, betterBags = betterBagsEvents }
+local PRESENT = { baganator = baganatorAPI, bagnon = bagnonClass, arkInventory = arkAPI, betterBags = betterBagsEvents,
+    controllerForever = cfKit }
 
 -- Bank windows ---------------------------------------------------------------------------------------
 -- A bag addon that replaces the bags replaces the bank too, so the bank dock (BankDock.lua) had no window
@@ -649,8 +789,10 @@ end
 ns.Border.AddRefresher(function(wanted) BagAddons.RefreshAll(wanted) end)
 
 -- At our ADDON_LOADED (after Core's Init): before Bagnon builds its buttons. PLAYER_LOGIN again for
--- an addon loaded after us (Install is idempotent).
+-- an addon loaded after us (Install is idempotent). ControllerForever's Bags part is an addon of its own: also
+-- when that loads later in the session.
 ns.On("ADDON_LOADED", function(name)
     if name == ns.NAME then BagAddons.Install() end
+    if name == "ControllerForever_Bags" and BagAddons.On("controllerForever") then BagAddons.InstallControllerForever() end
 end)
 ns.On("PLAYER_LOGIN", function() BagAddons.Install() end)
