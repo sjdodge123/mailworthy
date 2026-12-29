@@ -204,10 +204,12 @@ function Vendor.Items()
             -- Never one another player mailed this character, as on the list above (Codex review,
             -- 2026-12-10: gear mailed here, equipped and taken off again was listed and counted; the sale's
             -- own re-check refused it, so the count, the total and the question were wrong, never a sale).
-            if owed[item.itemID] and #owed[item.itemID] > 0 then
+            -- (but for one the player put there on the board, as above)
+            local put = item.result.moved == ns.Moves.VENDOR
+            if owed[item.itemID] and #owed[item.itemID] > 0 and not put then
                 heldForReturn = heldForReturn + #item.slots
                 out.unlisted[#out.unlisted + 1] = { item = item, why = Vendor.OWED }
-            elseif ns.Valuation.Is(item.result, ns.Valuation.K.soulbound) and not item.locked and not item.noValue
+            elseif (put or ns.Valuation.Is(item.result, ns.Valuation.K.soulbound)) and not item.locked and not item.noValue
                 and (item.vendor or 0) > 0 then
                 out.soulbound[#out.soulbound + 1] = item
             else

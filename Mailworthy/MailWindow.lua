@@ -391,6 +391,7 @@ end
 ns.On("PLAYER_LOGIN", function()
     UI.Create()
     if ns.Features.On("tooltipLines") then UI.InstallTooltip() end
+    if ns.Board.Available() then UI.InstallCompare() end
     ns.Locks.OnChanged(refreshIfShown)
     ns.Pins.OnChanged(refreshIfShown)
     ns.BankWhere.OnChanged(refreshIfShown)

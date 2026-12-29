@@ -175,6 +175,171 @@ describe("Leather board at the vendor and the bank", function()
             assert.same({ HERB, FANG, PELT, PANTS }, sold())
         end)
 
+        -- (operator, 2026-12-29: "Mail being refused is fine, since they're soulbound, but I should still be able to move
+        -- them from vendor to bank or my bags")
+        describe("a soulbound item", function()
+            local VEST = 2
+            local function pants(slot, o)
+                o = o or {}
+                put(slot or 6, PANTS, "Brawler's Pants", 1, nil, { bound = o.bound ~= false, quality = 2, sell = o.sell or 300,
+                    class = 4, quest = o.quest })
+            end
+            local function find(id, bound)
+                for item, key in pairs(B.model.at) do
+                    if item.itemID == id and (bound == nil or (item.bound == true) == bound) then return item, key end
+                end
+            end
+
+            it("goes to the bank's shelf, is not sold with the rest, and is banked at the bank", function()
+                pants()
+                merchant()
+                assert.is_nil(move(PANTS, ns.Moves.BANK), "nothing in its way")
+                assert.equal("Brawler's Pants waits for your bank, this once.", B.message:GetText())
+                assert.is_false(_G.MailworthyBoardAlways:IsVisible(), "a bank pin does nothing for a soulbound item")
+                assert.same({ BAR, PANTS }, on("bank"))
+                assert.same({ HERB, FANG, PELT }, on("vendor"))
+                _G.MailworthyBoardVendorAll:Click()
+                run(ns.Vendor)
+                assert.same({ HERB, FANG, PELT }, sold(), "one press: nothing soulbound left to ask about")
+                leave()
+                bank()
+                assert.same({ BAR, PANTS }, on("bank"))
+                _G.MailworthyBoardBankAll:Click()
+                run(ns.BankDock)
+                assert.same({ BAR, PANTS }, banked())
+                assert.same({}, ns.Pins.List(), "no rule was made")
+            end)
+
+            it("goes to your bags, and Undo brings it back; Always locks it", function()
+                pants()
+                merchant()
+                assert.is_nil(move(PANTS, ns.Moves.BAGS))
+                assert.same({ PANTS }, on("bags"))
+                assert.same({ HERB, FANG, PELT }, on("vendor"))
+                assert.equal("you moved it", rowOf(PANTS).why:GetText())
+                _G.MailworthyBoardUndo:Click()
+                assert.same({ HERB, FANG, PELT, PANTS }, on("vendor"))
+                move(PANTS, ns.Moves.BAGS)
+                assert.equal("Always: locked", _G.MailworthyBoardAlways:GetText())
+                _G.MailworthyBoardAlways:Click()
+                assert.is_true(ns.Locks.IsItemLocked(PANTS))
+                assert.same({ PANTS }, on("bags"))
+            end)
+
+            it("the mail's places say why not, and take nothing", function()
+                pants()
+                merchant()
+                assert.equal("it is soulbound", move(PANTS, ns.Moves.SELL))
+                assert.is_true(ns.Board.Carrying(), "still in hand")
+                ns.Board.Cancel()
+                assert.equal("it is soulbound", move(PANTS, ns.Moves.HOLD))
+                ns.Board.Cancel()
+                assert.same({ HERB, FANG, PELT, PANTS }, on("vendor"))
+            end)
+
+            it("several at once, soulbound or not", function()
+                pants()
+                put(7, VEST, "Earth Warder's Vest", 1, nil, { bound = true, quality = 2, sell = 400, class = 4 })
+                merchant()
+                for _, id in ipairs({ PANTS, VEST, PELT }) do assert.is_true(ns.Board.Select((find(id)))) end
+                _G.MailworthyBoardMovePicked:Click()
+                for _, c in ipairs(B.shelves.bank.covers) do if c:IsShown() then c:Click() break end end
+                assert.same({ VEST, BAR, PELT, PANTS }, on("bank"))
+                assert.same({ HERB, FANG }, on("vendor"))
+            end)
+
+            it("the bags change with it in hand: it stays in hand", function()
+                pants()
+                merchant()
+                rowOf(PANTS).mark:Click()
+                put(7, 4867, "Broken Scorpid Leg", 1, nil, { quality = 0, sell = 16, class = 15 })
+                ns.Fire("BAG_UPDATE_DELAYED")
+                assert.is_true(ns.Board.Carrying())
+                ns.Board.Cancel()
+            end)
+
+            it("at the bank it stands on the vendor's shelf, and goes to the bank's and back", function()
+                pants()
+                bank()
+                assert.same({ HERB, FANG, PELT, PANTS }, on("vendor"))
+                assert.is_nil(move(PANTS, ns.Moves.BANK))
+                assert.same({ BAR, PANTS }, on("bank"))
+                assert.is_nil(move(PANTS, ns.Moves.VENDOR))
+                assert.same({ HERB, FANG, PELT, PANTS }, on("vendor"))
+                assert.same({ BAR }, on("bank"))
+            end)
+
+            it("another of the same item that isn't soulbound has a place of its own", function()
+                pants(6)
+                pants(7, { bound = false })
+                merchant()
+                local _, was = find(PANTS, false)
+                assert.is_true(ns.Board.PickUp((find(PANTS, true)), "arrows"))
+                for _, c in ipairs(B.shelves.bank.covers) do if c:IsShown() then c:Click() break end end
+                assert.equal("bank", select(2, find(PANTS, true)))
+                assert.equal(was, select(2, find(PANTS, false)), "the other one is where it was")
+                WowStub.setBag(0, 7, nil)
+                ns.Fire("BAG_UPDATE_DELAYED")
+                assert.equal("bank", select(2, find(PANTS, true)), "the other one left the bags: this one's move stands")
+                WowStub.setBag(0, 6, nil)
+                ns.Fire("BAG_UPDATE_DELAYED")
+                pants(6)
+                ns.Fire("BAG_UPDATE_DELAYED")
+                assert.equal("vendor", select(2, find(PANTS, true)), "it left: a later one follows its own rule")
+            end)
+
+            it("the mailbox's board doesn't list it, moved or not, and mails it to nobody", function()
+                pants()
+                merchant()
+                move(PANTS, ns.Moves.BANK)
+                leave()
+                ns.Fire("MAIL_SHOW")
+                MailFrame:Show()
+                SendMailFrame:Show()
+                ns.MailWindow.Show("send")
+                for _, key in ipairs({ "alt", "vendor", "bank", "bags" }) do
+                    for _, id in ipairs(on(key)) do assert.are_not.equal(PANTS, id, key) end
+                end
+                for _, item in ipairs(ns.MailWindow.Result().mail) do assert.are_not.equal(PANTS, item.itemID) end
+                MailFrame:Hide()
+                ns.Fire("MAIL_CLOSED")
+                merchant()
+                assert.same({ BAR, PANTS }, on("bank"), "its move to the bank waits for the bank")
+            end)
+
+            it("one another player mailed here is sold only once the player put it on the vendor's", function()
+                ns.Fire("MAIL_SHOW")
+                WowStub.state.inbox = { { sender = BOB, subject = "for you", daysLeft = 29.9,
+                    items = { { itemID = PANTS, name = "Brawler's Pants", count = 1 } } } }
+                TakeInboxItem(1, 1)
+                ns.Fire("MAIL_SUCCESS", PANTS)
+                WowStub.state.inbox = {}
+                WowStub.runTimers(2)
+                ns.Fire("MAIL_CLOSED")
+                WowStub.setBag(0, 5, nil)
+                pants()
+                merchant()
+                assert.same({ PANTS }, on("bags"))
+                assert.is_nil(move(PANTS, ns.Moves.VENDOR))
+                assert.same({ HERB, PELT, PANTS }, on("vendor"))
+                assert.equal(1, #ns.Vendor.Listed().soulbound, "Vendor all asks about it")
+                actOf(PANTS):Click()
+                run(ns.Vendor)
+                assert.same({ PANTS }, sold())
+            end)
+
+            it("a quest's one still can't be moved at all", function()
+                pants(6, { quest = true })
+                local result = ns.Bags.Evaluate(ns.BankAlt.Settings())
+                local item
+                for _, it in ipairs(result.unmailable) do if it.itemID == PANTS then item = it end end
+                for _, kind in ipairs({ ns.Moves.BANK, ns.Moves.VENDOR, ns.Moves.BAGS, ns.Moves.SELL }) do
+                    assert.is_truthy(ns.Moves.Refused(item, { kind = kind }, { own = item.own }), kind)
+                end
+                assert.is_truthy(ns.Board.WhyFixed(item))
+            end)
+        end)
+
         it("the question is about what it named: something picked up meanwhile is asked about anew", function()
             put(6, PANTS, "Brawler's Pants", 1, nil, { bound = true, quality = 2, sell = 300, class = 4 })
             merchant()
@@ -504,6 +669,24 @@ describe("Leather board at the vendor and the bank", function()
             assert.equal("settings", ns.PadKey.Wanted())
         end)
 
+        it("Square takes a soulbound item to the bank's shelf or the bags, never to the mail's", function()
+            put(6, PANTS, "Brawler's Pants", 1, nil, { bound = true, quality = 2, sell = 300, class = 4 })
+            merchant()
+            tick()
+            ns.Nav.Select(rowOf(PANTS).button)
+            pad("Square")
+            assert.is_true(ns.Board.Carrying())
+            local seen = {}
+            for _ = 1, 4 do
+                seen[ns.Nav.Current().move.kind] = true
+                pad("Square")
+            end
+            assert.same({ [ns.Moves.BANK] = true, [ns.Moves.BAGS] = true }, seen)
+            while ns.Nav.Current().move.kind ~= ns.Moves.BANK do pad("Square") end
+            pad("Cross")
+            assert.same({ BAR, PANTS }, on("bank"))
+        end)
+
         it("Sell by Cross: the button beside the item is one D-pad press away", function()
             merchant()
             tick()
@@ -513,6 +696,120 @@ describe("Leather board at the vendor and the bank", function()
             pad("Cross")
             run(ns.Vendor)
             assert.same({ FANG }, sold())
+        end)
+    end)
+
+    -- (operator, 2026-12-29: "The tooltips make it hard to see my items. ... they cover nearly the whole window")
+    describe("tooltips", function()
+        local tips -- the game's two comparison tooltips
+        local function compare(...) -- what the game does with them: beside the tooltip, on the side with more screen
+            for i, size in ipairs({ ... }) do
+                tips[i]:SetSize(size[1], size[2])
+                tips[i]:ClearAllPoints()
+                tips[i]:SetPoint("TOPLEFT", GameTooltip, "TOPRIGHT")
+                tips[i]:Show()
+            end
+        end
+        -- The window at `left`, `width` wide, on a screen of `screen` by 768.
+        local function screen(wide, left, width)
+            local window = ns.Vendor.Frame()
+            rawset(UIParent, "w", wide)
+            rawset(window, "GetLeft", function() return left end)
+            rawset(window, "GetRight", function() return left + width end)
+            rawset(window, "GetTop", function() return 700 end)
+        end
+        local was
+        before_each(function()
+            was = { _G.TooltipComparisonManager, rawget(UIParent, "w") }
+            tips = { WowStub.newWidget("GameTooltip", "ShoppingTooltip1"), WowStub.newWidget("GameTooltip", "ShoppingTooltip2") }
+            tips[1]:Hide()
+            tips[2]:Hide()
+            rawset(GameTooltip, "shoppingTooltips", tips)
+            _G.TooltipComparisonManager = { tooltip = GameTooltip, AnchorShoppingTooltips = function(_, sizes)
+                compare(unpack(sizes))
+            end }
+            assert.is_true(ns.MailWindow.InstallCompare())
+            GameTooltip:SetSize(280, 300)
+            merchant()
+        end)
+        after_each(function()
+            _G.TooltipComparisonManager = was[1]
+            rawset(UIParent, "w", was[2])
+            rawset(GameTooltip, "shoppingTooltips", nil)
+            rawset(GameTooltip, "SetBagItem", nil)
+            rawset(GameTooltip, "w", nil)
+            rawset(GameTooltip, "h", nil)
+            GameTooltip:SetOwner(nil)
+            GameTooltip:ClearAllPoints()
+            GameTooltip:Hide()
+        end)
+        local function hover(id, sizes)
+            rawset(GameTooltip, "SetBagItem", function()
+                _G.TooltipComparisonManager:AnchorShoppingTooltips(sizes)
+            end)
+            rowOf(id).button.scripts.OnEnter(rowOf(id).button)
+        end
+        local function at(tip)
+            local p = tip.point
+            assert.equal(ns.Vendor.Frame(), p[2], "beside the window")
+            return p[1], p[4], p[5]
+        end
+
+        it("the item's left of the window, its comparisons in what room is left beside it: never over it", function()
+            screen(1600, 360, 640) -- 360 free on the left, 600 on the right
+            hover(PELT, { { 250, 260 }, { 250, 260 } })
+            assert.same({ "TOPRIGHT", -6, -30 }, { at(GameTooltip) })
+            assert.same({ "TOPLEFT", 6, -30 }, { at(tips[1]) })
+            assert.same({ "TOPLEFT", 262, -30 }, { at(tips[2]) })
+            assert.is_true(tips[1]:IsShown() and tips[2]:IsShown())
+        end)
+
+        it("one with no room isn't shown", function()
+            screen(1200, 360, 640) -- 360 and 200 free: the second fits only under the first, the third nowhere
+            hover(PELT, { { 250, 260 }, { 250, 260 } })
+            assert.same({ "TOPRIGHT", -6, -30 }, { at(GameTooltip) })
+            assert.same({ "TOPRIGHT", -6, -336 }, { at(tips[1]) })
+            assert.is_true(tips[1]:IsShown())
+            assert.is_false(tips[2]:IsShown())
+        end)
+
+        it("longer once other addons have added their lines: placed again a frame later", function()
+            screen(1200, 360, 640)
+            hover(PELT, { { 250, 260 } })
+            GameTooltip:SetSize(280, 340)
+            _G.TooltipComparisonManager:AnchorShoppingTooltips({ { 250, 260 } })
+            GameTooltip:SetSize(280, 390)
+            WowStub.runTimers(0)
+            assert.same({ "TOPRIGHT", -6, -426 }, { at(tips[1]) })
+        end)
+
+        it("a tooltip that isn't a board row's is left as the game has it", function()
+            screen(1600, 360, 640)
+            GameTooltip:SetOwner(_G.MailworthyBoardVendorAll)
+            _G.TooltipComparisonManager:AnchorShoppingTooltips({ { 250, 260 } })
+            assert.equal(GameTooltip, tips[1].point[2])
+        end)
+
+        it("a client without the game's comparisons", function()
+            _G.TooltipComparisonManager = nil
+            assert.is_false(ns.MailWindow.InstallCompare())
+        end)
+
+        it("places: pure", function()
+            local places = ns.MailWindow.TipPlaces
+            local function said(room, tall, tips_)
+                local out = {}
+                for i, p in ipairs(places(room, tall, tips_)) do out[i] = p and (p.side .. " " .. p.x .. " " .. p.y) or "none" end
+                return out
+            end
+            local T, C = { w = 300, h = 300 }, { w = 250, h = 200 }
+            assert.same({ "left 6 0" }, said({ left = 400, right = 900 }, 700, { T }), "left when it fits there")
+            assert.same({ "right 6 0" }, said({ left = 200, right = 400 }, 700, { T }), "right when only that side has the room")
+            assert.same({ "left 6 0" }, said({ left = 280, right = 100 }, 700, { T }), "too wide for both: where there is more")
+            assert.same({ "left 6 0", "left 312 0", "right 6 0" }, said({ left = 600, right = 300 }, 700, { T, C, C }))
+            assert.same({ "left 6 0", "left 6 306", "none" }, said({ left = 320, right = 100 }, 600, { T, C, C }))
+            assert.same({ "right 6 0", "left 6 0", "right 6 306" }, said({ left = 270, right = 310 }, 600, { T, C, C }),
+                "the window's other side before a place under one")
         end)
     end)
 

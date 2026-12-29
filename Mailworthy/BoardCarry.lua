@@ -344,12 +344,14 @@ function Board.Follow(result)
     local c = B.carry
     if not c then return end
     local now, items = {}, {}
-    for _, list in ipairs({ result.mail, result.keep }) do
+    for _, list in ipairs({ result.mail, result.keep, result.unmailable }) do
         for _, item in ipairs(list) do now[ns.Routes.PickKey(item)] = item end
     end
     for _, item in ipairs(c.items) do
         local same = now[ns.Routes.PickKey(item)]
-        if same and (#c.items > 1 or not ns.Valuation.HardKeep(same.result)) then items[#items + 1] = same end
+        if same and (#c.items > 1 or ns.Moves.OnlyBound(same) or not ns.Valuation.HardKeep(same.result)) then
+            items[#items + 1] = same
+        end
     end
     if #items == 0 then return Board.Cancel(true) end
     c.items, c.item = items, now[c.key] or items[1]

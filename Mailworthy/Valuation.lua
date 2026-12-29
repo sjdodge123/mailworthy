@@ -1046,10 +1046,14 @@ function Valuation.Evaluate(item, price, settings)
     -- 2026-11-14: "Soulbound items weren't being tagged as vendor"); the vendor window lists one under
     -- its own heading (Vendor.lua, 2026-12-10). Never for a quest's item, one in use, a conjured one or a tool.
     -- On an enchanter, a cheap green or blue piece is tagged DE instead: disenchant it here.
+    -- `onlyBound`: nothing else holds it, so the player may still put it on the vendor's, the bank's or the bags' shelf
+    -- (Moves.OnlyBound).
     if item.bound then
-        local sellable = not item.quest and not item.questFor and not item.inUse and not Valuation.IsConjured(item)
-            and not Valuation.IsTool(item) and not Valuation.IsAmmo(item) and (item.vendor or 0) > 0
-        return keep(K.soulbound, { vendor = sellable and item.vendor * (item.count or 1) or nil,
+        local onlyBound = not item.quest and not item.questFor and not item.inUse and not Valuation.IsConjured(item)
+            and not Valuation.IsTool(item) and not Valuation.IsAmmo(item)
+        local sellable = onlyBound and (item.vendor or 0) > 0
+        return keep(K.soulbound, { onlyBound = onlyBound or nil,
+            vendor = sellable and item.vendor * (item.count or 1) or nil,
             deHere = sellable and Valuation.DisenchantsHere(item, nil, settings) or nil })
     end
     if item.quest then return keep(K.questItem) end

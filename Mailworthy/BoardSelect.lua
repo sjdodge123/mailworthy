@@ -30,11 +30,11 @@ function Board.WhyFixed(item)
     local r = item.result or {}
     if r.route == "return" and not r.sendBack then
         return itemName(item) .. " goes back to who mailed it while Return to sender is on."
+    elseif ns.Moves.OnlyBound(item) then
+        return nil -- not by mail (Moves.Refused says so on those places), but to the vendor, the bank and the bags
     elseif ns.Valuation.HardKeep(r) then
         return ns.Valuation.Is(r, ns.Valuation.K.locked) and (itemName(item) .. " is locked: press it to unlock it first.")
             or string.format("%s stays with you: %s.", itemName(item), UI.WhyKept(r))
-    elseif item.bound or ns.Valuation.Unmailable(r) then
-        return itemName(item) .. " is soulbound: only a vendor takes it."
     end
     return nil
 end

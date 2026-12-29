@@ -12,8 +12,11 @@
 -- getting blocked from recategorizing an item? If im dragging it to a column please dont block me"): not a binding
 -- naming this character, a failed price call, no price source, another player having mailed it here, nor that it is
 -- held here for somebody else. It does go past a pin, for the visit; the pin stays. What is left (Moves.Refused):
---   never a hard keep, a soulbound item or item data not loaded, and Return to sender still wins while it is on (Bags
---   splits its share off first); these can't be picked up at all (Board.WhyFixed);
+--   never a hard keep or item data not loaded, and Return to sender still wins while it is on (Bags splits its share
+--   off first); these can't be picked up at all (Board.WhyFixed);
+--   a soulbound item goes by no mail and to no auction house, but to the vendor, this character's bank and its bags as
+--   any item does (Moves.OnlyBound; operator, 2026-12-29: "Mail being refused is fine, since they're soulbound, but I
+--   should still be able to move them from vendor to bank or my bags");
 --   a person is one of Moves.People and nobody else, asked again at every scan: a name that has left that list, or
 --   whose board the player skipped this visit, gets nothing. To the bank alt only while it takes this visit's mail;
 --   to the vendor only what a vendor buys.
@@ -94,13 +97,23 @@ function Moves.Person(people, name)
     return nil
 end
 
+--- Pure: is this item soulbound and held by nothing else (no quest, no lock, no tool...), pinned for the vendor or
+--- not? `own`: its own verdict (default: the scan's).
+function Moves.OnlyBound(item, own)
+    own = own or item.own or item.result or {}
+    return item.bound == true and (own.onlyBound == true or own.vendorPin == true)
+end
+local STAYS = { [Moves.VENDOR] = true, [Moves.BANK] = true, [Moves.BAGS] = true } -- the places no mail is needed for
+
 --- Pure but for the bindings' recipients: why this item can't be moved to `move` ({ kind, to }), in the
 --- player's words, or nil when it can. `c`: own (the item's own verdict), price, settings, routes,
 --- people (Moves.People), hold (why the bank alt takes nothing: Bags.HoldReason). Only what the game doesn't do, what
 --- the player set themselves (a lock, Skip once), and nobody to mail it to.
 function Moves.Refused(item, move, c)
     local V = ns.Valuation
-    if V.HardKeep(c.own) or V.Unmailable(c.own) or item.bound then
+    if Moves.OnlyBound(item, c.own) then
+        if not STAYS[move.kind] then return "it is soulbound" end
+    elseif V.HardKeep(c.own) or V.Unmailable(c.own) or item.bound then
         return tostring(c.own and c.own.reason or "it stays")
     end
     if move.kind == Moves.BAGS then return nil end
@@ -146,6 +159,7 @@ local function asPinned(item, pin, c)
     local copy = {}
     for k, v in pairs(item) do copy[k] = v end
     copy.pin = pin
+    if pin == ns.Pins.HERE then copy.bound = nil end -- (a pin made by hand doesn't bank a soulbound item; this move does)
     return ns.Valuation.Evaluate(copy, c.price, c.settings)
 end
 
@@ -207,9 +221,12 @@ local function moveFor(move, item)
 end
 
 -- What a move was made on, to tell when it has left the bags (`gone`): its link, and for a share of a spare
--- bag's stacks (item.pickKey: the same link has more than one row) how many slots that link fills.
+-- bag's stacks (item.pickKey: the same link has more than one row) how many slots that link fills. A soulbound item is
+-- counted apart from another of its link that isn't (`at`, Bags.Links).
 local function seen(item)
-    return { itemID = item.itemID, link = item.link, slots = item.pickKey and (ns.Bags.Links()[item.link] or 0) or nil }
+    local at = item.bound and item.pickKey or nil
+    return { itemID = item.itemID, link = item.link, at = at,
+        slots = item.pickKey and not at and (ns.Bags.Links()[item.link] or 0) or nil }
 end
 
 --- Put valued items somewhere for this visit: `move` = { kind, to, quiet (Habits doesn't count it) }, or nil for
@@ -412,6 +429,7 @@ function Moves.OfferFor(item, move)
     -- What a profession keeps is remembered on this character (BankWhere); anything else is a bank pin, and which bank
     -- this character uses for it is remembered with it where its own setting says the other (Pins.HereFor, Bags' `alt`).
     local crafted = item.bankRow and item.bankFor
+    if move.kind == Moves.BANK and item.bound then return nil end -- a bank pin does nothing for a soulbound item (Valuation)
     if move.kind == Moves.BANK then
         return { text = "banked here", saved = name .. " goes in this character's bank from now on.",
             save = crafted and where(ns.Routes.HERE)
@@ -497,7 +515,7 @@ end
 -- Has it left the bags? Of a share's link any slot fewer counts: which of two alike went can't be told, and a
 -- move that ends too soon only puts the bag back on its own rule.
 local function gone(links, it)
-    local now = links[it.link] or 0
+    local now = links[it.at or it.link] or 0
     if it.slots and now > it.slots then it.slots = now end
     return now < (it.slots or 1)
 end

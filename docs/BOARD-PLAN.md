@@ -43,12 +43,18 @@ The board is a second face of the mail window (`MailWindow.lua`), not a second w
 **No rule of Mailworthy's own holds a move** (operator, 2026-12-28: "why am i still getting blocked from recategorizing an
 item? If im dragging it to a column please dont block me"): it goes past a binding naming this character, a failed price
 call, no price source, who mailed the item here and who it is held for. What a move never does, as today: go past a hard
-keep (locked, soulbound, quest, conjured, in use, tool, ammo), item data not loaded or Return to sender; to the vendor,
-when no vendor buys it. On the bank alt a moved item stays what it was put down as: banked, held for its character; to be
+keep (locked, quest, conjured, in use, tool, ammo), item data not loaded or Return to sender; to the vendor,
+when no vendor buys it. A soulbound item goes by no mail, but between the vendor, the bank and Your bags like any item
+(operator, 2026-12-29: "I should still be able to move them from vendor to bank or my bags"); until then every move of
+one was refused. On the bank alt a moved item stays what it was put down as: banked, held for its character; to be
 sold, for the auction house (`Held.lua`). Nor does a move go to a name
 that isn't on the list above (it is checked again at every scan, the one Send makes included); go to the bank
 alt while there is none, it is skipped, or it is this character. A move is made only by the player, shown in the
 preview like any recipient, and sent only by Send.
+
+**An item's tooltip never covers the board** (operator, 2026-12-29: "The tooltips make it hard to see my items"): it stands
+beside the window, and so do the game's "Equipped" comparisons, which the game itself puts on the side of the tooltip with
+more screen, over the board. A comparison with no room beside the window isn't shown (`MailWindow.TipPlaces`).
 
 ## Stages
 

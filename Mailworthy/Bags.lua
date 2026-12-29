@@ -140,14 +140,23 @@ function Bags.Fingerprint()
     return Bags.FingerprintOf(slots, classOf)
 end
 
---- How many slots each item in the bags fills right now, by link (Moves: has it left the bags?).
+-- After a soulbound item's link, its key for a move (Routes.PickKey): another of the same link that isn't soulbound has
+-- a row and a place of its own.
+Bags.BOUND = "#bound"
+
+--- How many slots each item in the bags fills right now, by link, and the soulbound ones of them by link and Bags.BOUND
+--- (Moves: has it left the bags?).
 function Bags.Links()
     local links = {}
     local container = C_Container or {}
     for bag = 0, Bags.LastBag() do
         for slot = 1, tonumber((call(container.GetContainerNumSlots, bag))) or 0 do
             local info = call(container.GetContainerItemInfo, bag, slot)
-            if type(info) == "table" and info.hyperlink then links[info.hyperlink] = (links[info.hyperlink] or 0) + 1 end
+            if type(info) == "table" and info.hyperlink then
+                local link = info.hyperlink
+                links[link] = (links[link] or 0) + 1
+                if info.isBound then links[link .. Bags.BOUND] = (links[link .. Bags.BOUND] or 0) + 1 end
+            end
         end
     end
     return links
@@ -161,7 +170,8 @@ function Bags.Group(slots)
         local item = byKey[key]
         if not item then
             item = { link = s.link, itemID = s.itemID, quality = s.quality, bound = s.bound, inUse = s.inUse,
-                quest = s.quest, noValue = s.noValue, icon = s.icon, count = 0, stacks = 0, slots = {} }
+                quest = s.quest, noValue = s.noValue, icon = s.icon, count = 0, stacks = 0, slots = {},
+                pickKey = s.bound and s.link and (s.link .. Bags.BOUND) or nil }
             byKey[key] = item
             items[#items + 1] = item
         end
@@ -770,8 +780,8 @@ local function tally(result, item, stacksTo)
             each.what[#each.what + 1] = item.result.what
         end
         each.one = each.one or item.result.one -- bound item by item (Routes.ItemOf)
-    elseif ns.Valuation.Unmailable(item.result) then
-        table.insert(result.unmailable, item)
+    elseif ns.Valuation.Unmailable(item.result) or (item.result.moved and ns.Valuation.Unmailable(item.own)) then
+        table.insert(result.unmailable, item) -- (a soulbound item the player moved is still no mail: Moves.OnlyBound)
     else
         table.insert(result.keep, item)
     end
@@ -919,7 +929,8 @@ end
 --- another character mailed this one go back to them (route "return"), whatever the rule says, except
 --- hard keeps; `held` (Held.Current): what is stored here for the account's other characters stays, or goes
 --- back to them with `sendBack`. Returns { settings, priced, source, routes, mail = {items}, keep = {items},
---- unmailable = {items} (soulbound / quest / conjured: never listed in the window), totals, locked }.
+--- unmailable = {items} (soulbound / quest / conjured: never listed in the window; a soulbound one moved to the vendor,
+--- the bank or the bags too, its result says where), totals, locked }.
 function Bags.Evaluate(settings)
     settings = Bags.PrepareSettings(settings or Bags.CurrentSettings())
     local ctx = scanContext(settings)

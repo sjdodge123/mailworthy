@@ -54,6 +54,7 @@ end
 --- What else of the moved item's kind stands on the board or shelf it stood on (`from`) and can go where it went:
 --- what the same profession keeps, or what the same profession's binding would take.
 local function restOf(item, move, from)
+    if item.bound then return nil end -- soulbound: no profession's material
     local craft = item.bankFor
     local kind = not craft and ns.Moves.ProfessionOf(item) or nil
     if not (craft or kind) then return nil end
@@ -193,7 +194,8 @@ function Board.Questions()
         } } }
     end
     local items = {}
-    for _, group in ipairs({ B.result.mail, B.result.keep }) do
+    -- (what can't be mailed stands on no mailbox's board; at the vendor and the bank a soulbound item does)
+    for _, group in ipairs({ B.result.mail, B.result.keep, Board.Docked() and B.result.unmailable or nil }) do
         for _, item in ipairs(group) do items[#items + 1] = item end
     end
     local people

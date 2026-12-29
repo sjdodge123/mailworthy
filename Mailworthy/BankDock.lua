@@ -194,7 +194,8 @@ function Dock.Items()
     local out = { here = {}, alt = {}, kept = {} }
     local result = ns.Bags.Evaluate(ns.BankAlt.Settings())
     out.result = result
-    for _, list in ipairs({ result.keep, result.mail }) do
+    -- (of what can't be mailed only a soulbound item the player moved here is BH: Moves.OnlyBound)
+    for _, list in ipairs({ result.keep, result.mail, result.unmailable }) do
         for _, item in ipairs(list) do
             local kind = Dock.Kind(item, ns.BankAlt.Tag(ns.BankAlt.Verdict(item)))
             if kind then

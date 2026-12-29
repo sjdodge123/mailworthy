@@ -5314,6 +5314,34 @@ describe("critical path: mailing", function()
             assert.same({}, WowStub.state.used or {}, "nothing was used")
         end)
 
+        -- (operator, 2026-12-29: soulbound gear moves from the vendor's board to the bank or the bags; "Mail being refused
+        -- is fine, since they're soulbound")
+        for _, to in ipairs({ "BANK", "BAGS" }) do
+            it("soulbound gear moved off the vendor's board (" .. to .. "): not sold, and mailed to nobody", function()
+                atVendor()
+                for _, mail in ipairs({ ns.Moves.SELL, ns.Moves.HOLD }) do
+                    rowAt(6125).mark:Click()
+                    coverOf(mail):Click()
+                    assert.is_true(ns.Board.Carrying(), "no mail takes it")
+                    ns.Board.Cancel()
+                end
+                rowAt(6125).mark:Click()
+                coverOf(ns.Moves[to]):Click()
+                assert.is_false(ns.Board.Carrying(), "it moved")
+                for _ = 1, 2 do _G.MailworthyBoardVendorAll:Click() end
+                for _ = 1, 40 do WowStub.runTimers() end
+                for _, s in ipairs(WowStub.state.sold or {}) do assert.are_not.equal(6125, s.itemID, "it left the board") end
+                leaveVendor()
+                open()
+                local preview = onBoards()
+                assert.is_nil(preview[6125])
+                _G.MailworthyBoardSend:Click()
+                deliver(ns)
+                assertSafeAndComplete(ns, preview, { [BANK_ALT] = true })
+                assert.same({}, ns.Pins.List(), "no rule was made")
+            end)
+        end
+
         it("the vendor's board never sells a hard keep, whatever is put on it", function()
             atVendor()
             for id in pairs(HARD_KEEPS) do

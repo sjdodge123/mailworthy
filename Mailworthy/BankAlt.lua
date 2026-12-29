@@ -359,6 +359,9 @@ local function tagText(verdict, item, settings)
         return string.format("Auction price today: %s each%s%s. After the %d%% cut and the %dh deposit: %s more than a vendor.",
             money(unit), basis, ageText(p.age), math.floor(settings.cut * 100 + 0.5),
             ns.Valuation.DURATION_HOURS[settings.duration], money(r.gain)) .. sells
+    elseif r.moved and not r.heldFor and (verdict == "v" or verdict == "here") then -- a one-time move (Moves.lua), no pin
+        return verdict == "v" and string.format("Vendor it (%s): you moved it there, this once.", money(r.vendor))
+            or "Bank it here: you moved it there, this once."
     elseif verdict == "v" and r.vendorPin then
         return string.format("Vendor it (%s): you pinned it for the vendor (Settings > Pinned items lists them).%s", money(r.vendor),
             r.bound and " Soulbound, so it can't be mailed, but a vendor buys it." or "") .. unpin
