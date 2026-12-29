@@ -28,6 +28,10 @@
 -- player decided (operator, 2026-11-13: "a bank pin is a hard decision by the user and needs to be
 -- honored"), but pinning such an item warns once, with a way out (PinWarning.lua).
 --
+-- An auction pin (AH; operator, 2026-12-24, on the Leather board: "a rule for that item"): mailed to the bank alt to
+-- be sold, whatever a profession here says, with a price source; on the bank alt itself it is listed. Made only by the
+-- board's Always; a press that moves a pin on takes it off.
+--
 -- Ways to toggle a pin, none of which writes into Blizzard's UI (the lock's techniques):
 --   * keyboard / mouse: Ctrl+Alt+click a bag item. The post-hook on the global
 --     HandleModifiedItemClick the lock uses for Alt alone; with Ctrl held too Blizzard's own
@@ -43,6 +47,7 @@ ns.Pins = Pins
 Pins.BANK = "bank" -- the saved kind; as a destination: bank on the bank alt (BA)
 Pins.HERE = "here" -- a destination only: bank it here, on this character (BH)
 Pins.VENDOR = "vendor" -- the saved kind and the destination: sell it to a vendor (V)
+Pins.SELL = "sell" -- the saved kind and the destination: to the bank alt, to be sold (AH)
 Pins.NEXT = { [Pins.BANK] = Pins.VENDOR } -- the cycle: none -> bank -> vendor -> none
 -- A BA pin's colour (operator, 2026-11-13: green, not gold, which the quest border uses). Every
 -- colour comes from Palette.lua: a BH pin glows in BH's.
@@ -73,19 +78,33 @@ end
 Pins.WHY = { setting = "your Pinned items setting", ["no bank alt"] = "no bank alt is set",
     ["bank alt"] = "this is your bank alt" }
 
---- Where this character sends an item's pin: Pins.BANK (the bank alt), Pins.HERE (bank it here),
---- Pins.VENDOR, or nil (no pin).
-function Pins.Effective(itemID)
-    local kind = Pins.Kind(itemID)
-    if kind == Pins.VENDOR then return Pins.VENDOR end
-    if kind ~= Pins.BANK then return nil end
-    return Pins.HereBecause() and Pins.HERE or Pins.BANK
+--- Is this one item's bank pin banked here on this character, whatever the setting says (Always on the Leather
+--- board's Bank shelf: BankWhere's "here" with no profession behind it)?
+function Pins.HereFor(itemID)
+    local entry = ns.BankWhere and ns.BankWhere.Entry(itemID)
+    return entry ~= nil and entry.where == ns.BankWhere.HERE and entry.profession == nil
 end
 
---- The Palette entry for an item's pin here (BA / BH / V), or nil.
+-- A side saved for a pinned item, no profession behind it, goes with its bank pin.
+local function forgetSide(itemID, link)
+    local entry = ns.BankWhere and ns.BankWhere.Entry(itemID)
+    if entry and entry.profession == nil then ns.BankWhere.Set(itemID, nil, link, nil, "its pin is gone") end
+end
+
+--- Where this character sends an item's pin: Pins.BANK (the bank alt), Pins.HERE (bank it here),
+--- Pins.VENDOR, Pins.SELL, or nil (no pin).
+function Pins.Effective(itemID)
+    local kind = Pins.Kind(itemID)
+    if kind == Pins.VENDOR or kind == Pins.SELL then return kind end
+    if kind ~= Pins.BANK then return nil end
+    return (Pins.HereBecause() or Pins.HereFor(itemID)) and Pins.HERE or Pins.BANK
+end
+
+--- The Palette entry for an item's pin here (BA / BH / V / AH), or nil.
 function Pins.Palette(itemID)
     local where = Pins.Effective(itemID)
-    return ({ [Pins.HERE] = ns.Palette.BH, [Pins.BANK] = ns.Palette.BA, [Pins.VENDOR] = ns.Palette.V })[where]
+    return ({ [Pins.HERE] = ns.Palette.BH, [Pins.BANK] = ns.Palette.BA, [Pins.VENDOR] = ns.Palette.V,
+        [Pins.SELL] = ns.Palette.AH })[where]
 end
 
 --- Set this character's pin mode (Settings: "Pinned items"). Not while a send runs (what is on
@@ -128,17 +147,21 @@ end
 function Pins.Set(itemID, link, kind, how)
     if not itemID then return nil end
     pins()[itemID] = kind and { kind = kind, link = link, at = time() } or nil
+    if kind ~= Pins.BANK then forgetSide(itemID, link) end
     ns.Log.Add("pin", "%s %s (item %d) by %s", kind and ("pinned " .. kind) or "unpinned", tostring(link), itemID,
         tostring(how))
     if kind == Pins.BANK and Pins.Effective(itemID) == Pins.HERE then
         ns.Print(string.format("Bank pin on %s: on this character it stays, to bank here (BH: %s).",
-            tostring(link), Pins.WHY[Pins.HereBecause()]))
+            tostring(link), Pins.WHY[Pins.HereBecause()] or "you said so"))
     elseif kind == Pins.BANK then
         ns.Print(string.format("Bank pin on %s: Send mails it to your bank alt (BA) from every character that"
             .. " sends its pins there.", tostring(link)))
     elseif kind == Pins.VENDOR then
         ns.Print(string.format("Vendor pin on %s: it stays for the vendor and shows V, on every character."
             .. " %s again to unpin.", tostring(link), Pins.PressText()))
+    elseif kind == Pins.SELL then
+        ns.Print(string.format("Auction pin on %s: Send mails it to your bank alt to be sold (AH), from every character."
+            .. " %s to unpin.", tostring(link), Pins.PressText()))
     end
     if kind and kind ~= Pins.BANK and ns.Locks.IsItemLocked(itemID) then
         ns.Print("It is locked on this character too, and a lock wins: it stays here until you unlock it.")

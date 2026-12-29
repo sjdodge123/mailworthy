@@ -3,95 +3,102 @@
 <head>
 <meta charset="utf-8">
 <title>Mailworthy gallery: settings and controller</title>
-<!-- CurseForge gallery image 4 (tools/build-icons.sh -> 04-settings.png). The settings window's
-     main view as shipped (SettingsUI.lua: bank alt row, What gets mailed, In your bags, More),
-     driven with a controller (Mailworthy's own highlight and legend), and item locks: the blue
-     glow on locked items in the bags (Border.lua). -->
+<!-- CurseForge gallery image 10 (tools/build-icons.sh -> 04-settings.png). Settings (SettingsUI.lua) driven with a controller, and the
+     padlock on locked items in the bags (Border.lua). Drawn from the addon's own layout and texts, captured
+     from its code; not a screenshot, and no picture in it is the game's. -->
 <link rel="stylesheet" href="gallery.css">
-<style>
-  .settings { left: 720px; top: 66px; width: 480px; }
-  .bag { left: 48px; top: 400px; width: 392px; }
-  .bag .grid { padding-bottom: 14px; }
-  .lockcap { left: 470px; top: 444px; width: 220px; }
-</style>
 </head>
 <body>
-  <div class="headline" style="width: 600px; top: 86px">
+  <div class="headline" style="width: 560px; left: 56px; top: 74px">
     <div class="brand"><img src="../logo-512.png" alt="">MAILWORTHY</div>
     <h1>Your rules, mouse or controller</h1>
-    <p>Set the minimum gain, the listing length and what to keep. Every button works with the mouse,
-      the keyboard and the gamepad.</p>
+    <p>Set the least gain worth a stamp, how long you list for and what stays with you.</p>
     <ul class="points">
-      <li>Pick your bank alt once per realm and faction</li>
-      <li>A switch per profession: keep its materials here, on your bank alt, or not at all</li>
-      <li>Disenchant values from Disenchantry or Siz DisenchantValue</li>
-      <li>Triangle opens Mailworthy at the mailbox; the D-pad and Cross do the rest</li>
+      <li>A switch per profession: Here, Alt or Off</li>
+      <li>Send by tag: hold back the auction, disenchant or bank mail for now</li>
+      <li>Every button works with the D-pad. Triangle opens Mailworthy at the mailbox and jumps to Send</li>
     </ul>
   </div>
 
-  <div class="frame bag">
-    <div class="title"><span>Combined Backpack</span><span class="x">x</span></div>
+  <div class="lb win bag" style="left:56px;top:430px;width:404px;height:152px">
+    <div class="t lg" style="left:50%;top:18px;transform:translate(-50%,-50%)">Combined Backpack</div>
+    <div class="wb" style="right:9px;top:3px">x</div>
     <div class="grid">
-      <div class="slot"><div class="ic" style="background:linear-gradient(135deg,#e0874a,#7a3e1a)"></div><span class="n">20</span></div>
-      <div class="slot glow"><div class="ic" style="background:linear-gradient(135deg,#7fb3c9,#2f5a6b)"></div><span class="n">9</span></div>
-      <div class="slot q2"><div class="ic" style="background:linear-gradient(135deg,#c97b3d,#6b3a18)"></div></div>
-      <div class="slot"><div class="ic" style="background:linear-gradient(135deg,#9aa0a8,#4a4f57)"></div><span class="n">20</span></div>
-      <div class="slot glow"><div class="ic" style="background:linear-gradient(135deg,#d8b04a,#6b4a18)"></div></div>
-      <div class="slot"><div class="ic" style="background:linear-gradient(135deg,#d8d0b8,#7a7258)"></div><span class="n">20</span></div>
-      <div class="slot"><div class="ic" style="background:linear-gradient(135deg,#a07850,#503418)"></div><span class="n">10</span></div>
+      <div class="slot"><img class="ic" src="icons/copper-ore.svg" alt=""><span class="n">20</span></div>
+      <div class="slot"><img class="ic" src="icons/raw-brilliant-smallfish.svg" alt=""><span class="n">9</span><i class="shade"></i><img class="lk" src="icons/lock.svg" alt=""></div>
+      <div class="slot"><img class="ic" src="icons/briarthorn.svg" alt=""><span class="n">20</span></div>
+      <div class="slot q2"><img class="ic" src="icons/shadowgem.svg" alt=""><span class="n">4</span></div>
+      <div class="slot"><img class="ic" src="icons/greater-healing-potion.svg" alt=""><span class="n">3</span><i class="shade"></i><img class="lk" src="icons/lock.svg" alt=""></div>
+      <div class="slot"><img class="ic" src="icons/wool-cloth.svg" alt=""><span class="n">20</span></div>
+      <div class="slot"><img class="ic" src="icons/silk-cloth.svg" alt=""><span class="n">12</span></div>
+      <div class="slot"><img class="ic" src="icons/medium-leather.svg" alt=""><span class="n">20</span></div>
+      <div class="slot"><img class="ic" src="icons/coarse-stone.svg" alt=""><span class="n">16</span></div>
+      <div class="slot"><img class="ic" src="icons/soothing-turtle-bisque.svg" alt=""><span class="n">8</span></div>
       <div class="slot"></div>
-      <div class="slot"><div class="ic" style="background:linear-gradient(135deg,#b8b8c8,#58586a)"></div><span class="n">7</span></div>
-      <div class="slot"></div><div class="slot"></div><div class="slot"></div>
-      <div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
+      <div class="slot"></div>
+      <div class="slot"></div>
+      <div class="slot"></div>
+      <div class="slot"></div>
+      <div class="slot"></div>
     </div>
   </div>
-  <div class="callout lockcap"><b>Locked items glow blue</b>Alt+click an item, or press L3 on it, and it stays in
-    your bags wherever it moves.</div>
-
-  <div class="frame settings">
-    <div class="title"><img src="../logo-512.png" alt=""><span>Mailworthy settings</span><span class="x">x</span></div>
-    <div class="content">
-      <h3>Bank alt</h3>
-      <div class="current"><span class="who">Penny Ledgerwick</span><span class="detail">priest 23</span>
-        <span class="btn small grey">Change...</span></div>
-
-      <h3>What gets mailed</h3>
-      <div class="set"><span class="label">Gain at least <b>1s</b></span>
-        <span class="btn small step grey">-</span><span class="btn small step grey">+</span></div>
-      <div class="set"><span class="label">and at least <b>25%</b> over the vendor price</span>
-        <span class="btn small step grey">-</span><span class="btn small step grey">+</span></div>
-      <div class="set"><span class="label">Auction listing</span>
-        <span class="btn small grey">2h</span><span class="btn small grey">8h</span><span class="btn small grey"><span class="on">&gt; 24h &lt;</span></span></div>
-      <div class="stack">
-        <span class="btn wide grey nav">Include disenchant value: on (Disenchantry)</span>
-        <span class="btn wide grey">Sell what I gather: off (Mining)</span>
-      </div>
-      <div class="set"><span class="label">Profession materials: Tailoring <b>130</b></span>
-        <span class="seg"><b class="on">Here</b><b>Alt</b><b>Off</b></span></div>
-      <div class="set"><span class="label" style="padding-left:124px">First Aid <b>5</b></span>
-        <span class="seg"><b>Here</b><b>Alt</b><b class="on">Off</b></span></div>
-
-      <h3>In your bags</h3>
-      <div class="pair">
-        <span class="btn grey">Bag tags: bank alt only</span>
-        <span class="btn grey">Lock glow: in Mailworthy</span>
-      </div>
-
-      <h3>More</h3>
-      <div class="pair">
-        <span class="btn grey">Mail routing...</span>
-        <span class="btn grey">Bank alt summary...</span>
-        <span class="btn grey">Minimap button: shown</span>
-      </div>
-
-      <div class="foot">
-        <span class="hint">Prices: Auctionator</span>
-        <span class="btn">Done</span>
-      </div>
-      <div class="padlegend">
-        <span><span class="pad cross">✕</span>press</span><span><span class="pad circle">○</span>close</span><span>D-pad move</span>
-      </div>
-    </div>
+  <div class="callout" style="left: 484px; top: 462px; width: 200px"><b>Locked stays put</b>Alt+click an item, or press L3 on it. It is never mailed, sold or banked until you unlock it.</div>
+  <div class="lb win" style="left:637.9px;top:48.3px;width:420px;height:500px;zoom:1.16">
+    <div class="t lg" style="top:18px;left:210px;transform:translate(-50%,0)">Mailworthy settings</div>
+    <div class="t sm hi" style="top:486px;left:210px;transform:translate(-50%,-100%)"><img class="mwi" src="../logo-512.png" alt=""> runs Mailworthy</div>
+    <div class="t" style="top:78px;left:20px">Bank alt:</div>
+    <div class="t hi" style="top:78px;left:92px;width:200px"><span style="color:#33ff99">Penny Ledgerwick</span> <img class="mwi" src="../logo-512.png" alt="">  <span style="color:#aaaaaa">priest 23</span></div>
+    <div class="t" style="top:104px;left:20px">What gets mailed</div>
+    <div class="t hi" style="top:130px;left:28px">Gain at least <span style="color:#ffffff">1s</span></div>
+    <div class="t hi" style="top:158px;left:28px">and at least <span style="color:#ffffff">25%</span> over the vendor price</div>
+    <div class="t hi" style="top:186px;left:28px">Auction listing</div>
+    <div class="t hi" style="top:216px;left:28px">Profession materials</div>
+    <div class="t sm hi" style="top:239px;left:40px">First Aid <span style="color:#aaaaaa">130</span></div>
+    <div class="t sm hi" style="top:265px;left:40px">Cooking <span style="color:#aaaaaa">95</span></div>
+    <div class="t hi" style="top:406px;left:28px">Send by tag</div>
+    <div class="t sm dim" style="top:444px;left:28px;width:270px">Prices: Auctionator</div>
+    <div class="wb" style="left:393px;top:3px">x</div>
+    <div class="wb" style="left:370px;top:3px">-</div>
+    <div class="pb" style="left:24px;top:44px;width:120px;height:22px;z-index:20"><span>Mailing</span></div>
+    <div class="lit" style="left:27px;top:47px;width:114px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:150px;top:44px;width:120px;height:22px;z-index:20"><span>Bags and more</span></div>
+    <div class="pb" style="left:276px;top:44px;width:120px;height:22px;z-index:20"><span>Mail routing...</span></div>
+    <div class="pb" style="left:300px;top:74px;width:96px;height:22px;z-index:20"><span>Change...</span></div>
+    <div class="pb" style="left:302px;top:126px;width:32px;height:22px;z-index:20"><span>-</span></div>
+    <div class="pb" style="left:340px;top:126px;width:32px;height:22px;z-index:20"><span>+</span></div>
+    <div class="pb" style="left:302px;top:154px;width:32px;height:22px;z-index:20"><span>-</span></div>
+    <div class="pb" style="left:340px;top:154px;width:32px;height:22px;z-index:20"><span>+</span></div>
+    <div class="pb" style="left:196px;top:182px;width:56px;height:22px;z-index:20"><span>2h</span></div>
+    <div class="pb" style="left:256px;top:182px;width:56px;height:22px;z-index:20"><span>8h</span></div>
+    <div class="pb" style="left:316px;top:182px;width:56px;height:22px;z-index:20"><span>24h</span></div>
+    <div class="lit" style="left:319px;top:185px;width:50px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:24px;top:286px;width:182px;height:22px;z-index:20"><span>Disenchant value: on</span></div>
+    <div class="lit" style="left:27px;top:289px;width:176px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:196px;top:234px;width:56px;height:22px;z-index:20"><span>Here</span></div>
+    <div class="lit" style="left:199px;top:237px;width:50px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:256px;top:234px;width:56px;height:22px;z-index:20"><span>Alt</span></div>
+    <div class="pb" style="left:316px;top:234px;width:56px;height:22px;z-index:20"><span>Off</span></div>
+    <div class="pb" style="left:196px;top:260px;width:56px;height:22px;z-index:20"><span>Here</span></div>
+    <div class="lit" style="left:199px;top:263px;width:50px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:256px;top:260px;width:56px;height:22px;z-index:20"><span>Alt</span></div>
+    <div class="pb" style="left:316px;top:260px;width:56px;height:22px;z-index:20"><span>Off</span></div>
+    <div class="pb" style="left:214px;top:286px;width:182px;height:22px;z-index:20"><span>Sell what I gather: off</span></div>
+    <div class="pb" style="left:24px;top:312px;width:372px;height:22px;z-index:20"><span>Keep my best bandage and potions: on</span></div>
+    <div class="lit" style="left:27px;top:315px;width:366px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:24px;top:342px;width:182px;height:22px;z-index:20"><span>Hand down bags: on</span></div>
+    <div class="lit" style="left:27px;top:345px;width:176px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:24px;top:372px;width:182px;height:22px;z-index:20"><span>Send food to who eats it: on</span></div>
+    <div class="lit" style="left:27px;top:375px;width:176px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:124px;top:402px;width:64px;height:22px;z-index:20"><span>AH: on</span></div>
+    <div class="lit" style="left:127px;top:405px;width:58px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:192px;top:402px;width:64px;height:22px;z-index:20"><span>DE: on</span></div>
+    <div class="lit" style="left:195px;top:405px;width:58px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:260px;top:402px;width:64px;height:22px;z-index:20"><span>BA: on</span></div>
+    <div class="lit" style="left:263px;top:405px;width:58px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:328px;top:402px;width:64px;height:22px;z-index:20"><span>V: off</span></div>
+    <div class="pb" style="left:296px;top:438px;width:100px;height:22px;z-index:20"><span>Done</span></div>
+    <div class="focus" style="left:21px;top:339px;width:188px;height:28px"></div>
   </div>
+  <div class="padkeys" style="left: 822px; top: 660px"><span><i class="pad cross">✕</i>press</span><span><i class="pad circle">○</i>close</span><span>D-pad move</span></div>
 </body>
 </html>

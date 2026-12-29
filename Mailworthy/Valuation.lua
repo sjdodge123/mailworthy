@@ -838,7 +838,7 @@ end
 --   hard:       nothing overrides it: no binding, pick, pin or Return to sender (AGENTS.md Safety)
 --   unmailable: the game can never mail it; the window doesn't list it
 --   priceKeep:  kept for want of a price: a class binding never takes it (Routes.PriceKeep)
---   quiet:      the bag tooltip adds nothing (the game's own line, or the lock glow's, says it)
+--   quiet:      the bag tooltip adds nothing (the game's own line, or the lock symbol's, says it)
 -- `text` may hold one %s (the profession, the binding's materials).
 Valuation.KINDS = {
     locked = { text = "locked", hard = true, quiet = true },
@@ -859,12 +859,14 @@ Valuation.KINDS = {
     uncommon = { text = "uncommon or better (no price data)", priceKeep = true }, -- no price source
     profession = { text = "your %s needs it" },
     best = { text = "the best %s" }, -- "... bandage you can use (First Aid 225)" (BestKeep.Text)
-    spareBag = { text = "%s" }, -- "bigger than your 10-slot bag" / "open your bank once ..." (HandDown.KeepText)
+    spareBag = { text = "%s" }, -- "bigger than your 10-slot bag" (HandDown.KeepText)
     food = { text = "%s" }, -- "your Protection warrior eats it" / "you have your highest Fishing (225)" (Food.KeepText)
     deHere = { text = "disenchant it here: your Enchanting levels on it" },
     notWorth = { text = "not worth it" },
     heldFor = { text = "held for %s" }, -- stored here by another character of the account (Held.Keep)
     forMe = { text = "%s are for this character" }, -- a binding naming this character (Routes.Force)
+    oneForMe = { text = "your binding keeps it on this character" }, -- the same, a binding for one item
+    moved = { text = "you moved it to your bags" }, -- this visit, on the Leather board (Moves.lua)
 }
 
 --- Kind ids for code: `K.locked` is "locked"; a misspelt `K.lokced` errors at once instead of never matching.
@@ -964,6 +966,7 @@ local evaluate
 Valuation.PIN_BANK = "bank"
 Valuation.PIN_HERE = "here"
 Valuation.PIN_VENDOR = "vendor"
+Valuation.PIN_SELL = "sell"
 
 --- Pure: the crafting profession of this character that uses the item and keeps it (the keep
 --- below), or nil; with the rest of Valuation.NeededBy's returns, then that profession's switch
@@ -1043,10 +1046,14 @@ function Valuation.Evaluate(item, price, settings)
     -- 2026-11-14: "Soulbound items weren't being tagged as vendor"); the vendor window lists one under
     -- its own heading (Vendor.lua, 2026-12-10). Never for a quest's item, one in use, a conjured one or a tool.
     -- On an enchanter, a cheap green or blue piece is tagged DE instead: disenchant it here.
+    -- `onlyBound`: nothing else holds it, so the player may still put it on the vendor's, the bank's or the bags' shelf
+    -- (Moves.OnlyBound).
     if item.bound then
-        local sellable = not item.quest and not item.questFor and not item.inUse and not Valuation.IsConjured(item)
-            and not Valuation.IsTool(item) and not Valuation.IsAmmo(item) and (item.vendor or 0) > 0
-        return keep(K.soulbound, { vendor = sellable and item.vendor * (item.count or 1) or nil,
+        local onlyBound = not item.quest and not item.questFor and not item.inUse and not Valuation.IsConjured(item)
+            and not Valuation.IsTool(item) and not Valuation.IsAmmo(item)
+        local sellable = onlyBound and (item.vendor or 0) > 0
+        return keep(K.soulbound, { onlyBound = onlyBound or nil,
+            vendor = sellable and item.vendor * (item.count or 1) or nil,
             deHere = sellable and Valuation.DisenchantsHere(item, nil, settings) or nil })
     end
     if item.quest then return keep(K.questItem) end
@@ -1086,6 +1093,16 @@ function Valuation.Evaluate(item, price, settings)
             -- With "on my bank alt" the materials go there anyway: no conflict to report.
             pinConflict = keptHere(item, settings) or ownSkillKept(item, settings) or nil,
             vendor = (item.vendor or 0) * (item.count or 1), postage = (settings.postage or 0) * (item.stacks or 1) }
+    end
+    -- An auction pin (Pins.SELL; the Leather board's Always on "to be sold"; operator, 2026-12-24): to the bank alt to
+    -- be sold whatever a profession here says, with a price source; without one there is nothing to sell it by, and
+    -- it follows the normal rule. Under a bank pin's limits.
+    if item.pin == Valuation.PIN_SELL and type(price) == "table" then
+        if item.vendor == nil then return keep(K.notLoaded) end
+        if price.failed then return keep(K.priceFailed, { vendor = item.vendor * (item.count or 1), failed = true }) end
+        local r = ns.Routes.ToAuction(item, settings, price)
+        r.sellPin, r.reason = true, "auction house: you pinned it"
+        return r
     end
     local profession, _, untilSkill, convert, window, skillNow, mode = professionKeep(item, settings)
     if profession then
@@ -1131,8 +1148,7 @@ function Valuation.Evaluate(item, price, settings)
         return keep(K.best, { best = item.best.kind }, item.best.text)
     end
     -- A spare bag this character could put on (item.handDown, set by Bags from HandDown.lua; operator,
-    -- 2026-12-06, picks "It stays" and "It stays until seen"): bigger than a bag it carries or has in its
-    -- bank, one spare per slot it beats, or no bigger than a carried one while the bank hasn't been seen.
+    -- 2026-12-06, pick "It stays"): bigger than a bag it carries or has in its bank, one spare per slot it beats.
     -- It stays in the bags, with no tag (it is put on from there), before any binding (Routes.Divert);
     -- the row's switch, a pin and Return to sender still move it. Past every hard keep and pin above. A
     -- bag whose size the client hasn't loaded is item data not loaded: a hard keep until it is.

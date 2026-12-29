@@ -773,6 +773,13 @@ Picks (operator, 2026-12-06), each with the numbers for the case put to them:
   bank has been opened once with this version, a spare no bigger than a carried bag stays, "open your bank
   once so Mailworthy knows its bags". Not picked: only the carried bags count until then (the bag is handed
   down at once; one the bank could have used may go); no hand-down until then, the price rule meanwhile.
+  **Changed on 2026-12-26 to that second option**: "currently the bags will stay on your current character until
+  the bank is opened. this should be default instead to mail them away as long as the current inventory doesnt
+  need them. if the bank is opened later and bags are needed we can mail them back". A spare 8-slot bag while
+  carrying 14/14/12/10, the bank never seen: handed to the alt with a 6-slot bag at once. When the bank turns out
+  to hold a 6-slot bag, the alt's own scan hands the 8 back, if it is still a spare there; one the alt put on
+  stays with it. One no alt could use follows the price rule from the start, so it can be sold before the bank
+  is seen.
 - **The name: "Hand down bags"**, a Settings toggle, each character's own, on by default. Not picked:
   "Outgrown bags to alts" (the recommendation), "Spare bags to alts".
 
@@ -800,7 +807,7 @@ the rule it had.
 What it rests on: that Forever's bank holds a player's bags in the tabs after the first, and the calls that
 give their sizes, are read in Blizzard's source (Camelot/BankFrame.lua, BankDocumentation.lua, 2026-12-06),
 not seen in game; a tab list that is empty, or shorter than the game's count of bought tabs, is taken as not
-arrived yet (the bank stays unseen), while a client without those calls counts as a bank with no bag slots
+arrived yet (the bank stays not seen), while a client without those calls counts as a bank with no bag slots
 (else every bag would wait for a bank that can never be read); a bag's slot count is the tooltip's "N Slot Bag" line, as the payback ideas read it since
 2026-11-22. Which alt should get a bag and whether an alt's upgrade beats a sale are the operator's judgement;
 nothing here is measured. README "Beta unknowns" lists what to check in game.
@@ -1057,3 +1064,32 @@ What it rests on: the formula is section 7.5's (judgement, from sell-through aga
 `available` for a day is the **highest** count it saw that day (7.6), so after a buyout later the same day
 it overstates the depth and the price counts higher than it should: the cost of that is the postage of a
 lot that comes back valued at the usual price. Nothing measured.
+
+## 18. Banking on the alt what a binding keeps for this character (2026-12-28)
+
+Operator, with Bolt of Woolen Cloth in the bags of a character a First Aid binding names: "i tried to send items
+that marked for my local character to BH and i want to bank them on my bank alt but i see this. it works for items
+that are marked for AH. it should work for any item i want to Bank".
+
+Until then nothing mailed an item past a binding naming this character (section 4's Alt, 2026-11-21; the board's
+moves, 2026-12-24). The reason was a loop, not a price: on the bank alt the same binding mailed the item straight
+back, 30c a stack each way for nothing. Since 2026-12-23 the bank alt holds what a character banked there, before its
+own bindings (`Held.lua`), so the loop is gone and the limit with it:
+
+- to the bank alt **to be banked** (the row's Alt, saved or not; the lower half of its board): allowed;
+- to the bank alt **to be sold** (the row's AH, the upper half), or to another player: refused as before. An item
+  to be sold isn't held there, so the loop would be back.
+
+The same day, with Rough Stone in hand and the upper half red ("Not here: Blacksmithing materials are for this
+character"): "why am i still getting blocked from recategorizing an item? If im dragging it to a column please dont
+block me". So on the Leather board the second line is gone too: where the player puts an item, it goes. For the same loop
+the bank alt now remembers what was sent **to be sold** (`Held.lua`, `sale`) and keeps it for the auction house before
+its bindings. It is a count, for 30 days (judgement: as long as an auction's outcome counts, section 7.5), less what an
+auction sold or was mailed on. The list's own switch (the row's AH) keeps its limit.
+
+With `/mw feature held` off nothing is held, and the loop is what the player gets. That is said in AGENTS.md rather
+than guarded: the switch is off only by hand, and both mails are previewed.
+
+Rests on: `Held.Stores` and the bank alt's scan order, read in the code and run end to end in
+`spec/critical_path_spec.lua` (mailed, held, not mailed back, returned by Send back; to be sold: kept for the auction
+house, not mailed back). Not seen in game.

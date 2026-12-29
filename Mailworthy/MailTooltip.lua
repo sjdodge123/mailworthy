@@ -47,24 +47,32 @@ end
 --- a lock on an item already on its way (Codex review, 2026-11-09).
 UI.BUSY_LINE = "Sending: locks can't change until it's done."
 function UI.TooltipLines(item, staying, pad, bankAlt, busy)
+    if item.stored then return ns.Board.StoredTip(item, pad) end -- in the bank, not in the bags (BoardStored.lua)
     local r = item.result or {}
     local verb = pad and "Press" or "Click"
     local pick = pad and not busy and UI.HasPick(item) and ns.Features.On("padPick") and squareLine(item) or nil
+    if ns.Board.Showing() then -- on the Leather board every item moves, and Square moves it
+        pick = not busy and (not pad or ns.Features.On("padPick")) and ns.Board.MoveLine(pad) or nil
+    end
     if staying then
         if ns.Valuation.Is(r, ns.Valuation.K.locked) then
             return "Locked in Mailworthy: it stays in your bags and is never mailed.",
                 busy and UI.BUSY_LINE or (verb .. " to unlock."), pick
         end
-        local where = (UI.PinnedHere(r) and "BH: it stays, to bank here: you pinned it, and "
-                .. tostring(ns.Pins.ModeText()) .. ".")
+        local where = (not r.moved and UI.PinnedHere(r) and "BH: it stays, to bank here: you pinned it, and "
+                .. (ns.Pins.HereFor(item.itemID) and "you chose this character's bank for it" or tostring(ns.Pins.ModeText())) .. ".")
             or (r.heldFor and ("BH: held for " .. ns.Util.ListText(r.heldFor, "nobody") .. ": Send back mails it to them."))
             or (ns.Valuation.BankForCraft(r) and ("BH: bank it here: " .. UI.WhyKept(r) .. "."))
             or ("It stays: " .. UI.StayReason(r) .. ".")
         return where, busy and UI.BUSY_LINE or (verb .. " to lock it, so it always stays."), pick
     end
     local to = r.to or bankAlt
-    local where = to and ((r.route == "return" and "Going back to " or "Mailing to ") .. S.firstName(to)
-        .. (r.pinned and ": you pinned it for your bank alt (BA)." or ".")) or "Mailing."
+    -- On the board, their whole name: its heading is cut where the screen has no room for a long one.
+    local name = to and (ns.Board.Showing() and tostring(to) or S.firstName(to))
+    local where = to and ((r.route == "return" and "Going back to " or "Mailing to ") .. name
+        .. (r.pinned and not r.moved and ": you pinned it for your bank alt (BA)." or ".")) or "Mailing."
+    if r.moved then where = where .. " You moved it here, for this visit." end
+    if r.one then where = where .. " Your binding for this item." end
     -- The pin beats this character's own profession (operator, 2026-11-13): said on the row too.
     if r.pinConflict then
         where = where .. string.format(" Your %s uses it, but the pin wins (Settings > Pinned items: Bank here keeps it).",
@@ -81,7 +89,9 @@ function UI.TooltipLines(item, staying, pad, bankAlt, busy)
     end
     -- A kept material on its way to the auction house (Routes.ToAuction): a price spike moved it, or the
     -- row's AH was pressed; with a spike, both prices and what it is worth over buying it back later.
-    if r.sell and not r.to then
+    if r.sellPin then
+        where = where .. " You pinned it for the auction house (AH)."
+    elseif r.sell and not r.to and not r.moved then
         if r.spike then
             where = where .. string.format(" %s: %s. Sold now, that is %s more than buying it back later at the usual price.%s",
                 r.picked and "You picked AH" or "A price spike", ns.Valuation.SpikeText(r.spike), S.money(r.spike.over),
@@ -165,11 +175,159 @@ function S.hideTooltip()
     if type(GameTooltip) == "table" then GameTooltip:Hide() end
 end
 
+-- The Leather board's tooltips (operator, 2026-12-29: "The tooltips make it hard to see my items"): the item's own and
+-- the game's "Equipped" comparisons beside it, all of them outside the window. The game puts the comparisons on the
+-- side of the tooltip with more screen, which with the tooltip left of the window is over the board. Only where our own
+-- rows' tooltips stand is changed: how wide and tall they are is the game's and other addons'.
+local TIP_ROOM = 260 -- what an item's tooltip is wide, about: until it is built and says so
+local TIP_GAP, TIP_TOP = 6, 30 -- between two of them (and the window); under the window's top edge
+local OTHER = { left = "right", right = "left" }
+
+-- The tooltips' places with the first one on side `first`: a column of their own on that side, then on the other, then
+-- under one that stands already; false for one with no room at all. And how many have a place.
+-- `head`: what stands over a comparison's top edge (its "Equipped" label), so one under another is that much lower.
+local function arrange(first, room, tall, tips)
+    local used, cols = { left = 0, right = 0 }, { left = {}, right = {} }
+    local function column(side, t, force)
+        if not force and used[side] + TIP_GAP + t.w > room[side] then return nil end
+        local col = { x = used[side] + TIP_GAP, w = t.w, h = t.h }
+        table.insert(cols[side], col)
+        used[side] = col.x + t.w
+        return { side = side, x = col.x, y = 0 }
+    end
+    local function under(side, t)
+        local gap = TIP_GAP + (t.head or 0)
+        for i, col in ipairs(cols[side]) do
+            local last = i == #cols[side]
+            if t.w <= (last and room[side] - col.x or col.w) and col.h + gap + t.h <= tall then
+                local at = { side = side, x = col.x, y = col.h + gap }
+                col.h, col.w = at.y + t.h, math.max(col.w, t.w)
+                if last then used[side] = col.x + col.w end
+                return at
+            end
+        end
+        return nil
+    end
+    local places, n = {}, 0
+    for i, t in ipairs(tips) do
+        places[i] = i == 1 and column(first, t, true)
+            or i > 1 and (column(first, t) or column(OTHER[first], t) or under(first, t) or under(OTHER[first], t)) or false
+        if places[i] then n = n + 1 end
+    end
+    return places, n
+end
+
+--- Pure: where a board row's tooltips stand beside the window: `room` = { left, right }, the free width on its sides;
+--- `tall`, the height from their top to the screen's bottom; `tips` = { { w, h, head }, ... }, the item's own first. Returns
+--- { { side, x = from the window's edge, y = down from the first one's top } or false (no room for it), ... }. Left, over
+--- the game's own window, unless the right has a place for more of them.
+function UI.TipPlaces(room, tall, tips)
+    local fits = { left = tips[1].w + TIP_GAP <= room.left, right = tips[1].w + TIP_GAP <= room.right }
+    local left, nLeft = arrange("left", room, tall, tips)
+    local right, nRight = arrange("right", room, tall, tips)
+    if fits.left ~= fits.right then return fits.left and left or right end
+    if not fits.left then return room.right > room.left and right or left end
+    return nRight > nLeft and right or left
+end
+
+-- Puts the tooltip of the board's row, and the comparisons on screen with it, in those places. Nothing when the client
+-- doesn't say how large they are.
+local function placeTips()
+    local tip, window = GameTooltip, ns.Board.Window()
+    local function pixels(f, v) return v and v * (tonumber((f:GetEffectiveScale())) or 1) or nil end
+    local left, right, top = pixels(window, tonumber((window:GetLeft()))), pixels(window, tonumber((window:GetRight()))),
+        pixels(window, tonumber((window:GetTop())))
+    local screen = pixels(UIParent, tonumber((UIParent:GetWidth())))
+    if not (left and right and top and screen and screen > 0) then return end
+    local frames, tips = {}, {}
+    local function add(f)
+        local w, h = pixels(f, tonumber((f:GetWidth()))), pixels(f, tonumber((f:GetHeight())))
+        if not (w and h and w > 0 and h > 0) then return false end
+        -- A comparison's "Equipped" label (ShoppingTooltipTemplate's CompareHeader) stands on its top left corner, over
+        -- its own height, and can be wider than it.
+        local label, head, over = rawget(f, "CompareHeader"), 0, 0
+        if type(label) == "table" and label:IsShown() then
+            head = pixels(label, tonumber((label:GetHeight()))) or 0
+            over = math.max(0, (pixels(label, tonumber((label:GetWidth()))) or 0) - w)
+        end
+        frames[#frames + 1], tips[#tips + 1] = f, { w = w + over, h = h, head = head, over = over }
+        return true
+    end
+    if not add(tip) then return end
+    for _, f in ipairs(type(tip.shoppingTooltips) == "table" and tip.shoppingTooltips or {}) do
+        if f:IsShown() then add(f) end
+    end
+    for i, at in ipairs(UI.TipPlaces({ left = left, right = screen - right }, top - TIP_TOP, tips)) do
+        local f = frames[i]
+        if at then
+            local scale = tonumber((f:GetEffectiveScale())) or 1
+            local x, y = (at.x + (at.side == "left" and tips[i].over or 0)) / scale, -(TIP_TOP + at.y) / scale
+            f:ClearAllPoints()
+            if at.side == "left" then
+                f:SetPoint("TOPRIGHT", window, "TOPLEFT", -x, y)
+            else
+                f:SetPoint("TOPLEFT", window, "TOPRIGHT", x, y)
+            end
+        else
+            f:Hide()
+        end
+    end
+end
+
+-- Is `tooltip` the one of a row on the board?
+local function onBoard(tooltip)
+    return tipRow ~= nil and (tipRow.onBoard or tipRow.stored) == true and tooltip ~= nil and tooltip == rawget(_G, "GameTooltip")
+        and tooltip:GetOwner() == tipRow.button
+end
+
+local function placeBoardTips()
+    if not onBoard(rawget(_G, "GameTooltip")) then return end
+    local ok, err = pcall(placeTips)
+    if not ok then ns.Log.Caught("ui", "board tooltip error: %s", tostring(err)) end
+end
+
+--- At login: each time the game has put its comparisons beside a tooltip (at show, and again when it is rebuilt), a
+--- board row's go to their places; once more a frame later, since other addons add their lines after the comparisons
+--- are up. False where the client has no such function.
+function UI.InstallCompare()
+    local manager = rawget(_G, "TooltipComparisonManager")
+    if type(manager) ~= "table" or type(manager.AnchorShoppingTooltips) ~= "function" then
+        ns.Log.Add("ui", "TooltipComparisonManager missing: comparisons on the board stand where the game puts them")
+        return false
+    end
+    local again = false
+    local ok, why = pcall(hooksecurefunc, manager, "AnchorShoppingTooltips", function(self)
+        if not onBoard(self.tooltip) then return end
+        placeBoardTips()
+        if again then return end
+        again = true
+        C_Timer.After(0, function()
+            again = false
+            placeBoardTips()
+        end)
+    end)
+    ns.Log.Add("ui", "board comparisons %s", ok and "installed" or ("not placed: " .. tostring(why)))
+    return ok == true
+end
+
 function S.showTooltip(row, pad)
     if not row.item or type(GameTooltip) ~= "table" then return S.hideTooltip() end
     tipRow, tipPad = row, pad or false
     local slot = row.item.slots and row.item.slots[1]
-    GameTooltip:SetOwner(row.button, "ANCHOR_RIGHT")
+    -- The Leather board's boards stand side by side: beside an item, its tooltip would cover the next one. There
+    -- it opens left of the window, over the game's own; right of one that stands at the screen's left edge. Once it is
+    -- built, placeTips knows how large it and its comparisons are.
+    local board = row.onBoard or row.stored
+    GameTooltip:SetOwner(row.button, board and "ANCHOR_NONE" or "ANCHOR_RIGHT")
+    if board then
+        GameTooltip:ClearAllPoints()
+        local window = ns.Board.Window()
+        if (tonumber((window:GetLeft())) or TIP_ROOM) < TIP_ROOM then
+            GameTooltip:SetPoint("TOPLEFT", window, "TOPRIGHT", 6, -30)
+        else
+            GameTooltip:SetPoint("TOPRIGHT", window, "TOPLEFT", -6, -30)
+        end
+    end
     tipAdded = false
     if slot then pcall(GameTooltip.SetBagItem, GameTooltip, slot.bag, slot.slot) end
     -- Nothing in the slot any more (sent a moment ago): the item by its link, so the lines below
@@ -180,6 +338,7 @@ function S.showTooltip(row, pad)
     end
     if ns.Features.On("tooltipLines") and not tipAdded then addLines(GameTooltip) end
     GameTooltip:Show()
+    placeBoardTips()
 end
 
 function S.leaveRow(row)

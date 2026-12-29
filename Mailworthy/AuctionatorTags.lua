@@ -20,7 +20,7 @@
 --     and the XML mixin copies the mixin's functions into each button then.
 -- So one hooksecurefunc post-hook on AuctionatorGroupsViewItemMixin.SetItemInfo, at login, reaches
 -- every such button. The tag is drawn by Border.RefreshButton like a bag button's (a texture and
--- a font string kept in BankAlt's weak table; the lock glow too): no Lua field is written on
+-- a font string kept in BankAlt's weak table; the lock symbol too): no Lua field is written on
 -- Auctionator's (or Blizzard's) frames, and no frame is created. The tags show exactly
 -- when the bag tags do (BankAlt.Active: the bank alt, no bank alt, tags everywhere, V after a
 -- send) and are redrawn with them (Border.AddRefresher). Hovering is never needed; Auctionator's
@@ -87,7 +87,7 @@ function AuctionatorTags.Pick(where)
 end
 
 --- Draw (or clear) the tag on one of Auctionator's buttons for what it shows now, through the
---- bag buttons' own drawing (Border.RefreshButton: the lock glow and BankAlt's tag, textures in
+--- bag buttons' own drawing (Border.RefreshButton: the lock symbol and BankAlt's tag, textures in
 --- their weak tables; shared with the bag addons' buttons). The link is for the item-by-link
 --- fallback when no stack is readable (BankAlt.Decorate: by link when there's no slot).
 function AuctionatorTags.Draw(button, wanted)

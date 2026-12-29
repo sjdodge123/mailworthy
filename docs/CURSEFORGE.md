@@ -13,9 +13,18 @@ the repo has an API token.
 |---|---|---|
 | Project avatar (400x400) | [media/logo-400.png](../media/logo-400.png) (512x512: [media/logo-512.png](../media/logo-512.png)) | CurseForge project avatar |
 | In-game icon (AddOns list) | [Mailworthy/Textures/Icon.tga](../Mailworthy/Textures/Icon.tga) (64x64, uncompressed 32-bit) | shipped; `## IconTexture` in the `.toc` |
-| Description | [media/curseforge-description.html](../media/curseforge-description.html) | project description (paste into the editor's HTML/source view) |
-| Gallery (2026-11-07, the shipped UI: UX pass + later changes; 1600x900, upload in this order) | [media/gallery/01-mailbox.png](../media/gallery/01-mailbox.png) (one press at the mailbox), [02-friends.png](../media/gallery/02-friends.png) (bindings), [03-bank-alt.png](../media/gallery/03-bank-alt.png) (bank alt tags, tooltip, summary), [04-settings.png](../media/gallery/04-settings.png) (settings, controller, lock glow), [05-guild-template.png](../media/gallery/05-guild-template.png) (the guild template, 2026-11-07), [06-bank.png](../media/gallery/06-bank.png) (the bank dock and Deposit all, 2026-11-29), [07-setup.png](../media/gallery/07-setup.png) (quick setup, 2026-11-29), [08-routing.png](../media/gallery/08-routing.png) (making and using a binding: a suggested crafter, Add a binding's second step, the row switch, the guild's rules; 2026-11-29; 02 shows the bindings list, its "Friends..." button relabelled "Mail routing..."); 01 and 04 redrawn 2026-11-29 (Setup, the Here | Alt switch, a switch per profession); sources `media/gallery/*.html` + `gallery.css`, text taken from the addon's own strings. Replace the two older images (`ui-prototype.png`, `bank-alt-prototype.png`: Close button, prices footer, a Fishing Pole tagged Vendor) | project images / gallery |
+| Description (2026-12-29, for the Leather board) | [media/curseforge-description.html](../media/curseforge-description.html) | project description (paste into the editor's HTML/source view) |
+| Gallery (redrawn 2026-12-29 for the Leather board; 1600x900, **upload in this order**, replacing every older image) | 1. [01-mailbox.png](../media/gallery/01-mailbox.png) (the board at the mailbox)<br>2. [10-move.png](../media/gallery/10-move.png) (moving an item: once, Undo, Always...)<br>3. [02-friends.png](../media/gallery/02-friends.png) (bindings, and what one player gets)<br>4. [08-routing.png](../media/gallery/08-routing.png) (a suggested crafter)<br>5. [09-vendor.png](../media/gallery/09-vendor.png) (the board at a merchant)<br>6. [06-bank.png](../media/gallery/06-bank.png) (the board at the bank)<br>7. [03-bank-alt.png](../media/gallery/03-bank-alt.png) (the bank alt: what it holds, tags, tooltip)<br>8. [05-guild-template.png](../media/gallery/05-guild-template.png) (guild rules)<br>9. [07-setup.png](../media/gallery/07-setup.png) (quick setup)<br>10. [04-settings.png](../media/gallery/04-settings.png) (settings, controller, the padlock) | project images / gallery |
 | Icon source | [media/logo.svg](../media/logo.svg) | [tools/build-icons.sh](../tools/build-icons.sh) rebuilds the PNGs, the TGA and the screenshots |
+
+**When to post the description and the gallery:** with the first plain `vX.Y.Z` release that has the Leather board
+**on by default**, not before. Both show the board as what a player gets. Until `leatherBoard` in `Mailworthy/Core.lua`
+is on in a plain release (now it is only in alpha and beta builds; `spec/board_spec.lua` checks that), a player would
+open the mailbox and see the lists.
+
+The gallery is drawn, not photographed: `media/gallery/*.html` + `gallery.css`, each window's layout and text captured
+from the addon's own code under the specs' WoW stub (sample items, made-up names), the pictures Mailworthy's own
+(`media/gallery/icons/`), none of the game's art. A file keeps its name when it is redrawn: the wiki shows them from `main`.
 
 Short summary for the project card: **"One click at the mailbox sends everything
 worth selling to your bank alt. Vendor the rest."**

@@ -30,8 +30,9 @@ local function nameOf(itemID)
 end
 
 --- Pure: an idea's line. "Woolen Bag: Aldric's smallest bag holds 6; this one holds 8 (up to 4). Each: 3 Bolt
---- of Woolen Cloth, 1 Coarse Thread; you have enough for 4." `nameOf(itemID)`: an item's name.
+--- of Woolen Cloth, 1 Coarse Thread; you have enough for 4." `nameOf(itemID)`: an item's name (the game's).
 function UI.IdeaText(idea, nameOf_)
+    nameOf_ = nameOf_ or nameOf
     local parts = {}
     local ids = {}
     for id in pairs(idea.reagents or {}) do ids[#ids + 1] = id end

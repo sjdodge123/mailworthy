@@ -102,7 +102,7 @@ function Report.Build()
             date("%Y-%m-%d", ns.Config.FirstSeen())),
         ns.Bags.SettingsLine(v, { extra = {
             "tags " .. (ns.Config.Flag("tagsEverywhere") and "every character" or ("bank alt only, here: " .. tostring(ns.BankAlt.Mode()))),
-            "lock glow " .. (ns.Config.Flag("glowEverywhere") and "always" or "with the Mailworthy window open"),
+            "lock symbol " .. (ns.Config.Flag("glowEverywhere") and "always" or "with the Mailworthy window open"),
             "item tooltips " .. ns.Config.Tooltips(),
             "bags 0-" .. ns.Bags.LastBag() } }),
         "send: " .. ns.Bags.SendText(v),
@@ -134,6 +134,7 @@ function Report.Build()
     for _, l in ipairs(ns.BankDock.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Vendor.ReportLines()) do lines[#lines + 1] = l end
     for _, l in ipairs(ns.Widgets.FoldReportLines()) do lines[#lines + 1] = l end
+    for _, l in ipairs(ns.Board.ReportLines()) do lines[#lines + 1] = l end
     -- Errors Mailworthy caught this session (Log.Caught): each has its line in the log below.
     lines[#lines + 1] = string.format("errors caught this session: %d", ns.Log.CaughtCount())
     for _, l in ipairs(ns.Recipes.ReportLines()) do lines[#lines + 1] = l end

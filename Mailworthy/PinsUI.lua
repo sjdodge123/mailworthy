@@ -101,8 +101,8 @@ function UI.Create()
     win = W.ListWindow({
         name = "MailworthyPinsFrame", width = WIDTH, title = "Pinned items", log = "pinned items window",
         summary = function() return string.format("%d pinned", #UI.Entries()) end, -- folded (Widgets.Fold)
-        sub = "Bank pins go to your bank alt (BA), or stay to bank here (BH); vendor pins stay, tagged V. "
-            .. "On every character of this account.",
+        sub = "Bank pins go to your bank alt (BA), or stay to bank here (BH); vendor pins stay, tagged V; "
+            .. "auction pins go to your bank alt to be sold (AH). On every character of this account.",
         rows = UI.ROWS, rowHeight = ROW, top = TOP,
         emptyText = "No pinned items.",
         pagerName = "MailworthyPinsPage", doneName = "MailworthyPinsDone",

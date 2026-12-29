@@ -19,7 +19,7 @@ function S.CreateBindingsHead()
     local frame = S.frame
     S.routesHead = W.Label(frame, "GameFontNormal")
     S.routesHead:SetText("Bindings")
-    S.friendsButton = W.AutoGrow(W.Button(frame, "Mail routing...", 110, function() ns.RoutesUI.Show(frame) end,
+    S.friendsButton = W.AutoGrow(W.Button(frame, "Mail routing...", 110, function() ns.RoutesUI.Show(S.frame) end,
         "MailworthyMailFriends"))
     S.guildButton = W.Button(frame, "Guild rules: on", 130, function()
         if ns.Guild.SetUse(false) then

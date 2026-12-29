@@ -56,7 +56,7 @@ describe("held for another character", function()
     local function take(from, id, count, o)
         o = o or {}
         S.inbox = { { sender = from, subject = o.subject or "Mailworthy", daysLeft = o.daysLeft or 29, returned = o.returned,
-            items = { { itemID = id, name = "x", count = count } } } }
+            items = { { itemID = id, name = o.name or "x", count = count } } } }
         TakeInboxItem(1, 1)
         ns.Fire("MAIL_SUCCESS", id)
         S.inbox = {}
@@ -421,6 +421,240 @@ describe("held for another character", function()
         it("four owners: two names and how many more, on one line", function()
             local n = { stay = 5, back = 0, mixed = 0, names = { "Ann", "Bob", "Cid", "Dee" } }
             assert.equal("Holding 5 stacks for Ann and Bob +2", ns.MailWindow.HeldText(n))
+        end)
+    end)
+
+    -- Operator, 2026-12-28: "If im dragging it to a column please dont block me": what is put on the "to be sold" half
+    -- of the bank alt's board past a binding naming this character isn't mailed straight back by it.
+    describe("sent here to be sold", function()
+        local function forSale(id, count)
+            login(MAIN)
+            ns.Held.Sent({ to = ALT, attached = { { itemID = id, count = count,
+                item = { link = WowStub.link(id, "Copper Ore"),
+                    result = { action = "mail", route = "ah", moved = ns.Moves.SELL } } } } })
+            login(ALT)
+            ns.Routes.Add(MAIN, 164)
+            take(MAIN, id, count, { name = "Copper Ore" })
+        end
+        local function sale(id)
+            local h = ns.Held.Current()
+            return h and h[id] and h[id].sale or 0
+        end
+
+        it("only what the player put there is", function()
+            local sells = ns.Held.Sells
+            assert.is_true(sells({ action = "mail", route = "ah", moved = "sell" }))
+            assert.is_false(sells({ action = "mail", route = "ah" }), "its own rule")
+            assert.is_false(sells({ action = "mail", route = "ah", sell = true, picked = true }), "the list's AH")
+            assert.is_false(sells({ action = "mail", route = "bank", moved = "hold" }))
+            assert.is_false(sells({ action = "mail", route = "friend", moved = "person", to = MAIN }))
+            assert.is_false(sells(nil))
+        end)
+
+        it("stays for the auction house, whole stacks and no more than was sent; the rest follows its binding", function()
+            forSale(ORE, 20)
+            assert.equal(20, sale(ORE))
+            assert.same({}, ns.Held.Current()[ORE].list, "not held for anybody")
+            put(1, ORE, "Copper Ore", 20, 40)
+            put(2, ORE, "Copper Ore", 15, 40)
+            local mail, keep = rows("mail", ORE), rows("keep", ORE)
+            assert.equal(1, #mail)
+            assert.equal(15, mail[1].count)
+            assert.equal(MAIN, mail[1].result.to)
+            assert.equal(1, #keep)
+            assert.equal(20, keep[1].count)
+            assert.equal("ah", keep[1].result.route)
+            assert.truthy(ns.Held.Describe():find("1 to be sold here", 1, true))
+        end)
+
+        it("its tag and tooltip say so; its row's switch sends it on, which counts it off", function()
+            forSale(ORE, 20)
+            put(1, ORE, "Copper Ore", 20, 40)
+            local tagged = ns.Bags.Evaluate(ns.BankAlt.Settings())
+            local item
+            for _, it in ipairs(tagged.mail) do if it.itemID == ORE then item = it end end
+            assert.equal("ah", ns.BankAlt.Verdict(item))
+            item.advice = "ah"
+            local text = {}
+            for i, line in ipairs(ns.BankAlt.TooltipLines(item, nil, tagged.settings)) do text[i] = tostring(line[1]) end
+            assert.truthy(table.concat(text, "|"):find("You sent it here to be sold", 1, true), table.concat(text, "|"))
+            local row = rows("keep", ORE)[1]
+            assert.equal(ns.Routes.MINE, row.pickState)
+            ns.Routes.Choose(row, ns.Routes.Key(164, MAIN), "spec")
+            row = rows("mail", ORE)[1]
+            assert.equal(MAIN, row.result.to)
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20, item = row } } })
+            assert.equal(0, sale(ORE))
+        end)
+
+        it("held and for sale at once: each its own stacks, and a mail of one doesn't count off the other", function()
+            forSale(ORE, 20)
+            login(MAIN)
+            ns.Held.Sent({ to = ALT, attached = { stored(ORE, 15) } })
+            login(ALT)
+            take(MAIN, ORE, 15)
+            assert.equal(20, sale(ORE))
+            assert.equal(15, ns.Held.Current()[ORE].list[1].count)
+            put(1, ORE, "Copper Ore", 20, 40)
+            put(2, ORE, "Copper Ore", 15, 40)
+            local held, sell
+            for _, r in ipairs(rows("keep", ORE)) do if r.forSale then sell = r else held = r end end
+            assert.equal(15, held.count)
+            assert.same({ MAIN }, held.result.heldFor)
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20, item = sell } } })
+            assert.equal(0, sale(ORE))
+            assert.equal(15, ns.Held.Current()[ORE].list[1].count)
+        end)
+
+        it("a lock and a vendor pin win; so does Return to sender", function()
+            forSale(ORE, 20)
+            put(1, ORE, "Copper Ore", 20, 40)
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            assert.equal("locked", rows("keep", ORE)[1].result.kind)
+            ns.Locks.ToggleItem(ORE, "x", "spec")
+            ns.Pins.Set(ORE, "x", ns.Pins.VENDOR, "spec")
+            assert.is_true(rows("keep", ORE)[1].result.vendorPin)
+            ns.Pins.Set(ORE, "x", ns.Pins.BANK, "spec")
+            assert.equal("ah", rows("keep", ORE)[1].result.route, "the later word than a pin to bank")
+            ns.Returns.Set(true)
+            local row = rows("mail", ORE)[1]
+            assert.equal(MAIN, row.result.to)
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20, item = row } } })
+            assert.equal(0, sale(ORE), "and what went back is for sale here no more")
+        end)
+
+        it("an auction of it sold counts it off; after 30 days what is left follows its own rule", function()
+            forSale(ORE, 20)
+            _G.AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
+            put(1, ORE, "Copper Ore", 20, 40)
+            local info = _G.GetItemInfo
+            _G.GetItemInfo = function() end -- the client may not have its data: the name was kept (Codex review)
+            finally(function() _G.GetItemInfo, _G.AUCTION_EXPIRED_MAIL_SUBJECT = info, nil end)
+            ns.Auctions.Record(ns.Auctions.EXPIRED, "Copper Ore", 5)
+            ns.Auctions.Record(ns.Auctions.SOLD, "Tin Ore", 5)
+            assert.equal(20, sale(ORE))
+            ns.Auctions.Record(ns.Auctions.SOLD, "Copper Ore", 5)
+            assert.equal(15, sale(ORE))
+            _G.GetItemInfo = info
+            S.serverTime = S.serverTime + 31 * 86400
+            assert.equal(0, sale(ORE))
+            assert.equal(MAIN, rows("mail", ORE)[1].result.to)
+        end)
+
+        it("with the feature off nothing is kept for sale", function()
+            forSale(ORE, 20)
+            put(1, ORE, "Copper Ore", 20, 40)
+            ns.HandleSlash("feature held off")
+            local row = rows("mail", ORE)[1]
+            assert.equal(MAIN, row.result.to)
+            -- What went while it was off is for sale no more once it is on again (Codex review, 2026-12-28).
+            ns.Held.Sent({ to = MAIN, attached = { { itemID = ORE, count = 20, item = row } } })
+            ns.HandleSlash("feature held on")
+            assert.equal(0, sale(ORE))
+        end)
+    end)
+
+    -- Codex review, 2026-12-28.
+    describe("another character's stack", function()
+        local function count(name, id)
+            local e = MailworthyDB.held[key(ALT)][ns.Util.NameKey(name)].items[id]
+            return e and e.count or 0
+        end
+        before_each(function()
+            hold(ORE, 20)
+            login(CID)
+            ns.Held.Sent({ to = ALT, attached = { stored(ORE, 20) } })
+            login(ALT)
+            record(CID)
+            take(CID, ORE, 20)
+        end)
+
+        it("put on somebody else's board is counted off its owner, not off who gets it", function()
+            assert.same({ 20, 20 }, { count(MAIN, ORE), count(CID, ORE) })
+            ns.Held.Sent({ to = CID, attached = { { itemID = ORE, count = 20,
+                item = { heldOf = { MAIN }, result = { action = "mail", route = "friend", to = CID, moved = "person" } } } } })
+            assert.same({ 0, 20 }, { count(MAIN, ORE), count(CID, ORE) })
+        end)
+
+        it("of the two in one stack: first what is held for who gets it, the rest off the other", function()
+            ns.Held.Sent({ to = CID, attached = { { itemID = ORE, count = 30,
+                item = { heldOf = { MAIN, CID }, result = { action = "mail", route = "friend", to = CID, moved = "person" } } } } })
+            assert.same({ 10, 0 }, { count(MAIN, ORE), count(CID, ORE) })
+        end)
+
+        it("sold to a vendor is held for its owner no more", function()
+            ns.Held.Vendored({ itemID = ORE, count = 20, heldOf = { MAIN } })
+            assert.same({ 0, 20 }, { count(MAIN, ORE), count(CID, ORE) })
+            ns.Held.Vendored({ itemID = ORE, count = 20 })
+            assert.equal(20, count(CID, ORE), "one that was nobody's")
+        end)
+    end)
+
+    -- Codex review, 2026-12-29 (Held.Claim: taken out of this bank to go back to who mailed it).
+    describe("claimed for who mailed it", function()
+        local function entry(name, id)
+            local rec = MailworthyDB.held[key(ALT)][ns.Util.NameKey(name)]
+            return rec and rec.items[id]
+        end
+        local function sale(name, id)
+            local out = {}
+            for i, m in ipairs(entry(name, id) and entry(name, id).sale or {}) do out[i] = m.count .. "@" .. m.at .. (m.name or "") end
+            return table.concat(out, " ")
+        end
+        local function give(name, id, n)
+            ns.Held.Sent({ to = name, attached = { { itemID = id, count = n,
+                item = { heldOf = { name }, result = { action = "mail", route = "held", to = name } } } } })
+        end
+        before_each(function()
+            login(ALT)
+            record(CID)
+            local by = ns.Util.Store(ns.Util.Store(MailworthyDB, "held", key(ALT)), ns.Util.NameKey(MAIN))
+            local now = ns.Util.Now()
+            by.name = MAIN
+            by.items = { [ORE] = { count = 0, sale = { { count = 2, at = now - 50, name = "Copper Ore" },
+                { count = 5, at = now - 20, name = "Copper Ore" } } } }
+        end)
+
+        it("what was here to be sold is to be sold no more, and once mailed back nothing is", function()
+            ns.Held.Claim(ORE, MAIN, 7)
+            assert.equal(7, entry(MAIN, ORE).count)
+            assert.equal("", sale(MAIN, ORE))
+            give(MAIN, ORE, 7)
+            assert.is_nil(ns.Held.Current(), "the next ones bought are neither held nor for sale here")
+        end)
+
+        it("part of it, and Undo: for sale as before, the oldest first", function()
+            local before = sale(MAIN, ORE)
+            local back = ns.Held.Claim(ORE, MAIN, 4)
+            assert.equal(3, units(entry(MAIN, ORE).sale))
+            back()
+            assert.equal(0, entry(MAIN, ORE).count)
+            assert.equal(7, units(entry(MAIN, ORE).sale))
+            assert.equal(before:match("^2@(%d+)"), sale(MAIN, ORE):match("^2@(%d+)"))
+        end)
+
+        it("Undo after a part of it was mailed back gives only the rest back", function()
+            local back = ns.Held.Claim(ORE, MAIN, 7)
+            give(MAIN, ORE, 5)
+            back()
+            assert.equal(0, entry(MAIN, ORE).count)
+            assert.equal(2, units(entry(MAIN, ORE).sale))
+        end)
+
+        it("Undo puts back who stored it last, too", function()
+            local now = ns.Util.Now()
+            local function set(name, at)
+                local by = ns.Util.Store(ns.Util.Store(MailworthyDB, "held", key(ALT)), ns.Util.NameKey(name))
+                by.name, by.items = name, { [ORE] = { count = 5, at = at } }
+            end
+            set(MAIN, now - 90)
+            set(CID, now - 10)
+            assert.equal(CID, ns.Held.Current()[ORE].list[1].to)
+            local back = ns.Held.Claim(ORE, MAIN, 3)
+            assert.equal(MAIN, ns.Held.Current()[ORE].list[1].to)
+            back()
+            assert.equal(CID, ns.Held.Current()[ORE].list[1].to)
+            assert.same({ count = 5, at = now - 90 }, entry(MAIN, ORE))
         end)
     end)
 

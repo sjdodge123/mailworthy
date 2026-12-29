@@ -55,7 +55,10 @@ function UI.Recipients(totals, bankAlt, isBankAlt, skipped)
         if to == "" then
             bankLine(each)
         else
-            local what = #each.what > 0 and table.concat(each.what, ", ") or "a binding"
+            local what = table.concat(each.what, ", ")
+            if each.one then what = (what ~= "" and what .. ", " or "") .. "items you bound to them" end
+            if each.once then what = (what ~= "" and what .. ", " or "") .. "what you moved there" end
+            if what == "" then what = "a binding" end
             lines[#lines + 1] = { name = to, note = what .. (each.crafter and " (their crafter)" or "")
                 .. (several and (" · " .. mailsText(each.mails)) or "") }
         end
@@ -88,7 +91,7 @@ end
 function S.CreateToButtons()
     local frame = S.frame
     -- On the bank alt, where Skip once doesn't apply: the summary of what to sell (BankAlt.lua).
-    S.summaryButton = W.Button(frame, "Bank alt summary...", 150, function() ns.BankAlt.ShowWindow(frame) end,
+    S.summaryButton = W.Button(frame, "Bank alt summary...", 150, function() ns.BankAlt.ShowWindow(S.frame) end,
         "MailworthyMailSummary")
     S.summaryButton:Hide()
     -- Skip once for the bank alt too (operator, 2026-11-08): its share stays this visit, bindings go.
@@ -101,7 +104,7 @@ function S.CreateToButtons()
     S.skipAltButton:Hide()
     -- No bank alt yet: the way to pick one, where Skip once would sit (QoL pass, 2026-11-09).
     S.chooseAltButton = W.Button(frame, "Choose bank alt...", 150, function()
-        ns.SettingsUI.Show(frame, "pick")
+        ns.SettingsUI.Show(S.frame, "pick")
     end, "MailworthyMailChooseAlt")
     S.chooseAltButton:Hide()
 end

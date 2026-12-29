@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mailworthy gallery: moving an item</title>
+<!-- CurseForge gallery image 2 (tools/build-icons.sh -> 10-move.png). An item in hand: every place says what it would do with it
+     (BoardCarry.lua), and what the drop says after. Drawn from the addon's own layout and texts, captured
+     from its code; not a screenshot, and no picture in it is the game's. -->
+<link rel="stylesheet" href="gallery.css">
+<style>
+  .steps { position: absolute; left: 34px; top: 262px; width: 282px; }
+  .step { display: flex; gap: 12px; margin-bottom: 16px; font-size: 14px; line-height: 1.4; }
+  .step i { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #c79a45; display: grid; place-items: center;
+    font: bold 13px Georgia, serif; color: var(--gold); background: #1b120b; }
+  .step b { display: block; color: var(--gold); font: bold 15px Georgia, serif; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+  <div class="headline" style="width: 282px; left: 34px; top: 70px">
+    <div class="brand"><img src="../logo-512.png" alt="">MAILWORTHY</div>
+    <h1>Drag it where you want it</h1>
+    <p>Pick an item up and every board says what it would do with it.</p>
+  </div>
+
+  <div class="steps">
+    <div class="step"><i>1</i><div><b>Pick it up</b>Drag it, or press the arrows on its row.</div></div>
+    <div class="step"><i>2</i><div><b>Drop it on a board</b>A friend, your bank alt, the vendor, the bank or your bags. A move counts for this visit only.</div></div>
+    <div class="step"><i>3</i><div><b>Changed your mind?</b>Undo puts it back. Always... makes it a rule, for that item or for everything like it.</div></div>
+    <div class="said"><span>Briarthorn goes to Bob Thornfield, this visit.</span><div><b class="pb2">Always...</b><b class="pb2">Undo</b></div></div>
+  </div>
+  <div class="lb" style="left:377.8px;top:77.8px;width:1017px;height:630px;zoom:0.9">
+    <div class="wb" style="left:990px;top:3px">x</div>
+    <div class="wb" style="left:967px;top:3px">-</div>
+    <div class="pb small" style="left:899px;top:4px;width:64px;height:18px;z-index:20"><span>Setup</span></div>
+    <div class="seal" style="left:-5px;top:-7px;width:56px;height:56px"><img src="../logo-512.png" alt=""></div>
+    <div class="t" style="top:5px;left:508.5px;transform:translate(-50%,0)">Mailworthy</div>
+    <div class="t sm hi" style="top:68px;left:22px;width:967px"><span style="color:#aaaaaa">Press an item to lock it, drag it to move it, press an icon to open its board.</span></div>
+    <div class="t sm" style="top:104px;left:22px">At this mailbox</div>
+    <div class="t sm dim" style="top:104px;left:755px">Not in this mail</div>
+    <div class="t sm hi" style="top:539px;left:22px;width:107px">Moving <span style="color:#ffffff">Briarthorn</span> <span style="color:#aaaaaa">x20</span>.</div>
+    <div class="t" style="top:564px;left:22px;width:721px;color:rgb(153,255,128)">+2g 6s 28c more than vendoring</div>
+    <div class="t sm hi" style="top:582px;left:22px;width:721px">after the 5% AH cut, 24h deposits and 3s postage</div>
+    <div class="t sm hi" style="top:604px;left:22px;width:973px;text-align:right"><img class="mwi" src="../logo-512.png" alt=""> runs Mailworthy</div>
+    <div class="pb" style="left:913px;top:38px;width:84px;height:22px;z-index:20"><span>Settings...</span></div>
+    <div class="pb" style="left:797px;top:38px;width:110px;height:22px;z-index:20"><span>Mail routing...</span></div>
+    <div class="pb" style="left:741px;top:38px;width:50px;height:22px;z-index:20"><span>List</span></div>
+    <img class="face" src="icons/priest.svg" alt="" style="left:25px;top:134px;width:26px;height:26px">
+    <div class="ring" style="left:18px;top:127px;width:40px;height:40px"></div>
+    <div class="t" style="top:137px;left:60px;width:161px">Penny Ledgerwick <img class="mwi" src="../logo-512.png" alt=""></div>
+    <div class="t sm dim" style="top:153px;left:60px;width:183px">your bank alt · 1 mail</div>
+    <div class="card on" style="left:20px;top:130px;width:229px;height:396px"></div>
+    <div class="pb small" style="left:167px;top:503px;width:76px;height:18px;z-index:20"><span>Skip once</span></div>
+    <img src="icons/gear.svg" alt="" style="left:223px;top:138px;width:18px;height:18px">
+    <div class="cv" style="left:24px;top:134px;width:221px;height:194px;z-index:30;background:rgba(13,13,13,0.93)"></div>
+    <div class="bx" style="left:30px;top:322px;width:209px;height:2px;z-index:30;background:rgb(128,128,128)"></div>
+    <div class="t" style="top:231px;left:34px;width:201px;text-align:center;transform:translate(0,-50%);z-index:31"><span style="color:#aaaaaa">It is here: press to leave it</span></div>
+    <div class="cv" style="left:24px;top:328px;width:221px;height:194px;z-index:30;background:rgba(10,26,8,0.93)"></div>
+    <div class="bx" style="left:30px;top:516px;width:209px;height:2px;z-index:30;background:rgb(76,204,76)"></div>
+    <div class="t" style="top:425px;left:34px;width:201px;text-align:center;transform:translate(0,-50%);z-index:31">Send it, to be banked</div>
+    <img class="face" src="icons/post.svg" alt="" style="left:268px;top:134px;width:26px;height:26px">
+    <div class="ring" style="left:261px;top:127px;width:40px;height:40px"></div>
+    <div class="t" style="top:137px;left:303px;width:161px">Bob Thornfield</div>
+    <div class="t sm dim" style="top:153px;left:303px;width:183px">friend · 1 mail</div>
+    <div class="card on" style="left:263px;top:130px;width:229px;height:237px"></div>
+    <div class="pb small" style="left:410px;top:344px;width:76px;height:18px;z-index:20"><span>Skip once</span></div>
+    <img src="icons/gear.svg" alt="" style="left:466px;top:138px;width:18px;height:18px">
+    <div class="cv" style="left:267px;top:134px;width:221px;height:229px;z-index:30;background:rgba(10,26,8,0.93)"></div>
+    <div class="bx" style="left:273px;top:357px;width:209px;height:2px;z-index:30;background:rgb(76,204,76)"></div>
+    <div class="t" style="top:248.5px;left:277px;width:201px;text-align:center;transform:translate(0,-50%);z-index:31">Send it to Bob Thornfield</div>
+    <img class="face" src="icons/warrior.svg" alt="" style="left:268px;top:385px;width:26px;height:26px">
+    <div class="ring" style="left:261px;top:378px;width:40px;height:40px"></div>
+    <div class="t" style="top:388px;left:303px;width:161px">Sadie Ember <img class="mwi" src="../logo-512.png" alt=""></div>
+    <div class="t sm dim" style="top:404px;left:303px;width:183px">your alt · 1 mail</div>
+    <div class="card on" style="left:263px;top:381px;width:229px;height:145px"></div>
+    <img src="icons/gear.svg" alt="" style="left:466px;top:389px;width:18px;height:18px">
+    <div class="cv" style="left:267px;top:385px;width:221px;height:137px;z-index:30;background:rgba(10,26,8,0.93)"></div>
+    <div class="bx" style="left:273px;top:516px;width:209px;height:2px;z-index:30;background:rgb(76,204,76)"></div>
+    <div class="t" style="top:453.5px;left:277px;width:201px;text-align:center;transform:translate(0,-50%);z-index:31">Send it to Sadie Ember</div>
+    <img class="face" src="icons/post.svg" alt="" style="left:511px;top:134px;width:26px;height:26px">
+    <div class="ring" style="left:504px;top:127px;width:40px;height:40px"></div>
+    <div class="t" style="top:137px;left:546px;width:161px">Tessa Vale</div>
+    <div class="t sm dim" style="top:153px;left:546px;width:183px">friend · 1 mail</div>
+    <div class="card on" style="left:506px;top:130px;width:229px;height:396px"></div>
+    <div class="pb small" style="left:653px;top:503px;width:76px;height:18px;z-index:20"><span>Skip once</span></div>
+    <img src="icons/gear.svg" alt="" style="left:709px;top:138px;width:18px;height:18px">
+    <div class="cv" style="left:510px;top:134px;width:221px;height:388px;z-index:30;background:rgba(10,26,8,0.93)"></div>
+    <div class="bx" style="left:516px;top:516px;width:209px;height:2px;z-index:30;background:rgb(76,204,76)"></div>
+    <div class="t" style="top:328px;left:520px;width:201px;text-align:center;transform:translate(0,-50%);z-index:31">Send it to Tessa Vale</div>
+    <img class="face" src="icons/vendor.svg" alt="" style="left:758px;top:134px;width:26px;height:26px">
+    <div class="ring" style="left:751px;top:127px;width:40px;height:40px"></div>
+    <div class="t" style="top:140px;left:793px">Vendor  <span style="color:#d1b070">V</span></div>
+    <div class="t sm dim" style="top:141px;left:987px;transform:translate(-100%,0)">3 items</div>
+    <div class="card none" style="left:753px;top:130px;width:244px;height:142px"></div>
+    <div class="cv" style="left:757px;top:134px;width:236px;height:134px;z-index:30;background:rgba(10,26,8,0.93)"></div>
+    <div class="bx" style="left:763px;top:262px;width:224px;height:2px;z-index:30;background:rgb(76,204,76)"></div>
+    <div class="t" style="top:201px;left:767px;width:216px;text-align:center;transform:translate(0,-50%);z-index:31">For the vendor</div>
+    <img class="face" src="icons/bank.svg" alt="" style="left:758px;top:284px;width:26px;height:26px">
+    <div class="ring" style="left:751px;top:277px;width:40px;height:40px"></div>
+    <div class="t" style="top:290px;left:793px">Bank  <span style="color:#40bfad">BH</span></div>
+    <div class="t sm dim" style="top:291px;left:987px;transform:translate(-100%,0)">2 items</div>
+    <div class="card none" style="left:753px;top:280px;width:244px;height:118px"></div>
+    <div class="cv" style="left:757px;top:284px;width:236px;height:110px;z-index:30;background:rgba(10,26,8,0.93)"></div>
+    <div class="bx" style="left:763px;top:388px;width:224px;height:2px;z-index:30;background:rgb(76,204,76)"></div>
+    <div class="t" style="top:339px;left:767px;width:216px;text-align:center;transform:translate(0,-50%);z-index:31">For the bank</div>
+    <img class="face" src="icons/bags.svg" alt="" style="left:758px;top:410px;width:26px;height:26px">
+    <div class="ring" style="left:751px;top:403px;width:40px;height:40px"></div>
+    <div class="t" style="top:416px;left:793px">Your bags</div>
+    <div class="t sm dim" style="top:417px;left:987px;transform:translate(-100%,0)">2 items</div>
+    <div class="card none" style="left:753px;top:406px;width:244px;height:118px"></div>
+    <div class="cv" style="left:757px;top:410px;width:236px;height:110px;z-index:30;background:rgba(10,26,8,0.93)"></div>
+    <div class="bx" style="left:763px;top:514px;width:224px;height:2px;z-index:30;background:rgb(76,204,76)"></div>
+    <div class="t" style="top:465px;left:767px;width:216px;text-align:center;transform:translate(0,-50%);z-index:31">Keep it in the bags</div>
+    <img class="ic" src="icons/bandit-cloak.svg" alt="" style="left:31px;top:174.5px;width:34px;height:34px">
+    <div class="t hi" style="top:176px;left:72px;width:145px"><span style="color:#1eff00">Bandit Cloak</span></div>
+    <div class="t sm hi" style="top:192px;left:72px;width:145px;color:rgb(191,178,153)">+56s 52c disenchant</div>
+    <div class="tg" style="left:29px;top:172.5px;width:19px;height:12px;background:rgba(115,64,166,0.95)"></div>
+    <div class="t sm hi" style="top:178.5px;left:38.5px;transform:translate(-50%,-50%)">DE</div>
+    <img class="ic" src="icons/briarthorn.svg" alt="" style="left:31px;top:220.5px;width:34px;height:34px">
+    <div class="t hi" style="top:222px;left:72px;width:145px"><span style="color:#ffffff">Briarthorn</span> <span style="color:#aaaaaa">x20</span></div>
+    <div class="t sm hi" style="top:238px;left:72px;width:145px;color:rgb(191,178,153)">+55s 90c auction</div>
+    <div class="tg" style="left:29px;top:218.5px;width:19px;height:12px;background:rgba(51,102,191,0.95)"></div>
+    <div class="t sm hi" style="top:224.5px;left:38.5px;transform:translate(-50%,-50%)">AH</div>
+    <img class="ic" src="icons/shadowgem.svg" alt="" style="left:31px;top:266.5px;width:34px;height:34px">
+    <div class="t hi" style="top:268px;left:72px;width:145px"><span style="color:#1eff00">Shadowgem</span> <span style="color:#aaaaaa">x4</span></div>
+    <div class="t sm hi" style="top:284px;left:72px;width:145px;color:rgb(191,178,153)">+44s auction</div>
+    <div class="tg" style="left:29px;top:264.5px;width:19px;height:12px;background:rgba(51,102,191,0.95)"></div>
+    <div class="t sm hi" style="top:270.5px;left:38.5px;transform:translate(-50%,-50%)">AH</div>
+    <img class="ic" src="icons/medium-leather.svg" alt="" style="left:31px;top:312.5px;width:34px;height:34px">
+    <div class="t hi" style="top:314px;left:72px;width:145px"><span style="color:#ffffff">Medium Leather</span> <span style="color:#aaaaaa">x20</span></div>
+    <div class="t sm hi" style="top:330px;left:72px;width:145px;color:rgb(191,178,153)">+26s 60c auction</div>
+    <div class="tg" style="left:29px;top:310.5px;width:19px;height:12px;background:rgba(51,102,191,0.95)"></div>
+    <div class="t sm hi" style="top:316.5px;left:38.5px;transform:translate(-50%,-50%)">AH</div>
+    <img class="ic" src="icons/greater-magic-essence.svg" alt="" style="left:31px;top:358.5px;width:34px;height:34px">
+    <div class="t hi" style="top:360px;left:72px;width:145px"><span style="color:#1eff00">Greater Magic Essence</span> <span style="color:#aaaaaa">x2</span></div>
+    <div class="t sm hi" style="top:376px;left:72px;width:145px;color:rgb(191,178,153)">+23s 26c bank</div>
+    <div class="tg" style="left:29px;top:356.5px;width:19px;height:12px;background:rgba(61,133,51,0.95)"></div>
+    <div class="t sm hi" style="top:362.5px;left:38.5px;transform:translate(-50%,-50%)">BA</div>
+    <img class="ic" src="icons/copper-ore.svg" alt="" style="left:274px;top:174.5px;width:34px;height:34px">
+    <div class="t hi" style="top:176px;left:315px;width:145px"><span style="color:#ffffff">Copper Ore</span> <span style="color:#aaaaaa">x20</span></div>
+    <div class="t sm hi" style="top:192px;left:315px;width:145px;color:rgb(191,178,153)">for Blacksmithing</div>
+    <div class="tg" style="left:272px;top:172.5px;width:19px;height:12px;background:rgba(140,89,31,0.95)"></div>
+    <div class="t sm hi" style="top:178.5px;left:281.5px;transform:translate(-50%,-50%)">F</div>
+    <img class="ic" src="icons/coarse-stone.svg" alt="" style="left:274px;top:220.5px;width:34px;height:34px">
+    <div class="t hi" style="top:222px;left:315px;width:145px"><span style="color:#ffffff">Coarse Stone</span> <span style="color:#aaaaaa">x16</span></div>
+    <div class="t sm hi" style="top:238px;left:315px;width:145px;color:rgb(191,178,153)">for Blacksmithing</div>
+    <div class="tg" style="left:272px;top:218.5px;width:19px;height:12px;background:rgba(140,89,31,0.95)"></div>
+    <div class="t sm hi" style="top:224.5px;left:281.5px;transform:translate(-50%,-50%)">F</div>
+    <img class="ic" src="icons/copper-bar.svg" alt="" style="left:274px;top:266.5px;width:34px;height:34px">
+    <div class="t hi" style="top:268px;left:315px;width:145px"><span style="color:#ffffff">Copper Bar</span> <span style="color:#aaaaaa">x20</span></div>
+    <div class="t sm hi" style="top:284px;left:315px;width:145px;color:rgb(191,178,153)">for Blacksmithing</div>
+    <div class="tg" style="left:272px;top:264.5px;width:19px;height:12px;background:rgba(140,89,31,0.95)"></div>
+    <div class="t sm hi" style="top:270.5px;left:281.5px;transform:translate(-50%,-50%)">F</div>
+    <img class="ic" src="icons/soothing-turtle-bisque.svg" alt="" style="left:274px;top:425.5px;width:34px;height:34px">
+    <div class="t hi" style="top:427px;left:315px;width:145px"><span style="color:#ffffff">Soothing Turtle Bisque</span> <span style="color:#aaaaaa">x8</span></div>
+    <div class="t sm hi" style="top:443px;left:315px;width:145px;color:rgb(191,178,153)">Stamina food</div>
+    <div class="tg" style="left:272px;top:423.5px;width:19px;height:12px;background:rgba(140,89,31,0.95)"></div>
+    <div class="t sm hi" style="top:429.5px;left:281.5px;transform:translate(-50%,-50%)">F</div>
+    <img class="ic" src="icons/healing-potion.svg" alt="" style="left:517px;top:174.5px;width:34px;height:34px">
+    <div class="t hi" style="top:176px;left:558px;width:145px"><span style="color:#ffffff">Healing Potion</span> <span style="color:#aaaaaa">x5</span></div>
+    <div class="t sm hi" style="top:192px;left:558px;width:145px;color:rgb(191,178,153)">for Healing potions</div>
+    <div class="tg" style="left:515px;top:172.5px;width:19px;height:12px;background:rgba(140,89,31,0.95)"></div>
+    <div class="t sm hi" style="top:178.5px;left:524.5px;transform:translate(-50%,-50%)">F</div>
+    <img class="ic" src="icons/moss-agate.svg" alt="" style="left:764px;top:166px;width:19px;height:19px">
+    <div class="t sm hi" style="top:175.5px;left:789px;width:158px;transform:translate(0,-50%)"><span style="color:#1eff00">Moss Agate</span></div>
+    <div class="t sm hi" style="top:175.5px;left:953px;width:12px;text-align:right;transform:translate(0,-50%);color:rgb(191,178,153)">4s</div>
+    <img class="ic" src="icons/rabbits-foot.svg" alt="" style="left:764px;top:190px;width:19px;height:19px">
+    <div class="t sm hi" style="top:199.5px;left:789px;width:138px;transform:translate(0,-50%)"><span style="color:#9d9d9d">Rabbit's Foot</span> <span style="color:#aaaaaa">x3</span></div>
+    <div class="t sm hi" style="top:199.5px;left:933px;width:32px;text-align:right;transform:translate(0,-50%);color:rgb(191,178,153)">2s 43c</div>
+    <img class="ic" src="icons/ruined-pelt.svg" alt="" style="left:764px;top:214px;width:19px;height:19px">
+    <div class="t sm hi" style="top:223.5px;left:789px;width:151px;transform:translate(0,-50%)"><span style="color:#9d9d9d">Ruined Pelt</span> <span style="color:#aaaaaa">x5</span></div>
+    <div class="t sm hi" style="top:223.5px;left:946px;width:19px;text-align:right;transform:translate(0,-50%);color:rgb(191,178,153)">60c</div>
+    <img class="ic" src="icons/wool-cloth.svg" alt="" style="left:764px;top:316px;width:19px;height:19px">
+    <div class="t sm hi" style="top:325.5px;left:789px;width:128px;transform:translate(0,-50%)"><span style="color:#ffffff">Wool Cloth</span> <span style="color:#aaaaaa">x20</span></div>
+    <div class="t sm hi" style="top:325.5px;left:923px;width:42px;text-align:right;transform:translate(0,-50%);color:rgb(191,178,153)">First Aid</div>
+    <img class="ic" src="icons/silk-cloth.svg" alt="" style="left:764px;top:340px;width:19px;height:19px">
+    <div class="t sm hi" style="top:349.5px;left:789px;width:128px;transform:translate(0,-50%)"><span style="color:#ffffff">Silk Cloth</span> <span style="color:#aaaaaa">x12</span></div>
+    <div class="t sm hi" style="top:349.5px;left:923px;width:42px;text-align:right;transform:translate(0,-50%);color:rgb(191,178,153)">First Aid</div>
+    <img class="ic" src="icons/raw-brilliant-smallfish.svg" alt="" style="left:764px;top:442px;width:19px;height:19px">
+    <div class="shade" style="left:764px;top:442px;width:19px;height:19px"></div>
+    <img src="icons/lock.svg" alt="" style="left:762.2px;top:447.8px;width:14px;height:14px">
+    <div class="t sm hi" style="top:451.5px;left:789px;width:137px;transform:translate(0,-50%)"><span style="color:#ffffff">Raw Brilliant Smallfish</span> <span style="color:#aaaaaa">x9</span></div>
+    <div class="t sm hi" style="top:451.5px;left:932px;width:33px;text-align:right;transform:translate(0,-50%);color:rgb(191,178,153)">locked</div>
+    <img class="ic" src="icons/greater-healing-potion.svg" alt="" style="left:764px;top:466px;width:19px;height:19px">
+    <div class="t sm hi" style="top:475.5px;left:789px;width:124px;transform:translate(0,-50%)"><span style="color:#ffffff">Greater Healing Potion</span> <span style="color:#aaaaaa">x3</span></div>
+    <div class="t sm hi" style="top:475.5px;left:919px;width:46px;text-align:right;transform:translate(0,-50%);color:rgb(191,178,153)">your best</div>
+    <div class="pb big" style="left:761px;top:564px;width:236px;height:32px;z-index:20"><span>Send to Penny +3</span></div>
+    <div class="pb" style="left:933px;top:534px;width:64px;height:22px;z-index:20"><span>Cancel</span></div>
+    <img class="ic hand" src="icons/briarthorn.svg" alt="" style="left:330px;top:290px;width:44px;height:44px">
+    <img class="hand" src="icons/cursor.svg" alt="" style="left:360px;top:316px;width:30px;height:30px">
+  </div>
+</body>
+</html>

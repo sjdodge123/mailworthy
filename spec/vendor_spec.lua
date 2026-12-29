@@ -78,6 +78,73 @@ describe("selling V items at a vendor", function()
             ns.Vendor.Text())
     end)
 
+    -- Operator, 2026-12-29: "i see items that are clearly marked for V for vendor but down show up in my vendor page": the
+    -- bank alt's junk came from the player's own mains, and they counted as "another player".
+    describe("what one of this account's own characters mailed here", function()
+        local MAIN = "Rok Androl"
+        local function mailed(from, id, name, count)
+            ns.Fire("MAIL_SHOW")
+            WowStub.state.inbox = { { sender = from, subject = "for you", daysLeft = 29.9,
+                items = { { itemID = id, name = name, count = count } } } }
+            TakeInboxItem(1, 1)
+            ns.Fire("MAIL_SUCCESS", id)
+            WowStub.state.inbox = {}
+            WowStub.runTimers(2)
+            ns.Fire("MAIL_CLOSED")
+        end
+
+        before_each(function()
+            local _, realm, faction = ns.Characters.Current()
+            MailworthyDB.characters[ns.Characters.Key(MAIN, realm, faction)] = { name = MAIN, realm = realm, faction = faction,
+                class = "MAGE", level = 52 }
+        end)
+
+        it("is listed as its tag says, counted and sold", function()
+            mailed(MAIN, 2589, "Linen Cloth", 27)
+            assert.equal(MAIN, ns.Returns.Current()[2589][1].to, "the mail log has it")
+            merchant()
+            assert.is_true(ns.Vendor.Frame():IsShown())
+            assert.equal("Mailworthy: sell V (3)", _G.MailworthyVendorButton:GetText())
+            assert.is_nil(ns.Vendor.Text():find("left off", 1, true), ns.Vendor.Text())
+            assert.same({}, ns.Vendor.OwedNames())
+            _G.MailworthyVendorSell:Click()
+            WowStub.runTimers()
+            assert.same({ 2589, 2589, 4865 }, soldIDs())
+        end)
+
+        it("stays off the list while another player mailed some of the same item too, with that player's name", function()
+            mailed("Bob Surname", 2589, "Linen Cloth", 7)
+            mailed(MAIN, 2589, "Linen Cloth", 20)
+            for _, s in ipairs(ns.Vendor.Stacks()) do assert.are_not.equal(2589, s.itemID) end
+            assert.same({ [2589] = "Bob Surname" }, ns.Vendor.OwedNames())
+        end)
+
+        it("a character that is no longer this account's is another player", function()
+            mailed(MAIN, 2589, "Linen Cloth", 27)
+            local _, realm, faction = ns.Characters.Current()
+            MailworthyDB.characters[ns.Characters.Key(MAIN, realm, faction)] = nil
+            assert.same({ [2589] = MAIN }, ns.Vendor.OwedNames())
+        end)
+
+        -- Codex review, 2026-12-29: a bank alt's name can be typed by hand, and be somebody else's character.
+        it("a name only set as the bank alt is another player: listed and sold only once it is this account's", function()
+            ns.Config.SetBankAlt("Bob Surname")
+            mailed("Bob Surname", 2589, "Linen Cloth", 27)
+            for _, s in ipairs(ns.Vendor.Stacks()) do assert.are_not.equal(2589, s.itemID) end
+            assert.same({ [2589] = "Bob Surname" }, ns.Vendor.OwedNames())
+            local stack = { bag = 0, slot = 3, itemID = 2589, link = WowStub.link(2589, "Linen Cloth"), count = 20 }
+            assert.same({ false, "another player mailed it to you" }, { ns.Vendor.StillThere(stack) })
+        end)
+
+        it("what is held for that character is still no V: it isn't listed", function()
+            mailed(MAIN, 2589, "Linen Cloth", 27)
+            ns.Config.SetBankAltHere()
+            ns.Held.Claim(2589, MAIN, 27)
+            ns.Bags.InputsChanged("spec", true)
+            for _, s in ipairs(ns.Vendor.Stacks()) do assert.are_not.equal(2589, s.itemID, "held for " .. MAIN) end
+        end)
+    end)
+
     it("re-checks each slot right before it sells: a quest need, a different variant (Codex review)", function()
         local stack = { bag = 0, slot = 3, itemID = 2589, link = WowStub.link(2589, "Linen Cloth"), count = 20 }
         assert.is_true(ns.Vendor.StillThere(stack))

@@ -2,95 +2,75 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Mailworthy gallery: guild template</title>
-<!-- CurseForge gallery image 5 (tools/build-icons.sh -> 05-guild-template.png). The guild
-     template (Guild.lua, RoutesUI.lua's guild view): the guild master's rules with Publish to
-     guild, and a member's friends window with the guild line and its one-press switch. -->
+<title>Mailworthy gallery: guild rules</title>
+<!-- CurseForge gallery image 8 (tools/build-icons.sh -> 05-guild-template.png). Guild rules (Guild.lua, RoutesUI.lua): the guild master's
+     editor and what a member sees. Drawn from the addon's own layout and texts, captured
+     from its code; not a screenshot, and no picture in it is the game's. -->
 <link rel="stylesheet" href="gallery.css">
-<style>
-  .editor { left: 40px; top: 22px; width: 540px; }
-  .member { left: 628px; top: 318px; width: 600px; }
-  .stepline { font-size: 14px; margin: 2px 0 6px; }
-  .stepline b { color: var(--gold); font-family: Georgia, serif; }
-  .guild { display: flex; align-items: center; gap: 8px; padding: 7px 10px; margin: 8px 0 8px;
-    background: #1b2230; border: 1px solid #3b5170; border-radius: 4px; font-size: 13px; }
-  .guild .from { color: var(--gold); font-weight: bold; }
-  .guild .btn { margin-left: auto; }
-  .btn.blue { background: linear-gradient(#2f4f7a, #1a2e4a); color: var(--mint); }
-  .binding.g { background: #182030; border-color: #33465f; }
-  .binding .tagline { color: var(--note); }
-  .chat { position: absolute; left: 628px; top: 578px; width: 600px; padding: 7px 10px; background: rgba(0,0,0,.55);
-    border-radius: 4px; font-size: 12.5px; }
-  .chat .mw { color: var(--mint); }
-</style>
 </head>
 <body>
-  <div class="frame editor">
-    <div class="title"><img src="../logo-512.png" alt=""><span>Send materials to friends</span><span class="x">x</span></div>
-    <div class="content">
-      <div class="stepline"><b>Guild template</b> for The Ledger Keepers</div>
-      <div class="sub" style="margin-bottom:10px">Members who turn the guild rules on mail each profession's materials to the
-        player named. Their own bindings and professions come first.</div>
-      <div class="binding">
-        <div class="line1">Alchemy materials <span class="toname">to Ann Fernwhistle</span><span class="btn small grey">Remove</span></div>
-        <div class="line2"><span class="captext">5g each or more: to my bank alt</span>
-          <span class="btn small step grey">-</span><span class="btn small step grey">+</span></div>
-      </div>
-      <div class="binding">
-        <div class="line1">Enchanting materials <span class="toname">to Bob Thornfield</span><span class="btn small grey">Remove</span></div>
-        <div class="line2"><span class="captext">10g each or more: to my bank alt</span>
-          <span class="btn small step grey">-</span><span class="btn small step grey">+</span></div>
-        <div class="line3"><span class="btn small grey">Gear: all green and blue</span></div>
-      </div>
-      <div class="binding">
-        <div class="line1">Leatherworking materials <span class="toname">to Mara Quill</span><span class="btn small grey">Remove</span></div>
-        <div class="line2"><span class="captext">2g each or more: to my bank alt</span>
-          <span class="btn small step grey">-</span><span class="btn small step grey">+</span></div>
-      </div>
-      <div class="binding">
-        <div class="line1">Tailoring materials <span class="toname">to Sela Brightloom</span><span class="btn small grey">Remove</span></div>
-        <div class="line2"><span class="captext">no price cap</span>
-          <span class="btn small step grey">-</span><span class="btn small step grey">+</span></div>
-      </div>
-      <div class="foot">
-        <span class="btn grey">Add a rule...</span>
-        <span class="btn nav">Publish to guild</span>
-        <span class="hint"></span>
-        <span class="btn grey">Back</span>
-        <span class="btn">Done</span>
-      </div>
-    </div>
+  <div class="lb win" style="left:37.7px;top:56.6px;width:560px;height:410px;zoom:1.06">
+    <div class="t lg" style="top:18px;left:280px;transform:translate(-50%,0)">Guild rules</div>
+    <div class="t sm hi" style="top:396px;left:280px;transform:translate(-50%,-100%)"><img class="mwi" src="../logo-512.png" alt=""> runs Mailworthy</div>
+    <div class="t hi" style="top:142px;left:28px;width:420px">Alchemy materials <span style="color:#ffd100">to Ann Fernwhistle</span></div>
+    <div class="t sm hi" style="top:166px;left:28px;width:220px">10s each or more: to my bank alt</div>
+    <div class="t hi" style="top:192px;left:28px;width:420px">Tailoring materials <span style="color:#ffd100">to Sela Brightloom</span></div>
+    <div class="t sm hi" style="top:216px;left:28px;width:220px">10s each or more: to my bank alt</div>
+    <div class="t hi" style="top:242px;left:28px;width:420px">Healing potions <span style="color:#ffd100">to Tessa Vale</span></div>
+    <div class="t sm hi" style="top:266px;left:28px;width:220px">10s each or more: to my bank alt</div>
+    <div class="t hi" style="top:292px;left:28px;width:420px">Tank food <span style="color:#ffd100">to Bob Thornfield</span></div>
+    <div class="t sm hi" style="top:316px;left:28px;width:220px">10s each or more: to my bank alt</div>
+    <div class="t hi" style="top:70px;left:28px;width:344px">Guild template from Garrick Stonehelm <img class="mwi" src="../logo-512.png" alt="">: 3 rules</div>
+    <div class="t hi" style="top:46px;left:28px;width:310px"><span style="color:#ffd100">Guild template</span> for The Ledger Keepers</div>
+    <div class="t sm hi wrap" style="top:96px;left:28px;width:504px">Members who turn the guild rules on mail each profession's own materials to the player named (you too). Their own bindings and professions come first. Food and potions go only while they suit that player's level.</div>
+    <div class="wb" style="left:533px;top:3px">x</div>
+    <div class="wb" style="left:510px;top:3px">-</div>
+    <div class="pb" style="left:456px;top:138px;width:80px;height:22px;z-index:20"><span>Remove</span></div>
+    <div class="pb" style="left:252px;top:162px;width:26px;height:22px;z-index:20"><span>-</span></div>
+    <div class="pb" style="left:282px;top:162px;width:26px;height:22px;z-index:20"><span>+</span></div>
+    <div class="pb" style="left:456px;top:188px;width:80px;height:22px;z-index:20"><span>Remove</span></div>
+    <div class="pb" style="left:252px;top:212px;width:26px;height:22px;z-index:20"><span>-</span></div>
+    <div class="pb" style="left:282px;top:212px;width:26px;height:22px;z-index:20"><span>+</span></div>
+    <div class="pb" style="left:456px;top:238px;width:80px;height:22px;z-index:20"><span>Remove</span></div>
+    <div class="pb" style="left:252px;top:262px;width:26px;height:22px;z-index:20"><span>-</span></div>
+    <div class="pb" style="left:282px;top:262px;width:26px;height:22px;z-index:20"><span>+</span></div>
+    <div class="pb" style="left:456px;top:288px;width:80px;height:22px;z-index:20"><span>Remove</span></div>
+    <div class="pb" style="left:252px;top:312px;width:26px;height:22px;z-index:20"><span>-</span></div>
+    <div class="pb" style="left:282px;top:312px;width:26px;height:22px;z-index:20"><span>+</span></div>
+    <div class="pb" style="left:24px;top:348px;width:140px;height:22px;z-index:20"><span>Add a rule...</span></div>
+    <div class="pb" style="left:396px;top:66px;width:140px;height:22px;z-index:20"><span>Guild rules: on</span></div>
+    <div class="lit" style="left:399px;top:69px;width:134px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:174px;top:348px;width:150px;height:22px;z-index:20"><span>Publish to guild</span></div>
+    <div class="pb" style="left:436px;top:348px;width:100px;height:22px;z-index:20"><span>Done</span></div>
   </div>
-
-  <div class="headline" style="left: 628px; top: 40px; width: 600px">
+  <div class="headline" style="left: 690px; top: 44px; width: 540px">
     <div class="brand"><img src="../logo-512.png" alt="">MAILWORTHY</div>
-    <h1>One template for the whole guild</h1>
-    <p>The guild master or an officer sets who gets each profession's materials. Herbs to the alchemist, dust to
-      the enchanter: every guildmate's mailbox follows it.</p>
+    <h1>One set of rules for the guild</h1>
+    <p>The guild master or an officer names who gets what. Every member who turns the rules on mails it to them.</p>
     <ul class="points">
-      <li>Members turn it on once; one press turns it off</li>
-      <li>Their own bindings and professions always come first</li>
+      <li>Materials by profession, buffed food and potions</li>
+      <li>A member's own characters, bindings and professions come first</li>
+      <li>One press turns it on, and off again</li>
     </ul>
   </div>
 
-  <div class="frame member">
-    <div class="title"><img src="../logo-512.png" alt=""><span>Send materials to friends</span><span class="x">x</span></div>
-    <div class="content">
-      <div class="guild"><span>Guild template from <span class="from">Garrick Stonehelm</span>: 4 rules</span>
-        <span class="btn small blue">Guild rules: on</span></div>
-      <div class="binding g">
-        <div class="line1">Alchemy materials <span class="toname">to Ann Fernwhistle</span></div>
-        <div class="line2">5g each or more: to my bank alt &nbsp;<span class="tagline">(guild template)</span></div>
-      </div>
-      <div class="binding g">
-        <div class="line1">Enchanting materials <span class="toname">to Bob Thornfield</span>
-          <span class="hint" style="font-size:12px">(delivered to Tilda Marrow)</span></div>
-        <div class="line2">10g each or more: to my bank alt &nbsp;<span class="tagline">(guild template)</span></div>
-      </div>
-    </div>
+  <div class="lb win" style="left:734.0px;top:300.0px;width:560px;height:360px;zoom:0.94">
+    <div class="t lg" style="top:18px;left:280px;transform:translate(-50%,0)">Guild rules</div>
+    <div class="t sm hi" style="top:346px;left:280px;transform:translate(-50%,-100%)"><img class="mwi" src="../logo-512.png" alt=""> runs Mailworthy</div>
+    <div class="t hi" style="top:142px;left:28px;width:420px">Alchemy materials <span style="color:#ffd100">to Ann Fernwhistle</span></div>
+    <div class="t sm hi" style="top:166px;left:28px;width:504px">10s each or more: to my bank alt</div>
+    <div class="t hi" style="top:192px;left:28px;width:420px">Tailoring materials <span style="color:#ffd100">to Sela Brightloom</span></div>
+    <div class="t sm hi" style="top:216px;left:28px;width:504px">10s each or more: to my bank alt</div>
+    <div class="t hi" style="top:242px;left:28px;width:420px">Healing potions <span style="color:#ffd100">to Tessa Vale</span></div>
+    <div class="t sm hi" style="top:266px;left:28px;width:504px">10s each or more: to my bank alt</div>
+    <div class="t hi" style="top:70px;left:28px;width:344px">Guild template from Garrick Stonehelm <img class="mwi" src="../logo-512.png" alt="">: 3 rules</div>
+    <div class="t hi" style="top:46px;left:28px;width:310px"><span style="color:#ffd100">Guild template</span> for The Ledger Keepers</div>
+    <div class="t sm hi wrap" style="top:96px;left:28px;width:504px">With the guild rules on, each profession's own materials go to the player named. Your own bindings and professions come first. Food and potions go only while they suit that player's level.</div>
+    <div class="wb" style="left:533px;top:3px">x</div>
+    <div class="wb" style="left:510px;top:3px">-</div>
+    <div class="pb" style="left:396px;top:66px;width:140px;height:22px;z-index:20"><span>Guild rules: on</span></div>
+    <div class="lit" style="left:399px;top:69px;width:134px;height:16px;z-index:20"></div>
+    <div class="pb" style="left:436px;top:298px;width:100px;height:22px;z-index:20"><span>Done</span></div>
   </div>
-
-  <div class="chat"><span class="mw">Mailworthy:</span> Guild rules updated by Garrick Stonehelm: Alchemy to Ann Fernwhistle,
-    Enchanting to Bob Thornfield, Leatherworking to Mara Quill, Tailoring to Sela Brightloom.</div>
 </body>
 </html>

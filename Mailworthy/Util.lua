@@ -59,6 +59,17 @@ function Util.Table(v)
     return type(v) == "table" and v or {}
 end
 
+--- A texture as one of the game's atlases, at the atlas's own size with `own`. False on a client without it.
+function Util.Atlas(tex, name, own)
+    local api = rawget(_G, "C_Texture")
+    local ok, info = pcall(type(api) == "table" and api.GetAtlasInfo or function() return nil end, name)
+    if not ok or type(info) ~= "table" then return false end
+    -- As Blizzard's NineSlice.lua sets its pieces: tiling first, then the atlas.
+    if tex.SetHorizTile then pcall(tex.SetHorizTile, tex, info.tilesHorizontally == true) end
+    if tex.SetVertTile then pcall(tex.SetVertTile, tex, info.tilesVertically == true) end
+    return (pcall(tex.SetAtlas, tex, name, own == true))
+end
+
 --- `db[field]`, made a table when it isn't one; with `key`, `db[field][key]`, made a table the same way.
 function Util.Store(db, field, key)
     db[field] = Util.Table(db[field])

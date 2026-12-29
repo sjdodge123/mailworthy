@@ -1,7 +1,7 @@
 -- Hand down bags (HandDown.lua; operator, 2026-12-06: "lets add a feature to automatically route bags to
 -- alts when they're no longer bigger than any used locally. include bank bags"). The picks: the
 -- highest-level alt that could use it; to the alt whatever its price; a spare bigger than one this
--- character uses stays; until the bank has been seen, a spare no bigger than a carried bag stays; the
+-- character uses stays; until the bank has been seen, only the carried bags count (operator, 2026-12-26); the
 -- Settings toggle is "Hand down bags".
 local loadAddon = require("spec.support.load_addon")
 
@@ -109,14 +109,20 @@ describe("hand down bags", function()
             assert.same({ false }, Plan({ { slots = 10 } }, me, { { name = BOB, level = 20, carried = { 10, 10, 10, 10 } } }))
         end)
 
-        it("the bank not seen: a spare no bigger than a carried bag stays until it is", function()
+        -- Operator, 2026-12-26: "this should be default instead to mail them away as long as the current inventory
+        -- doesnt need them. if the bank is opened later and bags are needed we can mail them back".
+        it("the bank not seen: the carried bags decide; the alt hands it back once the bank needs it", function()
             local me = { carried = { 14, 14, 12, 10 } } -- bank = nil
             local alts = { { name = BOB, level = 40, carried = { 6, 6, 6, 6 } } }
             local plan = Plan({ { slots = 8 }, { slots = 12 } }, me, alts)
-            assert.equal("unseen", plan[1].keep)
-            assert.same({ to = BOB, slots = 8, beats = 6, where = "bags" }, plan[1].alt, "the row's switch could send it")
+            assert.same({ to = BOB, slots = 8, beats = 6, where = "bags" }, plan[1], "handed down, not kept waiting")
             assert.equal("bigger", plan[2].keep, "bigger than a carried one: it stays whatever the bank holds")
             assert.equal(10, plan[2].beats)
+            assert.same({ false }, Plan({ { slots = 8 } }, me, {}), "nobody could use it: the normal rule")
+            -- Later, on the alt: the bag still spare (it carries bigger ones by now), and this one's bank seen.
+            local bob = { carried = { 10, 10, 10, 10 } }
+            local main = { name = CID, level = 60, carried = me.carried, bank = { 6 } }
+            assert.same({ { to = CID, slots = 8, beats = 6, where = "bank" } }, Plan({ { slots = 8 } }, bob, { main }))
         end)
 
         it("a quiver or a profession bag in a slot is never compared", function()
@@ -180,7 +186,6 @@ describe("hand down bags", function()
             assert.equal("you have an empty bag slot", H.KeepText({ keep = "bigger", beats = 0, where = "bags" }))
             assert.equal("bigger than a 8-slot bag in your bank", H.KeepText({ keep = "bigger", beats = 8, where = "bank" }))
             assert.equal("your bank has an empty bag slot", H.KeepText({ keep = "bigger", beats = 0, where = "bank" }))
-            assert.equal("open your bank once so Mailworthy knows its bags", H.KeepText({ keep = "unseen" }))
             assert.equal("bigger than Bob's 6-slot bag", H.ToText({ to = BOB, beats = 6, where = "bags" }))
             assert.equal("Bob has an empty bag slot", H.ToText({ to = BOB, beats = 0, where = "bags" }))
             assert.equal("bigger than a 6-slot bag in Bob's bank", H.ToText({ to = BOB, beats = 6, where = "bank" }))
@@ -265,7 +270,7 @@ describe("hand down bags", function()
             assert.is_nil(MailworthyDB.bags[key].bank)
             alt(BOB, 40, { 0, 0, 0, 0 }, {})
             bag(1, WOOLEN)
-            assert.equal("open your bank once so Mailworthy knows its bags", row(WOOLEN).reason, "the 8 isn't mailed away")
+            assert.equal(BOB, row(WOOLEN).to, "nothing known of the bank: the carried bags decide")
             _G.C_Bank.FetchPurchasedBankTabData = real -- the data arrives
             ns.Fire("BANK_TABS_CHANGED")
             assert.same({ 6 }, MailworthyDB.bags[key].bank)
@@ -314,16 +319,16 @@ describe("hand down bags", function()
             assert.equal("bigger than a 6-slot bag in your bank", row(WOOLEN).reason)
         end)
 
-        it("the bank not seen: a spare no bigger than a carried bag stays, and says what to do", function()
+        it("the bank not seen: a spare no bigger than a carried bag goes; seen, one the bank could use stays", function()
             alt(BOB, 40, { 6, 6, 6, 6 })
             bag(1, WOOLEN, { price = 9000 })
             local r = row(WOOLEN)
-            assert.equal("keep", r.where)
-            assert.equal("open your bank once so Mailworthy knows its bags", r.reason)
-            bank({}) -- seen: no bag slots bought
-            r = row(WOOLEN)
             assert.equal("mail", r.where)
             assert.equal(BOB, r.to)
+            bank({ 6 }) -- seen: its 6-slot bag is smaller
+            r = row(WOOLEN)
+            assert.equal("keep", r.where)
+            assert.equal("bigger than a 6-slot bag in your bank", r.reason)
         end)
 
         it("no bigger than any here: to the highest-level alt that could use it, whatever its price", function()
