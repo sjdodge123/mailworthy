@@ -184,6 +184,7 @@ local OTHER = { left = "right", right = "left" }
 
 -- The tooltips' places with the first one on side `first`: a column of their own on that side, then on the other, then
 -- under one that stands already; false for one with no room at all. And how many have a place.
+-- `head`: what stands over a comparison's top edge (its "Equipped" label), so one under another is that much lower.
 local function arrange(first, room, tall, tips)
     local used, cols = { left = 0, right = 0 }, { left = {}, right = {} }
     local function column(side, t, force)
@@ -194,10 +195,11 @@ local function arrange(first, room, tall, tips)
         return { side = side, x = col.x, y = 0 }
     end
     local function under(side, t)
+        local gap = TIP_GAP + (t.head or 0)
         for i, col in ipairs(cols[side]) do
             local last = i == #cols[side]
-            if t.w <= (last and room[side] - col.x or col.w) and col.h + TIP_GAP + t.h <= tall then
-                local at = { side = side, x = col.x, y = col.h + TIP_GAP }
+            if t.w <= (last and room[side] - col.x or col.w) and col.h + gap + t.h <= tall then
+                local at = { side = side, x = col.x, y = col.h + gap }
                 col.h, col.w = at.y + t.h, math.max(col.w, t.w)
                 if last then used[side] = col.x + col.w end
                 return at
@@ -215,7 +217,7 @@ local function arrange(first, room, tall, tips)
 end
 
 --- Pure: where a board row's tooltips stand beside the window: `room` = { left, right }, the free width on its sides;
---- `tall`, the height from their top to the screen's bottom; `tips` = { { w, h }, ... }, the item's own first. Returns
+--- `tall`, the height from their top to the screen's bottom; `tips` = { { w, h, head }, ... }, the item's own first. Returns
 --- { { side, x = from the window's edge, y = down from the first one's top } or false (no room for it), ... }. Left, over
 --- the game's own window, unless the right has a place for more of them.
 function UI.TipPlaces(room, tall, tips)
@@ -240,7 +242,14 @@ local function placeTips()
     local function add(f)
         local w, h = pixels(f, tonumber((f:GetWidth()))), pixels(f, tonumber((f:GetHeight())))
         if not (w and h and w > 0 and h > 0) then return false end
-        frames[#frames + 1], tips[#tips + 1] = f, { w = w, h = h }
+        -- A comparison's "Equipped" label (ShoppingTooltipTemplate's CompareHeader) stands on its top left corner, over
+        -- its own height, and can be wider than it.
+        local label, head, over = rawget(f, "CompareHeader"), 0, 0
+        if type(label) == "table" and label:IsShown() then
+            head = pixels(label, tonumber((label:GetHeight()))) or 0
+            over = math.max(0, (pixels(label, tonumber((label:GetWidth()))) or 0) - w)
+        end
+        frames[#frames + 1], tips[#tips + 1] = f, { w = w + over, h = h, head = head, over = over }
         return true
     end
     if not add(tip) then return end
@@ -251,7 +260,7 @@ local function placeTips()
         local f = frames[i]
         if at then
             local scale = tonumber((f:GetEffectiveScale())) or 1
-            local x, y = at.x / scale, -(TIP_TOP + at.y) / scale
+            local x, y = (at.x + (at.side == "left" and tips[i].over or 0)) / scale, -(TIP_TOP + at.y) / scale
             f:ClearAllPoints()
             if at.side == "left" then
                 f:SetPoint("TOPRIGHT", window, "TOPLEFT", -x, y)

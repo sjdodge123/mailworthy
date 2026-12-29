@@ -221,7 +221,8 @@ function Dock.Stacks(items)
     local stacks = {}
     for _, item in ipairs(items or {}) do
         for _, s in ipairs(item.slots or {}) do
-            stacks[#stacks + 1] = { bag = s.bag, slot = s.slot, itemID = item.itemID, link = item.link, count = s.count }
+            stacks[#stacks + 1] = { bag = s.bag, slot = s.slot, itemID = item.itemID, link = item.link, count = s.count,
+                bound = item.bound == true }
         end
     end
     table.sort(stacks, function(a, b)

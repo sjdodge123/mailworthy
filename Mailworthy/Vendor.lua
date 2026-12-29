@@ -253,7 +253,8 @@ function Vendor.StacksOf(items)
     for _, item in ipairs(items or {}) do
         for _, s in ipairs(item.slots or {}) do
             stacks[#stacks + 1] = { bag = s.bag, slot = s.slot, itemID = item.itemID, link = item.link,
-                count = s.count, price = (item.vendor or 0) * s.count, key = ns.Routes.PickKey(item),
+                count = s.count, bound = item.bound == true, price = (item.vendor or 0) * s.count,
+                key = ns.Routes.PickKey(item),
                 heldOf = item.heldOf, forSale = item.forSale, vendorPin = item.result and item.result.vendorPin }
         end
     end

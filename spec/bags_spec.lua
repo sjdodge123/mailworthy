@@ -62,6 +62,9 @@ describe("bag scan", function()
         assert.are_not.equal(key(200, 5), key(200, 5, true), "the ore is locked by the game")
         assert.are_not.equal(key(200, 5), ns.Bags.FingerprintOf({
             { bag = 0, slot = 1, itemID = 2770, link = "Copper Ore", count = 5 } }, classOf), "the arrows are gone")
+        local function vest(bound) return ns.Bags.FingerprintOf({ { bag = 0, slot = 1, itemID = 1, link = "Vest", count = 1,
+            bound = bound } }, classOf) end
+        assert.are_not.equal(vest(false), vest(true), "swapped with another of its link that is soulbound")
     end)
 
     it("scans the reagent bag (bag 5) like the others, and never a bank tab", function()

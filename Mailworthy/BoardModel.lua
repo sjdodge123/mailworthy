@@ -191,10 +191,11 @@ function Model.Dock(scan, place, main, left)
             put(item, key == place and Model.BAGS or shelves[key] and key or Model.POST)
         end
     end
-    -- A soulbound item a vendor buys, or one the player moved: no mail takes it, these places do (Moves.OnlyBound).
+    -- A soulbound item a vendor buys (one tagged DE here on Your bags, as one that isn't soulbound), or one the player
+    -- moved: no mail takes it, these places do (Moves.OnlyBound). One no vendor buys (a Hearthstone) is on none.
     for _, item in ipairs(scan.unmailable or {}) do
         local key = Model.PlaceOf(item)
-        if item.result.moved or key == Model.VENDOR then put(item, key == place and Model.BAGS or key) end
+        if item.result.moved or key == Model.VENDOR or item.result.deHere then put(item, key == place and Model.BAGS or key) end
     end
     shelves[Model.BAGS] = locksFirst(shelves[Model.BAGS])
     return { boards = { board }, shelves = shelves, dock = place, at = at, notes = notes }

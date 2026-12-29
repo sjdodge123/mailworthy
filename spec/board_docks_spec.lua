@@ -288,6 +288,52 @@ describe("Leather board at the vendor and the bank", function()
                 assert.equal("vendor", select(2, find(PANTS, true)), "it left: a later one follows its own rule")
             end)
 
+            -- (Codex review, 2026-12-29)
+            it("the two trade slots while the vendor's run goes: the soulbound one isn't sold in the other's place", function()
+                pants(6)
+                pants(7, { bound = false })
+                merchant()
+                for _, to in ipairs({ { true, B.shelves.bank }, { false, B.boards[1] } }) do
+                    assert.is_true(ns.Board.PickUp((find(PANTS, to[1])), "arrows"))
+                    for _, c in ipairs(to[2].covers) do if c:IsShown() then c:Click() break end end
+                end
+                assert.equal("vendor", select(2, find(PANTS, false)))
+                _G.MailworthyBoardVendorAll:Click()
+                pants(6, { bound = false })
+                pants(7)
+                run(ns.Vendor)
+                for _, id in ipairs(sold()) do assert.are_not.equal(PANTS, id) end
+                ns.Fire("BAG_UPDATE_DELAYED")
+                assert.equal("bank", select(2, find(PANTS, true)))
+                assert.equal(7, find(PANTS, true).slots[1].slot, "the board has seen the swap")
+                _G.MailworthyBoardVendorAll:Click()
+                run(ns.Vendor)
+                assert.equal(PANTS, WowStub.state.bags[0][7].itemID, "the soulbound one is still there")
+                assert.is_true(WowStub.state.bags[0][7].isBound)
+                assert.is_nil(WowStub.state.bags[0][6], "the other one is sold")
+            end)
+
+            it("nor banked in the other's place", function()
+                pants(6)
+                local stack = ns.BankDock.Stacks({ { itemID = PANTS, link = WowStub.state.bags[0][6].hyperlink, bound = false,
+                    slots = { { bag = 0, slot = 6, count = 1 } } } })[1]
+                assert.is_false((ns.BankDock.StillThere(stack)))
+                stack.bound = true
+                assert.is_true((ns.BankDock.StillThere(stack)))
+            end)
+
+            it("an enchanter's, tagged to disenchant here, is on Your bags and moves too; one no vendor buys is on none", function()
+                WowStub.state.professions = { { index = 1, name = "Enchanting", rank = 50, maxRank = 150, skillLine = 333 } }
+                ns.Fire("SKILL_LINES_CHANGED")
+                put(6, PANTS, "Brawler's Pants", 1, nil, { bound = true, quality = 2, sell = 30, class = 4, level = 10 })
+                put(7, 6948, "Hearthstone", 1, nil, { bound = true, sell = 0, class = 15 })
+                merchant()
+                assert.is_true(find(PANTS).result.deHere, "tagged DE")
+                assert.same({ PANTS }, on("bags"))
+                assert.is_nil(move(PANTS, ns.Moves.BANK))
+                assert.equal("bank", select(2, find(PANTS)))
+            end)
+
             it("the mailbox's board doesn't list it, moved or not, and mails it to nobody", function()
                 pants()
                 merchant()
@@ -781,6 +827,20 @@ describe("Leather board at the vendor and the bank", function()
             GameTooltip:SetSize(280, 390)
             WowStub.runTimers(0)
             assert.same({ "TOPRIGHT", -6, -426 }, { at(tips[1]) })
+        end)
+
+        it("a comparison's \"Equipped\" label has its room too, under another tooltip and beside the window", function()
+            screen(1200, 360, 640)
+            for _, tip in ipairs(tips) do
+                rawset(tip, "CompareHeader", WowStub.newWidget("Frame"))
+                tip.CompareHeader:SetSize(80, 22)
+                tip.CompareHeader:Show()
+            end
+            hover(PELT, { { 250, 260 } })
+            assert.same({ "TOPRIGHT", -6, -358 }, { at(tips[1]) }, "300 down, a gap and the label")
+            tips[1].CompareHeader:SetWidth(290) -- wider than its tooltip: it would reach over the window
+            _G.TooltipComparisonManager:AnchorShoppingTooltips({ { 250, 260 } })
+            assert.same({ "TOPRIGHT", -46, -358 }, { at(tips[1]) })
         end)
 
         it("a tooltip that isn't a board row's is left as the game has it", function()

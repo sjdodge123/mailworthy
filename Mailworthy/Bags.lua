@@ -59,7 +59,7 @@ Bags.RECHECK_WORDS = { gone = "the slot is empty", different = "a different item
     count = "the stack changed", inUse = "in use", conjured = "conjured", ammo = "ammo for your ranged weapon",
     locked = "locked", quest = "a quest needs it" }
 
---- Is this bag stack ({ bag, slot, itemID, link, count }) still exactly what was listed, and may it
+--- Is this bag stack ({ bag, slot, itemID, link, count, bound }) still exactly what was listed, and may it
 --- still go? Returns true, or false and the caller's words for the first check that failed.
 --- `how`:
 ---   read(bag, slot): the slot's GetContainerItemInfo table or nil (default Locks.ItemAt);
@@ -81,6 +81,9 @@ function Bags.StillThere(stack, how)
     if info.hyperlink ~= stack.link and not (how.looseLink and (info.hyperlink == nil or stack.link == nil)) then
         return no("different")
     end
+    -- Two of the same link, one soulbound, can be for two places (Moves.OnlyBound): swapped, neither is what was listed
+    -- in its slot (Codex review, 2026-12-29). A stack listed without `bound` isn't asked.
+    if stack.bound ~= nil and (info.isBound == true) ~= stack.bound then return no("different") end
     if (tonumber(info.stackCount) or 1) ~= stack.count then return no("count") end
     if info.isLocked then return no("inUse") end
     if how.bound and info.isBound then return no("bound") end
@@ -109,7 +112,8 @@ function Bags.FingerprintOf(slots, classOf)
     local parts = {}
     for _, s in ipairs(slots) do
         local count = classOf(s.itemID, s.link) == Bags.PROJECTILE and "ammo" or tostring(s.count)
-        parts[#parts + 1] = table.concat({ s.bag, s.slot, tostring(s.link), count, tostring(s.inUse) }, ":")
+        parts[#parts + 1] = table.concat({ s.bag, s.slot, tostring(s.link), count, tostring(s.inUse), s.bound and "bound" or "" },
+            ":")
     end
     return table.concat(parts, "|")
 end
@@ -133,7 +137,7 @@ function Bags.Fingerprint()
             local info = call(container.GetContainerItemInfo, bag, slot)
             if type(info) == "table" and info.hyperlink then
                 slots[#slots + 1] = { bag = bag, slot = slot, itemID = info.itemID, link = info.hyperlink,
-                    count = tonumber(info.stackCount) or 1, inUse = info.isLocked == true }
+                    count = tonumber(info.stackCount) or 1, inUse = info.isLocked == true, bound = info.isBound == true }
             end
         end
     end
