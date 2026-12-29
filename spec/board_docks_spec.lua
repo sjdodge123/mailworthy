@@ -458,6 +458,26 @@ describe("Leather board at the vendor and the bank", function()
             assert.equal(0, e and e.count or 0)
         end)
 
+        it("what one of the account's own characters mailed here stands on the vendor's board", function()
+            local _, realm, faction = ns.Characters.Current()
+            MailworthyDB.characters[ns.Characters.Key(ALT, realm, faction)] = { name = ALT, realm = realm, faction = faction,
+                class = "MAGE", level = 20 }
+            ns.Fire("MAIL_SHOW")
+            WowStub.state.inbox = { { sender = ALT, subject = "for you", daysLeft = 29.9,
+                items = { { itemID = PELT, name = "Ruined Pelt", count = 1 } } } }
+            TakeInboxItem(1, 1)
+            ns.Fire("MAIL_SUCCESS", PELT)
+            WowStub.state.inbox = {}
+            WowStub.runTimers(2)
+            ns.Fire("MAIL_CLOSED")
+            merchant()
+            assert.same({}, on("bags"))
+            assert.same({ HERB, FANG, PELT }, on("vendor"))
+            _G.MailworthyBoardVendorAll:Click()
+            run(ns.Vendor)
+            assert.same({ HERB, FANG, PELT }, sold())
+        end)
+
         -- (operator, 2026-12-28: "If im dragging it to a column please dont block me")
         it("what another player mailed here stays on Your bags, with their name, until the player puts it on the vendor's", function()
             ns.Fire("MAIL_SHOW")

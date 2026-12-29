@@ -18,7 +18,9 @@
 --     verdict); an item a friend's binding takes is F, not V, so it is never listed;
 --   * an item another player mailed this character (the mail ledger, Returns.Current) is never sold,
 --     whatever its tag: it may go back to them (Return to sender), and the dock says how many stayed for
---     that reason (2026-11-13);
+--     that reason (2026-11-13). One of this account's own characters is no other player: what a main mailed the
+--     bank alt is listed as its tag says (operator, 2026-12-29: "i see items that are clearly marked for V for
+--     vendor but down show up in my vendor page");
 --   * keeping (a press on a row) is a Mailworthy lock, the same as Alt+click / L3: saved, the item stays in
 --     the bags and is never mailed or sold until it is unlocked; the dock lists what was kept this visit under
 --     Kept, where a press on its row puts it back;
@@ -134,11 +136,25 @@ end
 
 --- What another player mailed this character and it hasn't mailed back (item ID -> list), or {}.
 --- Read from the mail ledger whatever the Return to sender switch says: turning that button off
---- doesn't make another player's item ours to sell (Codex review, 2026-11-13).
+--- doesn't make another player's item ours to sell (Codex review, 2026-11-13). Not what this account's own
+--- characters mailed (the ones it has recorded on this realm and faction, never a name only set as the bank alt: that
+--- may be somebody else's; Codex review, 2026-12-29): that is the player's to sell.
 local function owedBack()
     if not ns.Ledger then return {} end
     local ok, owed = pcall(ns.Returns.Current)
-    return ok and type(owed) == "table" and owed or {}
+    if not ok or type(owed) ~= "table" then return {} end
+    if next(owed) == nil then return owed end
+    local others, own = {}, {}
+    for _, c in ipairs(ns.Characters.Mailable()) do own[ns.Util.NameKey(c.name) or ""] = true end
+    for id, list in pairs(owed) do
+        for _, o in ipairs(type(list) == "table" and list or {}) do
+            if not own[ns.Util.NameKey(o.to) or false] then
+                others[id] = others[id] or {}
+                table.insert(others[id], o)
+            end
+        end
+    end
+    return others
 end
 
 --- Who mailed this character what it hasn't mailed back: item ID -> a player's name (owedBack; the board says it).
@@ -164,7 +180,8 @@ Vendor.UNLISTED_WORDS = { soulbound = "soulbound", owed = "another player mailed
 --- heading}, kept = {items kept from the dock this visit, locked}, unlisted = { { item, why } }
 --- (tagged V, not on the list: Vendor.OWED, NO_PRICE, OTHER), notLoaded = how many items have no
 --- verdict yet (their data isn't loaded), result = the scan }, each list by name.
---- Never an item another player mailed this character (owedBack): those may go back to them. Unless the player put it
+--- Never an item another player mailed this character (owedBack): those may go back to them. What one of this account's
+--- own characters mailed is listed like any (operator, 2026-12-29). Unless the player put it
 --- there on the Leather board (Moves.lua; operator, 2026-12-28: "If im dragging it to a column please dont block me").
 function Vendor.Items()
     local out = { sell = {}, soulbound = {}, kept = {}, unlisted = {}, notLoaded = 0 }
