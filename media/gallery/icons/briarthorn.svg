@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><radialGradient id="b" cx=".38" cy=".3" r=".95"><stop offset="0" stop-color="#24361e"/><stop offset="1" stop-color="#0a1208"/></radialGradient>
+<linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".22"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+<rect width="64" height="64" rx="5" fill="url(#b)"/>
+<path d="M14 56 Q28 40 34 10" fill="none" stroke="#5c7a34" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<path d="M14 56 Q28 40 34 10" fill="none" stroke="#9cc05a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<path d="M32 22 Q48 12 54 20 Q46 30 31 28 Z" fill="#6fae48" stroke="#1a120a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M28 34 Q12 22 8 32 Q14 42 26 40 Z" fill="#5a963a" stroke="#1a120a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M25 42 Q42 36 48 46 Q38 54 21 48 Z" fill="#7fc054" stroke="#1a120a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M34 14 L42 8 M30 30 L40 34 M20 48 L12 46" fill="none" stroke="#d8c890" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<rect x="1" y="1" width="62" height="62" rx="4" fill="url(#s)"/><rect x="1.5" y="1.5" width="61" height="61" rx="4" fill="none" stroke="#000" stroke-opacity=".65" stroke-width="3"/>
+</svg>
