@@ -56,6 +56,22 @@ preview like any recipient, and sent only by Send.
 beside the window, and so do the game's "Equipped" comparisons, which the game itself puts on the side of the tooltip with
 more screen, over the board. A comparison with no room beside the window isn't shown (`MailWindow.TipPlaces`).
 
+**The bank alt's bank, by character** (operator, 2026-12-29: "I want a Bank Alt column on the bank screen for my alt looking
+at the bank. So i can see what is currently stored in my bank for each character and have a button to mark to send back +
+extract"; built the same day, `Stored.lua`, `BoardStored.lua`). One column, **In this bank**, right of the bank's own board, a
+section per character, "Not from your characters" last. Where the design had a choice, it is this:
+
+- Whose an item is: what is held for a character first (`Held.lua`), then what the mail log says they mailed here and didn't get
+  back. The game doesn't say who an item came from, so one with neither has no name and only **Take out**.
+- **Send back** is the two things asked for in one press: out of the bank, and marked. The mark is a one-time move like any on
+  the board (AGENTS: shown in the preview, sent only by Send, over when the mailbox closes); what was only in the mail log is
+  held for that character from then on, so a mailbox closed without Send loses nothing.
+- Never merged onto a stack in the bags, never more than their share of a stack: it is split.
+- Not a place to drop things: what goes into the bank goes on the bank's own board. The list view doesn't have the column.
+- The window gets wider for it; where the screen has no room, the column stands under the bank's board, both of them shorter
+  (`Model.StoredWidths`, `Model.StoredLayout`).
+- The window opens by itself at the bank for this too, when something there is one of your characters'.
+
 ## Stages
 
 1. **The mailbox board** (v0.57.0-beta1): boards and shelves, lock, move, one-time sends, Undo, Always where a rule

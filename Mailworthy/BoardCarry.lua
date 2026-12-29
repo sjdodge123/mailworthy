@@ -255,7 +255,7 @@ end
 local function frames()
     local list = {}
     local function add(f, key, board, small)
-        if key and f:IsShown() then list[#list + 1] = { frame = f, key = key, board = board, small = small } end
+        if key and key ~= Model.STORED and f:IsShown() then list[#list + 1] = { frame = f, key = key, board = board, small = small } end
     end
     for _, group in ipairs({ B.boards, B.big }) do
         for _, f in ipairs(group) do add(f, f.board and f.board.key or f.key, f.board) end

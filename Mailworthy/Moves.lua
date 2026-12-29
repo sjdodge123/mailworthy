@@ -257,6 +257,21 @@ function Moves.Set(items, move, text, goesOn)
     return n
 end
 
+--- Taken out of this character's bank to go back to who stored it (Stored.lua): each is mailed to them at the next
+--- mailbox, as Send back mails it, once. `list`: { { itemID, link, to }, ... }; `more`: undone with it. Returns how many.
+function Moves.Returning(list, text, more)
+    local items = {}
+    for i, one in ipairs(list) do
+        items[i] = { itemID = one.itemID, link = one.link, to = one.to, pickKey = ns.Held.RowKey(one.link, { one.to }) }
+    end
+    local n = Moves.Set(items, function(item) return { kind = Moves.PERSON, to = item.to, quiet = true } end, text)
+    if n > 0 and more then
+        local back = undo.back
+        undo.back = function() back(); more() end
+    end
+    return n
+end
+
 --- An item released before (Held.Release) is held for who stored it again: saved, as the list's Held is.
 function Moves.HoldAgain(item, text)
     if ns.Mailer.Busy() or not ns.Held.Release(item.itemID, false) then return false end

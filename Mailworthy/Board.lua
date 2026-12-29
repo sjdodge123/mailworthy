@@ -29,12 +29,13 @@ local BOARDS = 1 + (Model.COLUMNS - 1) * Model.PER_COLUMN
 local CARDS = 4 * Model.CARDS -- cards made: three lanes of a page, or two opened boards of two lanes
 local ROWS = 4 * Model.Lane(1, true) + Model.SHELF_ROWS -- rows made: four lanes of them, and the shelves'
 local BUTTON = 18 -- the height of the small buttons on a board
-local SHELF_TITLE = { post = "By mail", vendor = "Vendor", bank = "Bank", bags = "Your bags" }
+local SHELF_TITLE = { post = "By mail", vendor = "Vendor", bank = "Bank", bags = "Your bags", stored = "In this bank" }
 local SHELF_TAG = { vendor = P.V, bank = P.BH }
 local HEADINGS = { mail = { "At this mailbox", "Not in this mail" }, vendor = { "At this vendor", "Not for this vendor" },
     bank = { "At this bank", "Not for this bank" } }
 local SHELF_ICON = { post = "Interface\\Icons\\INV_Letter_15", vendor = "Interface\\Icons\\INV_Misc_Coin_01",
-    bank = "Interface\\Icons\\INV_Misc_Key_03", bags = "Interface\\Icons\\INV_Misc_Bag_08" }
+    bank = "Interface\\Icons\\INV_Misc_Key_03", bags = "Interface\\Icons\\INV_Misc_Bag_08",
+    stored = "Interface\\Icons\\INV_Box_02" }
 local LETTER = "Interface\\Icons\\INV_Letter_15"
 local AUCTION_ICON = "Interface\\Icons\\INV_Hammer_15"
 
@@ -629,6 +630,8 @@ local function toAltAt()
     return 40 + ownWidth(f.name) + 8
 end
 
+local function itemsText(n) return n == 0 and "nothing" or string.format("%d item%s", n, n == 1 and "" or "s") end
+
 -- The width a column and the shelves need for every name to stand whole, whatever the font (AGENTS "Windows and
 -- labels": the window gets wider before a name is cut; one the screen has no room for is whole in its tooltip).
 -- Once per scan, over every page, and never less while the window is open: nothing moves under the mouse
@@ -647,8 +650,18 @@ local function measure()
     for _, board in ipairs(B.model.boards) do
         head:SetText(nameOf(board))
         needs.col = math.max(needs.col, ownWidth(head) + NAME + COG)
+        if B.model.stored then -- the narrow one beside the bank alt's bank (Model.StoredWidths): whole there too
+            local note, why = B.boards[1].note, B.cards[1].why
+            note:SetText(board.note or "")
+            needs.col = math.max(needs.col, ownWidth(note) + NAME)
+            for _, item in ipairs(board.items) do
+                why:SetText(underText(item))
+                needs.col = math.max(needs.col, ownWidth(why) + ITEM + B.actWidth + 6)
+                needs.line = math.max(needs.line or 0, line(item) + B.actWidth + 6)
+            end
+        end
         for _, item in ipairs(board.items) do
-            if board.compact then
+            if board.compact and not B.model.stored then
                 needs.col = math.max(needs.col, line(item))
             else
                 card:SetText(UI.ItemText(item.link, item.count))
@@ -656,9 +669,14 @@ local function measure()
             end
         end
     end
-    for _, items in pairs(B.model.shelves) do
+    for key, items in pairs(B.model.shelves) do
+        local f = B.shelves[key]
+        f.name:SetText(shelfTitle(key))
+        f.note:SetText(itemsText(#items))
+        needs.shelf = math.max(needs.shelf, 40 + ownWidth(f.name) + 8 + ownWidth(f.note) + 10) -- its name, and how many
         for _, item in ipairs(items) do needs.shelf = math.max(needs.shelf, line(item)) end
     end
+    needs.stored = math.max(needs.stored or 0, Board.StoredNeed())
     -- "All 5 to Rok" beside the Bank shelf's name, and that shelf's page buttons after it.
     local go, stay = bankable()
     if go > 0 then
@@ -752,7 +770,7 @@ end
 
 --- Is there nothing to do here at all: only the one board, and nothing on it? Then it says so, with a picture (B.calm).
 function Board.Calm(board)
-    return #B.model.boards == 1 and #board.items == 0 and not (board.none or board.skipped or board.seller)
+    return #B.model.boards == 1 and #board.items == 0 and not (board.none or board.skipped or board.seller or board.compact)
 end
 --- Pure: its two lines, from what stands on the shelves: { [key] = stacks }.
 function Board.CalmText(place, stacks)
@@ -792,8 +810,6 @@ local function fillBoard(b, place, top, at)
     placeItems(board.items, b.pager.Show(board.key, #board.items, place.rows * place.lanes), b.x + 6, b.y - Model.HEAD,
         at.width - 12, place.rows, place.lanes, board.compact)
 end
-
-local function itemsText(n) return n == 0 and "nothing" or string.format("%d item%s", n, n == 1 and "" or "s") end
 
 --- Pure: the line under a board's name: who they are, and how many mails go.
 function Board.NoteText(board, mine)
@@ -1004,6 +1020,7 @@ function Board.Create(frame)
     B.legend:SetJustifyH("RIGHT")
     Board.CreateOpen(createBoard, { dress = dress, items = placeItems, title = shelfTitle, count = itemsText, icon = SHELF_ICON,
         auction = AUCTION_ICON, face = face, name = nameOf, pager = pager, need = cardNeed })
+    Board.CreateStored({ leather = leather, openIcon = openIcon, pager = pager, face = face, icon = SHELF_ICON, title = shelfTitle })
     Board.CreateCarry()
     Board.CreateFly()
     B.select = W.Button(f, "Select", 60, function() Board.ToggleSelecting() end, "MailworthyBoardSelect")
@@ -1088,6 +1105,7 @@ function Board.Fill(result, ctx, shown)
     if ctx.dock then -- the vendor's window or the bank's (BoardDocks.lua)
         B.model = Model.Dock(result, B.place, ctx.dock.items, ctx.dock.left)
         B.model.boards[1].note = ctx.dock.note
+        B.model.stored = ctx.dock.stored -- (Stored.Groups: at the bank alt's bank)
     else
         B.model = Model.Build(result, { bankAlt = ctx.bankAlt, skipped = ctx.skipped, bindings = ns.Routes.List(),
             seller = ns.Config.IsBankAltHere() })
@@ -1138,6 +1156,7 @@ function Board.Draw()
     local at, pad, busy = Board.At, B.ctx.pad, B.ctx.busy
     local space, seller, dock = Board.Host().room(), B.model.boards[1].seller == true, B.model.dock
     local lay
+    local stored = B.model.stored
     if dock then
         B.columns = Model.DockLanes(#B.model.boards[1].items, B.columns)
         lay = Model.DockLayout(B.model.boards[1], B.columns)
@@ -1167,8 +1186,13 @@ function Board.Draw()
         end
     end
     local opened = Board.Opened()
-    local col, width, shelf, spread
-    if dock then
+    local col, width, shelf, spread, side, storedAt
+    if stored then
+        col, width, shelf, side = Model.StoredWidths(space, B.needs, math.max(PORTRAIT - x, #opened > 1 and Model.DOCK_OPEN or 0))
+        lay, storedAt = Model.StoredLayout(B.model.boards[1], #Model.StoredLines(stored), side == nil and #opened == 0)
+        B.places = lay.places
+        spread = { { x = Model.MARGIN, width = col } }
+    elseif dock then
         col, width, shelf = Model.DockWidths(lay.columns, space, B.needs.col, B.needs.shelf, math.max(PORTRAIT - x,
             #opened > 1 and Model.DOCK_OPEN or 0))
         spread = { { x = Model.MARGIN, width = col } }
@@ -1238,6 +1262,10 @@ function Board.Draw()
     for _, f in pairs(B.shelves) do f:Hide() end
     for _, place in ipairs(#opened == 0 and Model.ShelfLayout(B.model.shelves, Board.Shelves()) or {}) do
         fillShelf(place, y, shelfX)
+    end
+    Board.ClearStored()
+    if stored and #opened == 0 then
+        Board.DrawStored(Model.MARGIN + (side and col + Model.COL_GAP or 0), y - storedAt.y, side or col, storedAt)
     end
     Board.DrawOpen(opened, y, width)
     placeToAlt(shelfX, y + 29, opened)

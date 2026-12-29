@@ -15,7 +15,8 @@
 -- Return to sender (on a main and on the bank alt itself), with a hunter's ammo (the type the equipped
 -- bow fires stays, pinned or mailed by someone else), with a friend's first mail (Mailworthy's note, once; never
 -- to the bank alt), with a stack something else attaches mid-run (nothing sent),
--- with what the bank alt holds for another character (Held.lua: it stays; Send back mails it to its owner),
+-- with what the bank alt holds for another character (Held.lua: it stays; Send back mails it to its owner), taken out
+-- of its bank to go back too (Stored.lua),
 -- on the Leather board (the window's other face, a beta) with one-time sends to players who have a board there,
 -- with this account's own auction history (an item that keeps expiring stays), with a binding
 -- made in the Suggested bindings window that opens at login (pressed by mouse and by controller; left alone,
@@ -5670,6 +5671,178 @@ describe("critical path: mailing", function()
             close()
             visit()
             assert.is_false(asked())
+        end)
+
+        -- Out of the bank alt's bank, back to who stored it (Stored.lua, BoardStored.lua; operator, 2026-12-29: "have a
+        -- button to mark to send back + extract"): the press at the bank only takes it out and marks it; it is on the
+        -- next mailbox's preview, to a character of this account only, and Send mails it.
+        describe("taken out of the bank alt's bank to go back", function()
+            local ELI, ADA = "Eli Stored", "Ada Second"
+            local back = { [ELI] = true, [ADA] = true }
+
+            local function put(slot, id, name, count)
+                WowStub.putInBank(slot, WowStub.item(id, name, { count = count, sell = 5, class = 7, subclass = 7 }))
+            end
+            local function count(id, name)
+                local n = 0
+                for i, mail in ipairs(WowStub.state.sent) do
+                    for _, it in ipairs(WowStub.state.sentItems[i]) do
+                        if it.itemID == id and mail.name == name then n = n + it.count end
+                    end
+                end
+                return n
+            end
+            --- Eli stored 20 ore and 7 wool; Ada mailed 6 cloth to be sold; the rest of the bank is nobody's.
+            before_each(function()
+                ns.Config.SetBankAltHere()
+                local held = {}
+                MailworthyDB.held = { [ns.Characters.Key(ns.Characters.Current())] = held }
+                for _, name in ipairs({ ELI, ADA }) do
+                    MailworthyDB.characters[ns.Characters.Key(name, "Classic Beta PvP", "Alliance")] = { name = name,
+                        realm = "Classic Beta PvP", faction = "Alliance", class = "MAGE", level = 20 }
+                end
+                held[ELI:lower()] = { name = ELI, items = { [ORE] = { count = 20, at = 1 }, [WOOL] = { count = 7, at = 1 } } }
+                ns.Ledger.Add({ dir = "received", other = ADA, at = 1, items = { { itemID = 4338, count = 6 } } })
+                for b, slots in pairs({ [0] = { 2, 9 }, [1] = { 1, 2 }, [5] = { 1 } }) do -- (room, and no ore or wool of its own)
+                    for _, slot in ipairs(slots) do WowStub.setBag(b, slot, nil) end
+                end
+                put(1, ORE, "Copper Ore", 20)
+                put(2, WOOL, "Wool Cloth", 12)
+                put(3, 4338, "Mageweave Cloth", 6)
+                put(4, 2771, "Tin Ore", 20)
+                ns.Bags.InputsChanged("spec", true)
+            end)
+
+            local function atBank()
+                BankFrame:Show()
+                WowStub.state.bankOpen = true
+                ns.Fire("BANKFRAME_OPENED")
+                assert.is_true(B.stored:IsVisible(), "it opened by itself, with the column")
+            end
+            local function leave()
+                BankFrame:Hide()
+                WowStub.state.bankOpen = false
+                ns.Fire("BANKFRAME_CLOSED")
+            end
+            local function comesOut()
+                WowStub.runTimers()
+                assert.is_false(ns.Stored.Busy())
+                ns.Fire("BAG_UPDATE_DELAYED")
+                assert.equal(0, #WowStub.state.sent, "the bank mails nothing")
+                assert.same({}, WowStub.state.used, "and no item was used")
+            end
+            local function board(name)
+                for _, b in ipairs(B.boards) do if b:IsVisible() and b.name:GetText():find(name, 1, true) then return b end end
+            end
+
+            it("by mouse: previewed to who stored it, sent as previewed, once", function()
+                atBank()
+                ns.Board.StoredHead(ELI).all:Click()
+                comesOut()
+                ns.Board.StoredRow(4338, ADA).act:Click()
+                comesOut()
+                ns.Board.StoredRow(2771).act:Click()
+                comesOut()
+                leave()
+                open()
+                local preview = previewed(ns)
+                assert.same({ [ORE] = ELI, [WOOL] = ELI, [4338] = ADA }, preview, "what was only taken out is nobody's")
+                assert.truthy(board(ELI))
+                assert.truthy(board(ADA))
+                _G.MailworthyBoardSend:Click()
+                deliver(ns)
+                assertSafeAndComplete(ns, preview, back)
+                assert.equal(20, count(ORE, ELI))
+                assert.equal(7, count(WOOL, ELI), "his 7 of the 12: the rest is still in the bank")
+                assert.equal(5, WowStub.state.bags[WowStub.BANK_TAB][2].stackCount)
+                assert.is_nil(ns.Held.Current(), "given back: held no more")
+                close()
+                open()
+                assert.same({}, previewed(ns))
+            end)
+
+            it("by controller: one item, then Send", function()
+                WowStub.state.gamepadUI = true
+                atBank()
+                local watcher = _G.MailworthyPadWatcher
+                watcher.scripts.OnUpdate(watcher, 0.2)
+                ns.Nav.Select(ns.Board.StoredRow(ORE, ELI).act)
+                WowStub.state.now = WowStub.state.now + 1
+                _G.MailworthyPadCross:Click()
+                comesOut()
+                leave()
+                WowStub.state.activeFrame = MailFrame
+                open()
+                watcher.scripts.OnUpdate(watcher, 0.2)
+                local preview = previewed(ns)
+                assert.same({ [ORE] = ELI }, preview)
+                ns.Nav.Select(_G.MailworthyBoardSend)
+                WowStub.state.now = WowStub.state.now + 1
+                _G.MailworthyPadCross:Click()
+                deliver(ns)
+                assertSafeAndComplete(ns, preview, back)
+                assert.equal(20, count(ORE, ELI))
+            end)
+
+            it("a lock, a character gone, Undo and a mailbox closed without Send each keep it here", function()
+                atBank()
+                ns.Board.StoredHead(ELI).all:Click()
+                comesOut()
+                leave()
+                ns.Locks.ToggleItem(ORE, "x", "spec")
+                open()
+                assert.same({ [WOOL] = ELI }, previewed(ns), "locked since")
+                local key = ns.Characters.Key(ELI, "Classic Beta PvP", "Alliance")
+                local eli = MailworthyDB.characters[key]
+                MailworthyDB.characters[key] = nil
+                ns.Bags.InputsChanged("spec", true)
+                ns.MailWindow.Refresh()
+                assert.same({}, previewed(ns), "no character of this account any more")
+                MailworthyDB.characters[key] = eli
+                ns.Locks.ToggleItem(ORE, "x", "spec")
+                ns.Bags.InputsChanged("spec", true)
+                ns.MailWindow.Refresh()
+                assert.same({ [ORE] = ELI, [WOOL] = ELI }, previewed(ns))
+                close()
+                open()
+                assert.same({}, previewed(ns), "the mark was for one visit; it is held for them")
+                close()
+                atBank()
+                ns.Board.StoredRow(4338, ADA).act:Click()
+                comesOut()
+                _G.MailworthyBoardUndo:Click()
+                leave()
+                open()
+                assert.same({}, previewed(ns))
+                assert.equal(0, #WowStub.state.sent)
+            end)
+
+            it("a stack something else swaps before Send isn't sent in its place; switched off, no column", function()
+                atBank()
+                ns.Board.StoredRow(ORE, ELI).act:Click()
+                comesOut()
+                leave()
+                open()
+                assert.same({ [ORE] = ELI }, previewed(ns))
+                for b, slots in pairs(WowStub.state.bags) do
+                    for slot, it in pairs(slots) do
+                        if b < WowStub.BANK_TAB and it.itemID == ORE then
+                            slots[slot] = WowStub.item(2771, "Tin Ore", { count = 20, sell = 5, class = 7, subclass = 7 })
+                        end
+                    end
+                end
+                _G.MailworthyBoardSend:Click()
+                for _ = 1, 5 do WowStub.runTimers() end
+                assert.equal(0, #WowStub.state.sent)
+                close()
+                MailworthyDB.features.stored = false
+                BankFrame:Show()
+                WowStub.state.bankOpen = true
+                ns.Fire("BANKFRAME_OPENED")
+                assert.is_false(B.stored:IsVisible())
+                assert.is_nil(ns.Stored.Groups())
+                leave()
+            end)
         end)
 
         it("folded, or on the Inbox, the board's Send sends nothing", function()

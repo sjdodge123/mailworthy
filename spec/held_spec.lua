@@ -590,6 +590,74 @@ describe("held for another character", function()
         end)
     end)
 
+    -- Codex review, 2026-12-29 (Held.Claim: taken out of this bank to go back to who mailed it).
+    describe("claimed for who mailed it", function()
+        local function entry(name, id)
+            local rec = MailworthyDB.held[key(ALT)][ns.Util.NameKey(name)]
+            return rec and rec.items[id]
+        end
+        local function sale(name, id)
+            local out = {}
+            for i, m in ipairs(entry(name, id) and entry(name, id).sale or {}) do out[i] = m.count .. "@" .. m.at .. (m.name or "") end
+            return table.concat(out, " ")
+        end
+        local function give(name, id, n)
+            ns.Held.Sent({ to = name, attached = { { itemID = id, count = n,
+                item = { heldOf = { name }, result = { action = "mail", route = "held", to = name } } } } })
+        end
+        before_each(function()
+            login(ALT)
+            record(CID)
+            local by = ns.Util.Store(ns.Util.Store(MailworthyDB, "held", key(ALT)), ns.Util.NameKey(MAIN))
+            local now = ns.Util.Now()
+            by.name = MAIN
+            by.items = { [ORE] = { count = 0, sale = { { count = 2, at = now - 50, name = "Copper Ore" },
+                { count = 5, at = now - 20, name = "Copper Ore" } } } }
+        end)
+
+        it("what was here to be sold is to be sold no more, and once mailed back nothing is", function()
+            ns.Held.Claim(ORE, MAIN, 7)
+            assert.equal(7, entry(MAIN, ORE).count)
+            assert.equal("", sale(MAIN, ORE))
+            give(MAIN, ORE, 7)
+            assert.is_nil(ns.Held.Current(), "the next ones bought are neither held nor for sale here")
+        end)
+
+        it("part of it, and Undo: for sale as before, the oldest first", function()
+            local before = sale(MAIN, ORE)
+            local back = ns.Held.Claim(ORE, MAIN, 4)
+            assert.equal(3, units(entry(MAIN, ORE).sale))
+            back()
+            assert.equal(0, entry(MAIN, ORE).count)
+            assert.equal(7, units(entry(MAIN, ORE).sale))
+            assert.equal(before:match("^2@(%d+)"), sale(MAIN, ORE):match("^2@(%d+)"))
+        end)
+
+        it("Undo after a part of it was mailed back gives only the rest back", function()
+            local back = ns.Held.Claim(ORE, MAIN, 7)
+            give(MAIN, ORE, 5)
+            back()
+            assert.equal(0, entry(MAIN, ORE).count)
+            assert.equal(2, units(entry(MAIN, ORE).sale))
+        end)
+
+        it("Undo puts back who stored it last, too", function()
+            local now = ns.Util.Now()
+            local function set(name, at)
+                local by = ns.Util.Store(ns.Util.Store(MailworthyDB, "held", key(ALT)), ns.Util.NameKey(name))
+                by.name, by.items = name, { [ORE] = { count = 5, at = at } }
+            end
+            set(MAIN, now - 90)
+            set(CID, now - 10)
+            assert.equal(CID, ns.Held.Current()[ORE].list[1].to)
+            local back = ns.Held.Claim(ORE, MAIN, 3)
+            assert.equal(MAIN, ns.Held.Current()[ORE].list[1].to)
+            back()
+            assert.equal(CID, ns.Held.Current()[ORE].list[1].to)
+            assert.same({ count = 5, at = now - 90 }, entry(MAIN, ORE))
+        end)
+    end)
+
     it("Return to sender takes held stacks back too, and nothing is owed twice", function()
         hold(ORE, 20)
         put(1, ORE, "Copper Ore", 20)

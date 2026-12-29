@@ -146,8 +146,9 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   listed too, under its own heading, Soulbound: its row's Sell sells it, and Vendor all sells it with
   the rest after asking once ("Sell 4 (1 soulbound)?"). **Press the row of any soulbound gear you
   still use to keep it** (or lock it with Alt+click): past the merchant's 12 Buyback slots a sold one
-  is gone. An item the bags tag V that the window still doesn't list (one another player mailed you)
-  is named under the list with the reason.
+  is gone. What your own characters mailed here is listed like anything else. An item the bags tag V
+  that the window still doesn't list (one another player mailed you) is named under the list with
+  the reason.
   Selling stops when the merchant closes and at combat. Locked, quest, conjured and in-use
   items and tools are never on the list, and
   nothing is sold without the press. An item a friend's binding takes is **F**, not V, so it is
@@ -164,6 +165,13 @@ than at the vendor goes to your bank alt. The rest stays in your bags to vendor.
   hands that item to the bank alt's own rules instead, until you press **Held** or store more of it. It counts what
   is in the bank alt's bags (take it out of the bank first), what was mailed since this version, and characters of
   this WoW account. Off: `/mw feature held`.
+- **What's in the bank alt's bank, by character** (beta, with the Leather board): at the bank, the bank alt's window has a
+  column **In this bank**: what each of your characters stored there, or mailed there as far as the mail log goes back, and
+  under "Not from your characters" everything else. **Send back** on an item (or **Send all back** beside a name) takes it out
+  into your bags and marks it for that character: at the next mailbox it stands on their board, press Send there. The mark
+  lasts until that mailbox closes; the item stays held for them after it. **Take out** only takes an item out. A locked item, or one
+  pinned to the vendor, isn't sent back until you unlock or unpin it. It takes one stack at a time, needs a free bag slot for each,
+  and never uses or merges anything. Off: `/mw feature stored`.
 - **Fold a window:** every Mailworthy window has a small **-** left of its X. It folds the window to
   a bar where its title was, with one line of what it holds ("Mailworthy: vendor · 3 stacks · 3s 63c");
   **+** opens it again as it was, the X or Escape closes it. With a controller, **R3** folds the window
@@ -579,6 +587,7 @@ each in-game round are in [docs/DISCOVERY-SESSION-2.md](docs/DISCOVERY-SESSION-2
 | **Nothing Mailworthy decided holds a drag** (2026-12-28; `Moves.lua`, `Held.lua`): an item a binding keeps for this character, one whose price lookup failed, one another player mailed here, put on any board or shelf; and the bank alt keeping what was sent **to be sold** for the auction house | put such an item on the upper half of the bank alt's board and send; on the bank alt take the mail: it is on the Auction house board, tagged AH, and Send mails nothing back; list it, and once it sold and the mail's money is taken `/mw report`'s "held" line has no "to be sold here" left | not seen in game |
 | The board's **tooltips beside the window** (2026-12-29; `MailTooltip.lua`): the item's, and the game's "Equipped" comparisons with it, moved by a hook on Blizzard's `TooltipComparisonManager` (read in its source); a comparison with no room beside the window isn't shown | at a vendor, hover a piece of gear you have something equipped for, also with other addons adding lines: none of the tooltips covers the window, at the mailbox and the bank too; then hover gear in your bags: its comparisons stand where they always did | not seen in game |
 | **A soulbound item moved** between the vendor, the bank and Your bags (2026-12-29; `Moves.lua`) | at a vendor, Move it on a soulbound piece, then the Bank shelf: it leaves the list and Vendor all doesn't sell it; at the bank it is under this bank, and **Bank** or **Deposit all** puts it there; moved to a player's or the bank alt's place, it stays in hand with "it is soulbound" | not seen in game |
+| **In this bank**, the bank alt's column (2026-12-29; `Stored.lua`, `BoardStored.lua`): items are taken out with `C_Container.PickupContainerItem` / `SplitContainerItem`, then `PickupContainerItem` on an empty bag slot (all read in Blizzard's source; Mailworthy had only ever put items in). How long the server takes per stack is a guess (a new one each 0.25 s, up to 10 s waiting for one to arrive; one that comes later is in the bags, not marked). Whose an item is comes from what was stored since 2026-12-24 and from the mail log before that | on the bank alt, at the bank: the column lists each character with what they mailed here; **Send back** on one: it lands in your bags, the line says "goes back to ... at your next mailbox", nothing stays on the cursor; part of a bigger stack: only their share is taken out; at the mailbox it is on their board, Send mails it. Also with a bag addon's bank window, with the bags full (it says so), and with the bank closed mid-run (it stops). On a small screen or with a wide font the column stands under the bank's own board; its tooltips stand beside the window | not seen in game |
 | The board's **answers on the board** (2026-12-26; `BoardNotes.lua`, `BoardPop.lua`): the line at the top asks one thing at a time with its own buttons ("1/3 >" for the rest), the cog on a board opens a small panel. Only the specs have drawn either | with a barely trained profession: Here, Alt and Off are on the line and answer there; a player's cog: their bindings with Skip and Remove, nothing behind the panel can be pressed, Circle or a press beside it closes it | not seen in game |
 | **Several items at once** and **holding Cross** (2026-12-26; `BoardSelect.lua`, `PadKey.lua`): `IsControlKeyDown`, `IsMetaKeyDown`, `IsShiftKeyDown`; a hold is a press with no release 0.35 s later (`IsKeyDown("PAD1")` where a release never arrives). Item kinds are named by `C_Item.GetItemClassInfo` / `GetItemSubClassInfo` | Ctrl+click (Cmd on a Mac) and Shift+click pick items, then drag one of them: all go; Select does it without a key. With a controller: a quick Cross locks, a held one picks and does not lock on release; Square moves them | not seen in game |
 | **A board opened** from its picture, two side by side (2026-12-26; `BoardOpen.lua`) | press a round picture: that board fills the window; press a small one: both side by side, the window wider when it has to be; press the picture again or All boards: back. L3 does the same | not seen in game |

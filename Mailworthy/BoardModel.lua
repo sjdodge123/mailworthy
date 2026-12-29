@@ -227,6 +227,60 @@ function Model.DockWidths(lanes, room, need, shelfNeed, least)
     return col, fixed + col + shelf, shelf
 end
 
+-- The bank alt's bank, by the character each item is stored for (Stored.lua, BoardStored.lua): a column of its own between
+-- the bank's board and the shelves.
+Model.STORED = "stored"
+Model.STORED_WIDTH = 230 -- the least it takes
+
+--- Pure: lines in a lane of it.
+function Model.StoredRows() return math.floor((Model.HEIGHT - Model.HEAD - Model.FOOT) / Model.SHELF_ROW) end
+
+--- Pure: its lines for `groups` (Stored.Groups), `rows` to a lane (nil: all in one): { head = group }, { item = entry },
+--- or false: left empty. Whose items go on in the next lane has their name over them there too, and no name stands alone
+--- at a lane's foot.
+function Model.StoredLines(groups, rows)
+    local lines = {}
+    rows = rows or 1000
+    for _, g in ipairs(groups) do
+        if #lines % rows == rows - 1 then lines[#lines + 1] = false end
+        lines[#lines + 1] = { head = g }
+        for _, item in ipairs(g.items) do
+            if #lines % rows == 0 then lines[#lines + 1] = { head = g } end
+            lines[#lines + 1] = { item = item }
+        end
+    end
+    return lines
+end
+
+--- Pure: Model.DockWidths' with that column, `needs` = what each takes whole (col: the bank's board, line: it in one-line
+--- rows, stored: the column, shelf): the board's width, the window's, the shelves' and the column's. Without the last: the
+--- two don't fit beside each other in `room`, and stand one above the other in one column of the first.
+function Model.StoredWidths(room, needs, least)
+    local fixed = 2 * Model.MARGIN + Model.COL_GAP + Model.SHELF_SPACE
+    local col, side = math.max(Model.LEAST, needs.col or 0), math.max(Model.STORED_WIDTH, needs.stored or 0)
+    local shelf = math.max(Model.SHELF_WIDTH, needs.shelf or 0)
+    if room and fixed + col + side + Model.SHELF_WIDTH > room then
+        return Model.DockWidths(1, room, math.max(needs.line or 0, side), shelf, least)
+    end
+    shelf = math.min(shelf, room and room - fixed - col - side or shelf)
+    side = math.max(side, (least or 0) - fixed - col - shelf)
+    return col, fixed + col + side + shelf, shelf, side
+end
+
+--- Pure: Model.DockLayout's with that column in it, `lines` long: the place of the bank's board, and the column's { y,
+--- height, rows }. `stacked`: one above the other, the board's items in one-line rows, the height shared by what each has.
+function Model.StoredLayout(board, lines, stacked)
+    board.compact = stacked or nil
+    local lay = Model.DockLayout(board, 1)
+    if not stacked then return lay, { y = 0, height = Model.HEIGHT, rows = Model.StoredRows() } end
+    local room = Model.HEIGHT - 2 * (Model.HEAD + Model.FOOT) - Model.GAP
+    local rows = Model.Share({ math.max(1, #board.items), lines }, math.floor(room / Model.SHELF_ROW))
+    local place, top = lay.places[1], Model.HEAD + Model.FOOT + rows[1] * Model.SHELF_ROW
+    place.rows, place.height = rows[1], top
+    rows = math.floor((Model.HEIGHT - top - Model.GAP - Model.HEAD - Model.FOOT) / Model.SHELF_ROW)
+    return lay, { y = top + Model.GAP, height = Model.HEIGHT - top - Model.GAP, rows = rows }
+end
+
 --- Pure: `room` rows shared among lists that need `needs[i]`: each one at least, then one more each in turn
 --- to those that still need it. Returns the rows of each.
 function Model.Share(needs, room)

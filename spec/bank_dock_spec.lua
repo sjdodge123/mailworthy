@@ -266,6 +266,7 @@ describe("bank dock", function()
             closeBank()
             run()
             assert.equal(1, #WowStub.state.banked, "the one sent before it closed")
+            assert.is_false(ns.BankDock.Frame():IsShown(), "the window goes with the bank, once the run is over")
             assert.truthy(ns.BankDock.StatusText():find("Stopped: the bank closed", 1, true), ns.BankDock.StatusText())
         end)
 

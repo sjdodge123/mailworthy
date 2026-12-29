@@ -24,7 +24,8 @@
 -- Counted off when it is mailed on, sold to a vendor or by an auction (Auctions.lua), and forgotten after SALE_DAYS.
 --
 -- Limits: a count, not the stacks themselves: while its auction runs, that many of the same item bought or looted since
--- stay for sale in its place (the row's switch sends them). What is in the bags (not the bank alt's bank), what was
+-- stay for sale in its place (the row's switch sends them). What is in the bags (what is in the bank alt's bank: Stored.lua
+-- shows it at the bank and takes it out to go back), what was
 -- mailed since this version, and characters of this account on this realm and faction (another WoW account's saved
 -- variables can't be read). A take is seen by LedgerHooks' post-hooks on the mailbox.
 --
@@ -337,8 +338,8 @@ end)
 
 --- What this character holds: itemID -> { list = { { to, count, at, known }, ... } (the latest first; `known`:
 --- a character of this account it can be mailed back to), released = the names of those whose share the row's
---- Me released (theirs is not in `list`), or nil, sale = how many are here to be sold, or nil }; nil when it holds
---- nothing or the feature is off. A copy: a scan uses the counts up.
+--- Me released (theirs is not in `list`), or nil, freed = { [name key] = how many of theirs }, sale = how many are here to
+--- be sold, or nil }; nil when it holds nothing or the feature is off. A copy: a scan uses the counts up.
 function Held.Current()
     local owners = Held.On() and store()[myKey() or ""] or nil
     if type(owners) ~= "table" then return nil end
@@ -358,6 +359,8 @@ function Held.Current()
                 if e.out then
                     out[id].released = out[id].released or {}
                     table.insert(out[id].released, rec.name)
+                    out[id].freed = out[id].freed or {}
+                    out[id].freed[Util.NameKey(rec.name) or ""] = whole(e.count)
                 else
                     table.insert(out[id].list, { to = rec.name, count = whole(e.count), at = tonumber(e.at) or 0,
                         known = ownCharacter(rec.name) ~= nil })
@@ -422,6 +425,47 @@ function Held.Release(itemID, out)
         ns.Bags.InputsChanged("held")
     end
     return any
+end
+
+--- What `name` mailed here some other way than to be held (to be sold, by hand: the mail ledger says so) is held for them
+--- from now on, `n` of it: the player took it out of this bank to send it back (Stored.lua). What was released before is
+--- this character's own, as when more is stored (Held.Took); what of theirs was here to be sold is to go back instead, so
+--- that many are for sale no more (Codex review, 2026-12-29: the next ones bought stood on the auction house's board).
+--- Returns what takes all of that back, or nil: nobody to hold it for.
+function Held.Claim(itemID, name, n)
+    local items = Held.On() and whole(n) > 0 and ownCharacter(name) and itemsOf(myKey(), name, true) or nil
+    if not items then return nil end
+    local e = Util.Store(items, itemID)
+    local count, out, at, now = whole(e.count), e.out, e.at, Util.Now()
+    local sale = {} -- what comes off it, by the entries it comes off
+    for i, m in ipairs(select(2, inMail(e, "sale"))) do sale[i] = { m = m, count = whole(m.count) } end
+    takeOff(e, "sale", whole(n))
+    e.count, e.out, e.at = (out and 0 or count) + whole(n), nil, now
+    ns.Log.Add("held", "%d of item %s: held for %s, taken out of the bank to go back", whole(n), tostring(itemID), tostring(name))
+    ns.Bags.InputsChanged("held", true)
+    return function()
+        if items[itemID] ~= e then return end -- all of it was mailed back meanwhile
+        local left = math.min(whole(n), whole(e.count)) -- of these, still here
+        e.count = whole(e.count) - left
+        if out and e.count == 0 then e.count, e.out = count, true end
+        if e.at == now then e.at = at end -- who stored it last comes first, as before (Codex review, 2026-12-29)
+        local _, kept = inMail(e, "sale")
+        for _, s in ipairs(sale) do
+            local use = math.min(left, s.count - whole(s.m.count))
+            if use > 0 then
+                kept[#kept + 1], left = { count = use, at = s.m.at, name = s.m.name }, left - use
+            end
+        end
+        table.sort(kept, function(a, b) return (tonumber(a.at) or 0) < (tonumber(b.at) or 0) end)
+        e.sale = #kept > 0 and kept or nil
+        tidy(items, itemID)
+        ns.Bags.InputsChanged("held", true)
+    end
+end
+
+--- The key of a row of stacks held for `names` (Routes.PickKey), of its own beside the rest of that item.
+function Held.RowKey(link, names)
+    return tostring(link) .. "#held:" .. (#names > 1 and "" or tostring(Util.NameKey(names[1])))
 end
 
 -- Send back ---------------------------------------------------------------------------------------------

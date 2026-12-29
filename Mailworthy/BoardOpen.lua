@@ -25,6 +25,7 @@ function Board.Opened()
     local there, keep = {}, {}
     for _, b in ipairs(B.model and B.model.boards or {}) do there[b.key] = true end
     for _, key in ipairs(Board.Shelves()) do there[key] = true end
+    there[Model.STORED] = B.model ~= nil and B.model.stored ~= nil
     for _, key in ipairs(B.open) do
         if there[key] then keep[#keep + 1] = key end
     end
@@ -78,6 +79,7 @@ end
 function Board.KeyOf(button)
     if not button then return nil end
     local row = S.rowOf[button]
+    if row and row.stored then return row.key end
     if row then return row.onBoard and row.item and Board.PlaceAt(row.item) or nil end
     if button.key then return button.key end
     local parent = button:GetParent()
@@ -143,7 +145,11 @@ function Board.CreateOpen(createBoard, tools)
     B.railPager = draw.pager(B.frame, "MailworthyBoardRailPage")
 end
 
-local function shelfItems(key) return B.model.shelves[key] end
+local function shelfItems(key) return B.model.shelves[key] or {} end
+-- How many stand on a shelf, in words; of the bank alt's bank, for whom (BoardStored.lua).
+local function shelfCount(key)
+    return key == Model.STORED and Board.StoredNote(B.model.stored) or draw.count(#shelfItems(key))
+end
 local function boardOf(key)
     for _, b in ipairs(B.model.boards) do if b.key == key then return b end end
     return nil
@@ -158,7 +164,7 @@ local function dressShelf(f, key, width)
     f.name:SetWidth(width - 60)
     f.name:SetText(draw.title(key))
     f.note:SetWidth(width - 60)
-    f.note:SetText(draw.count(#shelfItems(key)))
+    f.note:SetText(shelfCount(key))
     f.empty:SetWidth(width - 28)
     f.empty:SetText(#shelfItems(key) == 0 and "Nothing here." or "")
     f.cog:Hide()
@@ -179,7 +185,7 @@ local function fillTile(t, key, x, y, width)
         t.title = b and b.seller and b.name or draw.title(key)
     end
     t.name:SetText(t.title)
-    t.note:SetText(b and b.skipped and "skipped" or draw.count(#(b and b.items or shelfItems(key))))
+    t.note:SetText(b and b.skipped and "skipped" or b and draw.count(#b.items) or shelfCount(key))
     t.bg:SetColorTexture(lit and 0.13 or 0.1, lit and 0.11 or 0.1, lit and 0.06 or 0.1, 0.92)
     t.edge:SetColorTexture(lit and 0.3 or 0.35, lit and 0.8 or 0.3, lit and 0.3 or 0.25, 1)
     t.x, t.y = x, y
@@ -208,6 +214,7 @@ local function openNeeds(opened)
         local items = b and b.items or shelfItems(key)
         counts[i] = #items
         for _, item in ipairs(items) do need = math.max(need, draw.need(item, b)) end
+        if key == Model.STORED then need = math.max(need, B.needs.stored - 12) end
     end
     return counts, need
 end
@@ -273,13 +280,18 @@ function Board.DrawOpen(opened, y, width)
         f:Show()
         local items = board and board.items or shelfItems(key)
         fillKinds(f, items, place.width)
-        draw.items(items, f.pager.Show(key, #items, place.rows * place.lanes), f.x + 6, f.y - Model.HEAD - Model.KINDS,
-            place.width - 12, place.rows, place.lanes, place.compact)
+        if key == Model.STORED then
+            Board.FillStored(f, place.width, B.needs.stored)
+        else
+            draw.items(items, f.pager.Show(key, #items, place.rows * place.lanes), f.x + 6, f.y - Model.HEAD - Model.KINDS,
+                place.width - 12, place.rows, place.lanes, place.compact)
+        end
     end
     B.detail = nil
     -- The others, small: players first, the shelves always in sight at the end.
     local rest, shelves = {}, {}
     for _, b in ipairs(B.model.boards) do if not isOpen(b.key) then rest[#rest + 1] = b.key end end
+    if B.model.stored and not isOpen(Model.STORED) then rest[#rest + 1] = Model.STORED end
     for _, key in ipairs(Board.Shelves()) do if not isOpen(key) then shelves[#shelves + 1] = key end end
     local before, paged = B.railPager.Show("rail", #rest, TILES - #shelves)
     local shown = {}

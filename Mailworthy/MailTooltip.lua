@@ -47,6 +47,7 @@ end
 --- a lock on an item already on its way (Codex review, 2026-11-09).
 UI.BUSY_LINE = "Sending: locks can't change until it's done."
 function UI.TooltipLines(item, staying, pad, bankAlt, busy)
+    if item.stored then return ns.Board.StoredTip(item, pad) end -- in the bank, not in the bags (BoardStored.lua)
     local r = item.result or {}
     local verb = pad and "Press" or "Click"
     local pick = pad and not busy and UI.HasPick(item) and ns.Features.On("padPick") and squareLine(item) or nil
@@ -275,7 +276,7 @@ end
 
 -- Is `tooltip` the one of a row on the board?
 local function onBoard(tooltip)
-    return tipRow ~= nil and tipRow.onBoard == true and tooltip ~= nil and tooltip == rawget(_G, "GameTooltip")
+    return tipRow ~= nil and (tipRow.onBoard or tipRow.stored) == true and tooltip ~= nil and tooltip == rawget(_G, "GameTooltip")
         and tooltip:GetOwner() == tipRow.button
 end
 
@@ -316,8 +317,9 @@ function S.showTooltip(row, pad)
     -- The Leather board's boards stand side by side: beside an item, its tooltip would cover the next one. There
     -- it opens left of the window, over the game's own; right of one that stands at the screen's left edge. Once it is
     -- built, placeTips knows how large it and its comparisons are.
-    GameTooltip:SetOwner(row.button, row.onBoard and "ANCHOR_NONE" or "ANCHOR_RIGHT")
-    if row.onBoard then
+    local board = row.onBoard or row.stored
+    GameTooltip:SetOwner(row.button, board and "ANCHOR_NONE" or "ANCHOR_RIGHT")
+    if board then
         GameTooltip:ClearAllPoints()
         local window = ns.Board.Window()
         if (tonumber((window:GetLeft())) or TIP_ROOM) < TIP_ROOM then

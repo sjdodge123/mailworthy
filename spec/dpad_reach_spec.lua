@@ -862,6 +862,65 @@ describe("D-pad reach in every view", function()
         end)
     end
 
+    -- The bank alt's bank by character (BoardStored.lua, 2026-12-29): every Send back, Take out and Send all back.
+    it("the Leather board at the bank alt's bank: what is stored in it", function()
+        ns = loadAddon({ db = { features = { leatherBoard = true } } })
+        WowStub.state.layout, WowStub.state.gamepadUI = true, true
+        ns.Fire("PLAYER_LOGIN")
+        ns.Config.SetBankAltHere()
+        watcher = _G.MailworthyPadWatcher
+        local B, held = ns.Board.shared, {}
+        MailworthyDB.held = { [ns.Characters.Key(ns.Characters.Current())] = held }
+        local function fill(n, each)
+            for i, name in ipairs({ "Eli Stored", "Ada Second" }) do
+                MailworthyDB.characters[ns.Characters.Key(name, "Classic Beta PvP", "Alliance")] = { name = name,
+                    realm = "Classic Beta PvP", faction = "Alliance", class = "MAGE", level = 20 }
+                held[name:lower()] = { name = name, items = {} }
+                for j = 1, each do held[name:lower()].items[4000 + (i - 1) * each + j] = { count = 1, at = 1 } end
+            end
+            for slot = 1, 24 do
+                WowStub.putInBank(slot, slot <= n and WowStub.item(4000 + slot, "Cloth " .. slot, { sell = 5, class = 7, subclass = 5 })
+                    or nil)
+            end
+            ns.Bags.InputsChanged("spec", true)
+            ns.BankDock.Refresh()
+            tick()
+        end
+        BankFrame:Show()
+        WowStub.state.bankOpen = true
+        fill(6, 2)
+        ns.Fire("BANKFRAME_OPENED")
+        tick()
+        assert.is_true(B.stored:IsVisible())
+        assert.is_true(ns.Board.StoredRow(4006).act:IsVisible())
+        assertNavigable("the bank alt's bank", 8)
+        for i = 1, 5 do
+            WowStub.setBag(0, i, WowStub.item(4865 + i, "Junk " .. i, { quality = 0, sell = 12, class = 15 }))
+        end
+        fill(6, 2)
+        assertNavigable("the bank alt's bank, with items in the bags", 13)
+        fill(24, 9)
+        assert.is_true(B.stored.pager.next:IsVisible())
+        assertNavigable("the bank alt's bank, two pages", 18)
+        ns.Board.Open(ns.BoardModel.STORED)
+        assertNavigable("the bank alt's bank, opened", 26)
+        ns.Board.Open("bank")
+        assertNavigable("the bank alt's bank, opened beside another", 14)
+        ns.Board.ShowAll()
+        ns.Pins.SetMode(ns.Pins.HERE, "spec")
+        for i = 1, 8 do
+            WowStub.setBag(0, i, WowStub.item(4865 + i, "Bar " .. i, { sell = 12, class = 7 }))
+            ns.Pins.Set(4865 + i, "Bar " .. i, ns.Pins.BANK, "spec")
+        end
+        ns.Board.Host().room = function() return 660 end
+        fill(24, 9)
+        assert.is_true(select(2, WowStub.rect(B.boards[1])) > select(4, WowStub.rect(B.stored)), "one above the other")
+        assertNavigable("the bank alt's bank, one above the other", 18)
+        ns.BankDock.Frame():Hide()
+        BankFrame:Hide()
+        WowStub.state.bankOpen = false
+    end)
+
     -- The bank dock (2026-11-29): rows with their Here | Alt segments (D-pad stops beside the row: no
     -- Square in a free-standing window), the line after a flip, Deposit all and Done.
     it("the bank dock: nothing to bank, rows with their switches, a flip's line, and two pages", function()

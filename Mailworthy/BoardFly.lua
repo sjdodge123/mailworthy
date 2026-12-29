@@ -144,6 +144,14 @@ end
 -- A run --------------------------------------------------------------------------------------
 -- B.gone, while it goes: { by = { [board key] = mails or stacks gone }, items = { [item] = stacks gone } }.
 
+--- A line's picture flies to the board or shelf `key` (what came out of the bank: BoardStored.lua).
+function Board.FlyRow(row, key)
+    local to = Board.Motion() and pictureOf(key) or nil
+    if not to then return false end
+    local from = iconAt(row)
+    return send(row.item.icon, from, to, { size = from.size, secs = FLY, scale = 0.35, alpha = 0.2 })
+end
+
 --- Has all of an item gone in the run that is going? (It is drawn faint until the bags are read again.)
 function Board.Gone(item)
     return B.gone ~= nil and (B.gone.items[item] or 0) >= math.max(1, #(item.slots or {}))

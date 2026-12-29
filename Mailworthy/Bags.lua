@@ -805,7 +805,7 @@ end
 local function takeHeld(ctx, result, stacksTo, owedFor)
     local settings, free = ctx.settings, {}
     local function move(part, names, own)
-        part.pickKey = part.link .. "#held:" .. (#names > 1 and "" or tostring(ns.Util.NameKey(names[1])))
+        part.pickKey = ns.Held.RowKey(part.link, names)
         part.heldOf, part.own = names, own
         local to = ns.Moves.Any() and ns.Moves.For(part) or nil
         if not to then return end

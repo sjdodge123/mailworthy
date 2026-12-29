@@ -69,6 +69,8 @@ ns.Features = { DEFAULTS = {
     food = true,
     -- Held.lua: what a character stores on the bank alt stays there, held for it, and Send back mails it back
     held = true,
+    -- Stored.lua, BoardStored.lua: at the bank alt's bank, what is in it for each character, with Send back
+    stored = true,
     askProfession = true, -- MailBanners.lua: a barely trained profession that keeps something is asked about once
     boardMotion = true, -- BoardFly.lua: on the board, items glide to their new place and fly to who gets them
     -- Board.lua, Moves.lua (docs/BOARD-PLAN.md): the Leather board in place of the mail window's lists. A beta: on by

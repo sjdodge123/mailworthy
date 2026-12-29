@@ -84,7 +84,15 @@ local lastVisit        -- what the dock did at the last one and why (Dock.OpenDe
 
 function Dock.Frame() return frame end
 function Dock.Button() return button end
-function Dock.Busy() return moving end
+-- A run is over. The bank closed meanwhile: the window goes now (it waits for a run; Codex review, 2026-12-29: it stayed
+-- up). What was said is in chat.
+local function runOver()
+    if frame and not open then W.Close(frame) end
+    Dock.Refresh()
+end
+
+--- Is a run going: items on their way into the bank, or out of it (Stored.lua).
+function Dock.Busy() return moving or ns.Stored.Busy() end
 --- The items the window lists (`here`: to bank; `alt`: flipped to the bank alt; `kept`: kept in the bags
 --- from the dock this visit, locked), for specs.
 function Dock.Listed() return listed end
@@ -142,6 +150,18 @@ end
 
 --- True while the bank is open and usable.
 function Dock.AtBank() return Dock.Blocker() == nil end
+
+--- The character bank's tabs as container IDs, in their order, as Blizzard's own bank asks for them
+--- (Camelot/BankFrame.lua: C_Bank.FetchPurchasedBankTabData, each with `.ID`); nil when the client can't say.
+function Dock.Tabs()
+    local kind, bank = bankType(), rawget(_G, "C_Bank")
+    if kind == nil or type(bank) ~= "table" then return nil end
+    local ids = {}
+    for _, tab in ipairs(ns.Util.Table(call(bank.FetchPurchasedBankTabData, kind))) do
+        if type(tab) == "table" and type(tab.ID) == "number" then ids[#ids + 1] = tab.ID end
+    end
+    return #ids > 0 and ids or nil
+end
 
 --- Free slots in the character bank's tabs, or nil when the client can't say.
 function Dock.FreeSlots()
@@ -273,7 +293,7 @@ end
 
 --- Stop pressed (the board's Deposit all, while it goes): the run ends before its next stack.
 function Dock.Stop()
-    if not run then return false end
+    if not run then return ns.Stored.Stop() end
     run.stop = true
     return true
 end
@@ -285,7 +305,7 @@ function Dock.Run() return run end
 --- is full, or it refuses that item). A stack counts as banked only once it has left its slot. `what`: the one item
 --- they are, for the line after it.
 function Dock.Deposit(stacks, what)
-    if moving or #stacks == 0 then return false end
+    if Dock.Busy() or #stacks == 0 then return false end
     -- Folded (Widgets.Fold): the list isn't on screen, so nothing is banked, whatever asked (Codex review, 2026-12-03).
     if W.Folded(frame) then return false end
     local blocked = Dock.Blocker()
@@ -307,7 +327,7 @@ function Dock.Deposit(stacks, what)
         last = text
         ns.Log.Add("bank", "%s", text)
         ns.Print(text)
-        Dock.Refresh()
+        runOver()
     end
     local function step()
         -- The bank closed since this run began (Codex review, 2026-11-29: reopened before the next step, the
@@ -416,13 +436,13 @@ end
 
 --- A folded dock's line, from the bags as they are now.
 function Dock.FoldText()
-    if moving then return "banking" end
+    if Dock.Busy() then return "banking" end
     return Dock.FoldLine(stackCount(Dock.Items().here))
 end
 
 -- A row's Here | Alt: one of its two segments pressed.
 local function choose(item, state)
-    if not item or moving or (ns.Mailer and ns.Mailer.Busy()) then return false end
+    if not item or Dock.Busy() or (ns.Mailer and ns.Mailer.Busy()) then return false end
     if state == (item.pickState or ns.Routes.MINE) then return false end
     ns.lastCommand = "Mailworthy bank dock switch"
     local saved = ns.Routes.Choose(item, state, "bank dock")
@@ -440,7 +460,7 @@ end
 -- mailed or sold), one kept here is unlocked and goes back on the list. Not during a run, a send or combat
 -- of the mailer's.
 local function keepItem(item, keep)
-    if not item or moving or (ns.Mailer and ns.Mailer.Busy()) then return false end
+    if not item or Dock.Busy() or (ns.Mailer and ns.Mailer.Busy()) then return false end
     local locked = ns.Locks.IsItemLocked(item.itemID)
     if keep == locked then return false end
     ns.lastCommand = "Mailworthy bank dock row"
@@ -485,7 +505,7 @@ local function createRow(i)
     -- A press keeps the item in the bags, as a press on a mail row does; on a kept row it puts it back. A
     -- row going to the bank alt has its switch for that.
     b:SetScript("OnClick", function()
-        if not row.item or moving then return end
+        if not row.item or Dock.Busy() then return end
         if row.kind == "here" then keepItem(row.item, true) elseif row.kind == "kept" then keepItem(row.item, false) end
     end)
     W.Tip(b, function() return row.item and (tostring(row.item.link):match("%[(.-)%]") or "") or "" end, function()
@@ -494,7 +514,7 @@ local function createRow(i)
     end)
     -- Bank, at the row's right: just this item, now (what a press on the row did before 2026-12-06).
     row.bank = W.Button(body, "Bank", BANK_MIN, function()
-        if row.item and row.kind == "here" and not moving then Dock.Deposit(Dock.Stacks({ row.item })) end
+        if row.item and row.kind == "here" and not Dock.Busy() then Dock.Deposit(Dock.Stacks({ row.item })) end
     end, "MailworthyBankRow" .. i .. "Bank")
     row.bank:SetHeight(20)
     local bankWidth = W.Grow(row.bank, BANK_MIN)
@@ -527,7 +547,7 @@ end
 -- Deposit all: the list has one and the board has one (`onBoard`), which is Stop while it goes.
 local function createAll(parent, width, name, onBoard)
     local b = W.Button(parent, "", width, function()
-        if moving then return onBoard and Dock.Stop() end
+        if Dock.Busy() then return onBoard and Dock.Stop() end
         if onBoard then ns.Board.Ready() end
         if #listed.here > 0 then Dock.Deposit(Dock.Stacks(listed.here)) end
     end, name)
@@ -546,8 +566,11 @@ end
 -- The lines beside the board's Deposit all, and its words (Board.Texts).
 local function boardTexts(total, fees)
     local n, blocked, free = stackCount(listed.here), Dock.Blocker(), open and Dock.FreeSlots() or nil
-    if run then
-        total:SetText(string.format("%d of %d stack%s in your bank", run.done, run.of, run.of == 1 and "" or "s"))
+    local out = ns.Stored.Run() -- items on their way out (Stored.lua)
+    local on = run or out
+    if on then
+        total:SetText(string.format("%d of %d stack%s %s", on.done, on.of, on.of == 1 and "" or "s",
+            out and "out of your bank" or "in your bank"))
         fees:SetText("")
     else
         total:SetText(n > 0 and string.format("%d stack%s for your bank", n, n == 1 and "" or "s") or "")
@@ -557,8 +580,8 @@ local function boardTexts(total, fees)
             fees:SetText(blocked and (blocked:sub(1, 1):upper() .. blocked:sub(2) .. ".") or Dock.RoomText(free, n) or "")
         end
     end
-    boardAll:SetText(run and (run.stop and "Stopping..." or "Stop") or Dock.DepositText(n, false, blocked))
-    if run and not run.stop or not run and n > 0 and not blocked then boardAll:Enable() else boardAll:Disable() end
+    boardAll:SetText(on and (on.stop and "Stopping..." or "Stop") or Dock.DepositText(n, false, blocked))
+    if on and not on.stop or not on and n > 0 and not blocked then boardAll:Enable() else boardAll:Disable() end
 end
 
 function Dock.Create()
@@ -585,7 +608,7 @@ function Dock.Create()
     for i = 1, Dock.ROWS do createRow(i) end
     pager = W.Pager(body, "MailworthyBankPage", function() Dock.Refresh() end)
     flip = W.FlipLine({ frame = body, width = WIDTH, name = "MailworthyBankFlip", at = win.at,
-        busy = function() return moving end, after = function()
+        busy = Dock.Busy, after = function()
         status = nil
         if ns.BankAlt then ns.BankAlt.Redraw() end
         Dock.Refresh()
@@ -606,6 +629,18 @@ function Dock.Create()
         createMain = function(parent, width, mainName)
             boardAll = createAll(parent, width, mainName, true)
             return boardAll
+        end,
+        -- Out of the bank again (BoardStored.lua: a press on Send back, or on Take out).
+        out = function(entries, back)
+            if W.Folded(frame) then return false end
+            status = nil
+            local went = ns.Stored.Take(entries, back, function(after)
+                status = (after.warn or not after.undo) and after or nil -- (once is enough: the line with Undo says the rest)
+                ns.Print(after.text)
+                runOver()
+            end)
+            if went then Dock.Refresh() end
+            return went
         end })
     -- Closed: the flip's line goes. Folded, it stays for when the window opens again, as it was; closed
     -- while folded (its bar's X, the bank closing), it goes too (Codex review, 2026-12-03: the next visit
@@ -682,7 +717,7 @@ local function fillRow(row, item, kind, hold, bankAlt)
     row.why:SetText(P.Hex(kind == "kept" and { 0.6, 0.6, 0.6 } or kind == "alt" and P.BA.fg or P.BH.fg) .. why .. "|r")
     if kind == "here" then
         row.bank:Show()
-        if moving then row.bank:Disable() else row.bank:Enable() end
+        if Dock.Busy() then row.bank:Disable() else row.bank:Enable() end
     else
         row.bank:Hide() -- going to the bank alt, or kept: nothing to bank
     end
@@ -702,19 +737,22 @@ end
 local function forBoard()
     local n, free = stackCount(listed.here), open and Dock.FreeSlots() or nil
     return { items = listed.here, note = string.format("%d stack%s", n, n == 1 and "" or "s")
-        .. (free and string.format(" · %d free slot%s", free, free == 1 and "" or "s") or "") }
+        .. (free and string.format(" · %d free slot%s", free, free == 1 and "" or "s") or ""), stored = listed.stored }
 end
 
 function Dock.Refresh()
     follow()
     local shown = frame ~= nil and frame:IsShown()
     -- One scan a refresh: for the button's count (while the bank is open) and for the window.
-    local items = not moving and ((button and open) or shown) and Dock.Items() or nil
+    local items = not Dock.Busy() and ((button and open) or shown) and Dock.Items() or nil
     if button then
         button:SetText(Dock.ButtonText(open and stackCount((items or listed).here) or 0, ns.MailButton.GamepadUI()))
     end
     if not shown then return end
-    if items then listed = items end
+    if items then
+        listed = items
+        listed.stored = open and ns.Board.Wanted("bank") and ns.Stored.Groups() or nil
+    end
     if ns.Board.DrawDock("bank", listed.result, forBoard()) then return end
     if math.abs((frame:GetWidth() or WIDTH) - WIDTH) > 1 then -- (it was the board's)
         frame:SetWidth(WIDTH)
@@ -777,7 +815,7 @@ function Dock.Refresh()
         win.at(pager.next, -24, y, "TOPRIGHT")
         y = y - 28
     end
-    y = flip.Layout(y, flip.Fill(moving, bankAlt))
+    y = flip.Layout(y, flip.Fill(Dock.Busy(), bankAlt))
     if status then
         statusLabel:SetText((status.warn and "|cffffb060" or "|cffb6ff9a") .. status.text .. "|r")
         win.at(statusLabel, 28, y)
@@ -800,7 +838,7 @@ function Dock.Refresh()
     win.at(doneButton, -24, y, "TOPRIGHT")
     if boardSwitch then
         win.at(boardSwitch, -24 - W.WidthOf(doneButton, 100) - 6, y, "TOPRIGHT")
-        if moving then boardSwitch:Disable() else boardSwitch:Enable() end
+        if Dock.Busy() then boardSwitch:Disable() else boardSwitch:Enable() end
     end
     win.Finish(y, false)
 end
@@ -839,20 +877,24 @@ end
 -- Why it opened by itself, or didn't (AGENTS "Stability": the vendor dock's line, Vendor.OpenDecision).
 
 --- Pure: does the dock open by itself at a bank, and the reason in words. `s` = { feature (switch bankDock), opens
---- (Quick setup's "Open at the bank"), shown (it is open already), here, alt (items listed) }.
+--- (Quick setup's "Open at the bank"), shown (it is open already), here, alt (items listed), stored (items in the bank
+--- for another character, on the board) }.
 function Dock.OpenDecision(s)
     if not s.feature then return false, "switched off (/mw feature bankDock on)" end
     if not s.opens then return false, "\"Open at the bank\" is off (Quick setup)" end
     if s.shown then return false, "it was open already" end
-    if (s.here or 0) + (s.alt or 0) <= 0 then return false, "nothing to bank" end
+    if (s.here or 0) + (s.alt or 0) + (s.stored or 0) <= 0 then return false, "nothing to bank" end
     return true, "opened"
 end
 
---- Pure: the line a bank opening leaves: what there was to bank, then what the dock did.
-function Dock.VisitText(items, did)
+--- Pure: the line a bank opening leaves: what there was to bank, then what the dock did. `stored`: how many items the
+--- bank holds for other characters.
+function Dock.VisitText(items, did, stored)
     local n, alt = stackCount(items.here or {}), stackCount(items.alt or {})
-    return string.format("%d stack%s to bank%s: %s", n, n == 1 and "" or "s",
-        alt > 0 and string.format(", %d for the bank alt", alt) or "", tostring(did))
+    return string.format("%d stack%s to bank%s%s: %s", n, n == 1 and "" or "s",
+        alt > 0 and string.format(", %d for the bank alt", alt) or "",
+        (stored or 0) > 0 and string.format(", %d item%s in it for your characters", stored, stored == 1 and "" or "s") or "",
+        tostring(did))
 end
 --- What the dock did at the last bank opening (specs, /mw report), or nil before the first.
 function Dock.LastVisit() return lastVisit end
@@ -880,13 +922,13 @@ function Dock.ReportLines()
         tostring(bankType()), tostring(open), tostring(Dock.Blocker()), free ~= nil and tostring(free) or "unknown",
         button and "yes" or "no", docker and docker.Side() or "never",
         ns.Config.Opens("bank") and "on" or "off (Quick setup)"), "bank dock last run: " .. last,
-        "bank dock last visit: " .. (lastVisit or "none this session") }
+        "bank dock last visit: " .. (lastVisit or "none this session"), "in the bank for others: " .. ns.Stored.Describe(open) }
 end
 
 ns.On("PLAYER_LOGIN", function()
     Dock.Create()
     ns.BankWhere.OnChanged(function()
-        if frame and frame:IsShown() and not moving then Dock.Refresh() end
+        if frame and frame:IsShown() and not Dock.Busy() then Dock.Refresh() end
     end)
     -- A lock toggled anywhere (Alt+click, L3, the Locks window): an item kept here and unlocked elsewhere
     -- goes back on the list, one locked elsewhere leaves it (as the vendor dock's).
@@ -894,7 +936,7 @@ ns.On("PLAYER_LOGIN", function()
         for id in pairs(kept) do -- (without an item ID: several at once)
             if not locked and (itemID == nil or itemID == id) and not ns.Locks.IsItemLocked(id) then kept[id] = nil end
         end
-        if frame and frame:IsShown() and not moving then Dock.Refresh() end
+        if frame and frame:IsShown() and not Dock.Busy() then Dock.Refresh() end
     end)
 end)
 ns.On("BANKFRAME_OPENED", function()
@@ -907,10 +949,11 @@ ns.On("BANKFRAME_OPENED", function()
     lastVisit = "the bag scan didn't finish: see the log's error line"
     local items = Dock.Items()
     lastVisit = Dock.VisitText(items, "opening it didn't finish: see the log's error line")
+    local stored = ns.Board.Chosen() and ns.Stored.Count(ns.Stored.Groups()) or 0
     local opens, did = Dock.OpenDecision({ feature = ns.Features.On("bankDock"), opens = ns.Config.Opens("bank"),
-        shown = frame:IsShown(), here = #items.here, alt = #items.alt })
+        shown = frame:IsShown(), here = #items.here, alt = #items.alt, stored = stored })
     if opens and show("the bank opening", true) == "folded" then did = "opened folded, as you left it" end
-    lastVisit = Dock.VisitText(items, did)
+    lastVisit = Dock.VisitText(items, did, stored)
     ns.Log.Add("bank", "bank visit %d: %s", visits, lastVisit)
     Dock.Refresh()
     -- A bag addon's bank window comes up after this event: look again on the next frame and a moment later.
@@ -925,10 +968,10 @@ ns.On("BANKFRAME_CLOSED", function()
     kept = {} -- the lock outlives the visit; the Kept list doesn't
     ns.Moves.CountStays()
     runs = runs + 1 -- a run in progress is over, whatever opens next
-    if frame and not moving then W.Close(frame) end -- the window, or its folded bar
+    if frame and not Dock.Busy() then W.Close(frame) end -- the window, or its folded bar
     Dock.Refresh()
 end)
 ns.On("BAG_UPDATE_DELAYED", function()
-    if open and not moving then Dock.Refresh() end
+    if open and not Dock.Busy() then Dock.Refresh() end
 end)
 ns.On("INPUT_DEVICE_INTERFACE_TRANSITION", function() Dock.Refresh() end)

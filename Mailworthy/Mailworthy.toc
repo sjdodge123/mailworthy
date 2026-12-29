@@ -53,6 +53,7 @@ LedgerExport.lua
 Contributions.lua
 Returns.lua
 Held.lua
+Stored.lua
 Paybacks.lua
 Moves.lua
 Habits.lua
@@ -94,6 +95,7 @@ BoardPop.lua
 BoardOpen.lua
 BoardFly.lua
 BoardDocks.lua
+BoardStored.lua
 BankAlt.lua
 Vendor.lua
 BankDock.lua
